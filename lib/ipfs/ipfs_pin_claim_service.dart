@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:mahakka/memo/base/memo_bitcoin_base.dart';
 
@@ -36,7 +37,12 @@ class IpfsPinClaimService {
         throw Exception('Failed to fetch BCH cost: ${response.statusCode}');
       }
 
-      final bchCost = double.parse(response.body);
+      if (kDebugMode) {
+        print('IpfsPinClaimService: ${response.body}');
+      }
+      final Map<String, dynamic> json = jsonDecode(response.body);
+      final bchCost = (json['bchCost'] as num).toDouble();
+      // final bchCost = double.parse(response.body);
       print('IpfsPinClaimService: BCH cost calculated: $bchCost');
       return bchCost;
     } catch (error) {

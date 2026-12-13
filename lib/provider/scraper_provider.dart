@@ -14,7 +14,7 @@ import '../memo/scraper/memo_scraper_topics.dart';
 
 final backgroundScraperManagerProvider = AsyncNotifierProvider<BackgroundScraperManager, void>(() => BackgroundScraperManager());
 
-const bool forceScrape = false;
+const bool forceScrape = true;
 const bool saveToFirebase = true;
 const bool deepScrape = false;
 const cacheId = "okeywhynot_";
@@ -169,14 +169,15 @@ class BackgroundScraperManager extends AsyncNotifier<void> {
       // Don't rethrow - we want to continue with tag scraping
     }
 
-    try {
-      await MemoScraperTag("${cacheId}recent", saveToFirebase, _prefs).startScrapeTags(["/recent"], deepScrape ? 1000 : 0, 0);
-      // await MemoScraperTag("${cacheId}most", saveToFirebase, _prefs).startScrapeTags(["/most-posts"], deepScrape ? 750 : 0, 0);
-    } catch (e) {
-      _print("BGS: ❌ An error occurred during TAG scraping: $e 🚨");
-      Sentry.captureException(e);
-      // Don't rethrow - we've logged the error
-    }
+    //TODO TAGS ARE NOT AVAILABLE ANYMORE ON MEMO
+    // try {
+    //   await MemoScraperTag("${cacheId}recent", saveToFirebase, _prefs).startScrapeTags(["/recent"], deepScrape ? 1000 : 0, 0);
+    //   // await MemoScraperTag("${cacheId}most", saveToFirebase, _prefs).startScrapeTags(["/most-posts"], deepScrape ? 750 : 0, 0);
+    // } catch (e) {
+    //   _print("BGS: ❌ An error occurred during TAG scraping: $e 🚨");
+    //   Sentry.captureException(e);
+    //   // Don't rethrow - we've logged the error
+    // }
   }
 
   Future<void> _runProductionScraping() async {
@@ -187,12 +188,13 @@ class BackgroundScraperManager extends AsyncNotifier<void> {
       Sentry.captureException(e);
     }
 
-    try {
-      await MemoScraperTag(cacheId + "recent", saveToFirebase, _prefs).startScrapeTags(["/recent"], 100, 0);
-    } catch (e) {
-      _print("BGS: ❌ An error occurred during TAG scraping: $e 🚨");
-      Sentry.captureException(e);
-    }
+    //TODO TAGS NOT AVAILABLE ANYMORE
+    // try {
+    //   await MemoScraperTag(cacheId + "recent", saveToFirebase, _prefs).startScrapeTags(["/recent"], 100, 0);
+    // } catch (e) {
+    //   _print("BGS: ❌ An error occurred during TAG scraping: $e 🚨");
+    //   Sentry.captureException(e);
+    // }
   }
 
   void _print(String s) {

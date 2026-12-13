@@ -29,7 +29,7 @@ class MemoScraperUtil {
     // sqlite3 ~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser/Default/Cookies "SELECT name, value FROM cookies WHERE host_key LIKE '%memo.cash%';"
     final Map<String, String> braveCookies = {
       // Example cookies - REPLACE THESE WITH YOUR ACTUAL COOKIES
-      'memo_session_id': 'd85267162d6dc270196c94677632319726e0b8adc44877016057afcd8cb1685f',
+      'memo_session_id': '369732214919d3520bf00a9c3615f039b84d8e48e4e290153d80e1ba30a05bdd',
       // 'cf_clearance':
       //     '72xfvgJMT5.tQoOakqcPG3vgKNZLODHEPVNtL5m6fDY-1758718396-1.2.1.1-hSvvby.7fR1u.yf5ExcQVxJJqZI8ZO00a5tBXfqyMzryc2Knq.kxIEJIMCR47Ly_S38TOzlls4VT5XzBgCeb6j2R_HUXqYLq8rOrCeyVxq7dGDFXttzPR7srerLyXe__etBcGfRMzqOymYl2CzyteMTgLlHsp1c76Hw1iaBILbjov7E1u.fqNU012fupLIMpl8SRk.xei4Y7EN1wBPMU7mI.mnjkx4VFDS6qLBO7zlc',
       // 'remember_token': 'your_remember_token_here',

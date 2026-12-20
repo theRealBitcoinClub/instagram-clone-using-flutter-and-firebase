@@ -8,18 +8,10 @@ import 'package:mahakka/repositories/creator_repository.dart';
 
 import '../providers/token_limits_provider.dart';
 
-final profileBalanceProvider = Provider<ProfileBalanceProvider>((ref) {
-  print('🔄 PBP: 🔧 Creating ProfileBalanceProvider instance');
-  final provider = ProfileBalanceProvider(ref);
-  ref.onDispose(() {
-    print('🗑️ PBP: ♻️ ProfileBalanceProvider disposed - stopping timers');
-    provider.stopBalanceTimers();
-  });
-  provider.startAutoRefreshBalanceProfile();
-  return provider;
-});
+final profileBalanceProvider =
+NotifierProvider<ProfileBalanceProvider, void>(ProfileBalanceProvider.new);
 
-class ProfileBalanceProvider {
+class ProfileBalanceProvider extends Notifier<void> {
   // Balance-related timers only
   Timer? _balanceRefreshTimer;
   Timer? _qrDialogRefreshTimer;
@@ -27,13 +19,22 @@ class ProfileBalanceProvider {
   final Duration _qrRefreshInterval = Duration(seconds: kDebugMode ? 30 : 3);
   bool _isQrDialogOpen = false;
   bool _isQrCashtokenMode = false;
-  final Ref ref;
 
   // Debug mode
   final bool _debugMode = kDebugMode;
 
-  ProfileBalanceProvider(this.ref) {
-    _print('🔄 PBP: 🏗️ ProfileBalanceProvider constructor called');
+  @override
+  void build() {
+    _print('🔄 PBP: 🏗️ ProfileBalanceProvider build() called');
+    ref.onDispose(() {
+      _print('🗑️ PBP: ♻️ ProfileBalanceProvider disposed - stopping timers');
+      stopBalanceTimers();
+    });
+    // NOTE: do NOT call startAutoRefreshBalanceProfile() here.
+    // Starting a periodic timer inside build() creates a circular dependency
+    // with profileDataNotifier (timer → refreshBalances → profileDataNotifier
+    // → ... → profileBalanceProvider). Timers are started from the widget
+    // that needs them instead. See startAutoRefreshBalanceProfile() below.
   }
 
   // Encapsulated print method
@@ -85,12 +86,6 @@ class ProfileBalanceProvider {
       ref.read(creatorRepositoryProvider).notifyCreatorUpdated(profileId, creator);
       _print('📢 PBP: 🔄 Invalidating creator repository');
       ref.invalidate(creatorRepositoryProvider);
-      //
-      // _print('📢 PBP: 🔄 Notifying profile data state update');
-      // ref.read(profileDataNotifier.notifier).notifyStateUpdateCreator();
-
-      // _print('📢 PBP: 🔄 Notifying creator repository of update');
-      // ref.read(creatorRepositoryProvider).notifyCreatorUpdated(profileId, creator);
 
       _print('📢 PBP: 🔄 Handling token limits update');
       ref.read(tokenLimitsProvider.notifier).handleCreatorUpdateOnlyIfOwnCreator(creator);
@@ -240,14 +235,6 @@ class ProfileBalanceProvider {
 
     _print('✅ PBP: ⏰ QR Dialog timer stopped');
   }
-  //
-  // void stopAutoRefreshBalanceProfile() {
-  //   _print('🔄 PBP: ⏹️ stopAutoRefreshBalanceProfile() called');
-  //   _print('🌳 PBP: 📍 Execution path: stopAutoRefreshBalanceProfile() → _stopProfileRefreshTimer()');
-  //
-  //   _stopProfileRefreshTimer();
-  //   _print('✅ PBP: ⏹️ stopAutoRefreshBalanceProfile() completed');
-  // }
 
   void startAutoRefreshBalanceProfile() {
     _print('🔄 PBP: ▶️ startAutoRefreshBalanceProfile() called');
@@ -293,30 +280,13 @@ class ProfileBalanceProvider {
       return;
     }
 
-    // final isLoading = ref.read(profileDataNotifier).isLoading;
-    // _print('📊 PBP: 📈 Profile data loading state: $isLoading');
-    //
-    // if (ref.read(profileDataNotifier).isLoading) {
-    //   _print('❌ PBP: ⏳ Profile data is currently loading, skipping periodic refresh');
-    //   return;
-    // }
-
     try {
-      // _print('🔍 PBP: 🔄 Checking current profile data state');
-      // final currentData = ref.read(profileDataNotifier.notifier).state.value;
-      // final hasCreator = currentData != null && currentData.creator != null;
-      // _print('👤 PBP: 🔍 Current data state - Has data: ${currentData != null}, Has creator: ${hasCreator}');
-      //
-      // if (hasCreator) {
       _print('✅ PBP: 👤 Valid creator found, scheduling balance refresh');
       Future.microtask(() async {
         _print('🔄 PBP: 🔄 Microtask executing balance refresh');
         await refreshBalances();
         _print('✅ PBP: 🔄 Microtask balance refresh completed');
       });
-      // } else {
-      //   _print('❌ PBP: 👤 No creator available for periodic refresh');
-      // }
     } catch (e) {
       _print('❌ PBP: 🚨 Periodic balance refresh failed: $e');
     }

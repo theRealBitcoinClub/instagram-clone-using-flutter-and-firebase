@@ -317,15 +317,27 @@ class PostCreationTranslation {
   }
 
   // Apply translation and append media URL
-  MemoModelPost applyTranslationAndAppendMediaUrl({required MemoModelPost post, required ref}) {
+  // MemoModelPost applyTranslationAndAppendMediaUrl({required MemoModelPost post, required ref}) {
+  //   final useTranslation = targetLanguage != null && targetLanguage != originalLanguage;
+  //   MahakkaLanguage? lang = useTranslation ? targetLanguage! : originalLanguage ?? null;
+  //   String languageFlag = lang != null ? lang.flag : "";
+  //   final content = useTranslation ? translatedText : post.text;
+  //
+  //   // TODO: You'll need to import and use the actual media URL getter
+  //   String mediaUrl = ref.read(addPostControllerProvider.notifier).getMediaUrl();
+  //   // String mediaUrl = ""; // Placeholder
+  //
+  //   return post.copyWith(text: "$languageFlag $content$mediaUrl");
+  // }
+// After
+  MemoModelPost applyTranslationAndAppendMediaUrl({
+    required MemoModelPost post,
+    required String mediaUrl,   // ← passed in by the caller
+  }) {
     final useTranslation = targetLanguage != null && targetLanguage != originalLanguage;
     MahakkaLanguage? lang = useTranslation ? targetLanguage! : originalLanguage ?? null;
     String languageFlag = lang != null ? lang.flag : "";
     final content = useTranslation ? translatedText : post.text;
-
-    // TODO: You'll need to import and use the actual media URL getter
-    String mediaUrl = ref.read(addPostControllerProvider.notifier).getMediaUrl();
-    // String mediaUrl = ""; // Placeholder
 
     return post.copyWith(text: "$languageFlag $content$mediaUrl");
   }

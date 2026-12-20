@@ -7,6 +7,7 @@ import 'package:mahakka/memo/base/memo_verifier.dart';
 import 'package:mahakka/memo/model/memo_model_post.dart';
 import 'package:mahakka/provider/user_provider.dart';
 import 'package:mahakka/repositories/post_repository.dart';
+import 'package:mahakka/screens/add_post_controller.dart';
 import 'package:mahakka/utils/snackbar.dart';
 import 'package:mahakka/views_taggable/widgets/qr_code_dialog.dart';
 import 'package:mahakka/widgets/animations/animated_grow_fade_in.dart';
@@ -602,7 +603,11 @@ class _PostCardState extends ConsumerState<PostCard> {
 
     if (!mounted || shouldPublish != true) return;
 
-    postCopy = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(post: postCopy, ref: ref);
+    // postCopy = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(post: postCopy, ref: ref);
+    postCopy = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(
+      post: postCopy,
+      mediaUrl: ref.read(addPostControllerProvider.notifier).getMediaUrl(),   // ← still fine here, we're in a widget
+    );
     postCopy.appendUrlsTagsTopicToText();
 
     var result = await ref.read(postRepositoryProvider).publishReplyTopic(postCopy);
@@ -615,7 +620,11 @@ class _PostCardState extends ConsumerState<PostCard> {
 
     if (!mounted || shouldPublish != true) return;
 
-    postCopy = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(post: postCopy, ref: ref);
+    // postCopy = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(post: postCopy, ref: ref);
+    postCopy = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(
+      post: postCopy,
+      mediaUrl: ref.read(addPostControllerProvider.notifier).getMediaUrl(),
+    );
     postCopy.appendUrlsTagsTopicToText();
 
     var result = await ref.read(postRepositoryProvider).publishReplyHashtags(postCopy);

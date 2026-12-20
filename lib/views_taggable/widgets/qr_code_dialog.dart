@@ -38,17 +38,21 @@ class _QrCodeDialogState extends ConsumerState<QrCodeDialog> {
   bool _isToggleEnabled = true;
   bool _zoomQr = false;
   var toggleKey;
-  late final ProfileBalanceProvider _balanceProvider; // Store provider reference
+
+  // Captured notifier instance — safe to use in dispose() where `ref` is not.
+  late final ProfileBalanceProvider _balanceNotifier;
 
   @override
   void initState() {
     super.initState();
-    _balanceProvider = ref.read(profileBalanceProvider);
+    // Capture the notifier once, while `ref` is still valid.
+    _balanceNotifier = ref.read(profileBalanceProvider.notifier);
     toggleKey = 'qr_code_toggle_state${widget.memoProfileId}';
     _loadToggleState(context);
   }
 
   Future<void> _loadToggleState(BuildContext ctx) async {
+    if (!mounted) return;
     final prefs = ref.read(sharedPreferencesProvider);
     _isToggleEnabled = widget.tokenOnly || widget.memoOnly ? false : true;
     // _isToggleEnabled = widget.tokenOnly ? false : (widget.cashtokenAddress != null && widget.cashtokenAddress!.isNotEmpty);
@@ -74,13 +78,13 @@ class _QrCodeDialogState extends ConsumerState<QrCodeDialog> {
   }
 
   Future<void> _saveToggleState(bool value) async {
+    if (!mounted) return;
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.setBool(toggleKey, value);
   }
 
   void _startQrDialogRefresh(BuildContext ctx, String profileId) {
-    // final profileNotifier = ref.read(profileDataProvider.notifier);
-    _balanceProvider.startQrDialogRefresh(_isCashtokenFormat, profileId);
+    _balanceNotifier.startQrDialogRefresh(_isCashtokenFormat, profileId);
   }
 
   String convertToBchFormat(String? legacyAddress) {
@@ -127,8 +131,7 @@ class _QrCodeDialogState extends ConsumerState<QrCodeDialog> {
     });
 
     // Update QR dialog refresh mode in provider
-    // final profileNotifier = ref.read(profileDataProvider.notifier);
-    _balanceProvider.setQrDialogMode(isCashtoken, profileId);
+    _balanceNotifier.setQrDialogMode(isCashtoken, profileId);
 
     await _saveToggleState(isCashtoken);
   }
@@ -353,12 +356,13 @@ class _QrCodeDialogState extends ConsumerState<QrCodeDialog> {
 
   @override
   void dispose() {
-    _balanceProvider.stopQrDialogRefresh();
+    // Use the captured notifier instance — `ref` is unsafe in dispose().
+    _balanceNotifier.stopQrDialogRefresh();
     super.dispose();
   }
 
   void closeDialog(BuildContext ctx) {
-    _balanceProvider.stopQrDialogRefresh();
+    _balanceNotifier.stopQrDialogRefresh();
     Navigator.of(ctx).pop();
   }
 }

@@ -6,6 +6,7 @@ import 'package:mahakka/intros/intro_enums.dart';
 import 'package:mahakka/intros/intro_state_notifier.dart';
 import 'package:mahakka/main.dart';
 import 'package:mahakka/memo/isar/isar_shared_preferences.dart';
+import 'package:mahakka/provider/profile_balance_provider.dart';
 import 'package:mahakka/providers/navigation_providers.dart';
 import 'package:mahakka/screens/add_screen.dart';
 import 'package:mahakka/screens/feed_screen.dart';
@@ -65,6 +66,12 @@ class _HomeSceenState extends ConsumerState<HomeSceen> with TickerProviderStateM
     _animationController.forward(from: 0.0);
     // _tabController.addListener(_tabControllerListener);
     ref.read(backgroundScraperManagerProvider);
+
+    // 👇 Start the periodic profile/balance refresh now that the shell is alive.
+    // This used to happen inside ProfileBalanceProvider.build(), which created
+    // a circular dependency with profileDataNotifier. Starting it here (from the
+    // UI layer, after all providers are constructed) breaks the cycle.
+    ref.read(profileBalanceProvider.notifier).startAutoRefreshBalanceProfile();
 
     context.afterBuildAsync(refreshUI: false, () async {
       final bitcoinBase = await ref.read(electrumServiceProvider.future);

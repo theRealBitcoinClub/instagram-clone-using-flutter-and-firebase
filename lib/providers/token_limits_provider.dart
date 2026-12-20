@@ -3,7 +3,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mahakka/memo/model/memo_model_creator.dart';
-import 'package:mahakka/provider/profile_balance_provider.dart';
+// import 'package:mahakka/provider/profile_balance_provider.dart';
 import 'package:mahakka/providers/navigation_providers.dart';
 import 'package:mahakka/providers/scroll_controller_provider.dart';
 import 'package:mahakka/repositories/creator_repository.dart';
@@ -225,7 +225,7 @@ class TokenLimitsNotifier extends AsyncNotifier<TokenLimitsState> {
     ref.onDispose(() {
       _creatorSubscription?.cancel();
     });
-    ref.watch(profileBalanceProvider);
+    // ref.watch(profileBalanceProvider);
 
     // Load cached balance from shared preferences
     await _loadCachedBalance();

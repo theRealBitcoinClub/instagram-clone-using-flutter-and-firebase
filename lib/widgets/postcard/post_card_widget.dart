@@ -83,14 +83,19 @@ class _PostCardState extends ConsumerState<PostCard> {
     final int count = widget.post.tagIds.length > MemoVerifier.maxHashtags ? MemoVerifier.maxHashtags : widget.post.tagIds.length;
     _selectedHashtags = List<bool>.filled(count, false);
   }
-
   Widget _buildVideoWidget(ThemeData theme, ColorScheme colorScheme, TextTheme textTheme) {
     return AspectRatio(
       aspectRatio: 16 / 9,
       child: Container(
         decoration: BoxDecoration(color: colorScheme.surface, border: Border()),
         child: ClipRRect(
-          child: UnifiedVideoPlayer(type: VideoPlayerType.generic, aspectRatio: 16 / 9, autoPlay: false, videoUrl: widget.post.videoUrl!),
+          child: UnifiedVideoPlayer(
+            id: 'video-${widget.post.id}',
+            type: VideoPlayerType.generic,
+            aspectRatio: 16 / 9,
+            autoPlay: false,
+            videoUrl: widget.post.videoUrl!,
+          ),
         ),
       ),
     );
@@ -131,15 +136,18 @@ class _PostCardState extends ConsumerState<PostCard> {
     longPress = ref.watch(autoTranslationTextProvider(longPress)).value ?? longPress;
     return Stack(
       children: [
-        UnifiedVideoPlayer(
-          type: VideoPlayerType.youtube,
-          videoId: widget.post.youtubeId!,
-          aspectRatio: 16 / 9,
-          autoPlay: true,
-          showControls: true,
-          theme: theme,
-          colorScheme: colorScheme,
-          textTheme: textTheme,
+        RepaintBoundary(
+          child: UnifiedVideoPlayer(
+            id: 'youtube-${widget.post.id}',
+            type: VideoPlayerType.youtube,
+            videoId: widget.post.youtubeId!,
+            aspectRatio: 16 / 9,
+            autoPlay: true,
+            showControls: true,
+            theme: theme,
+            colorScheme: colorScheme,
+            textTheme: textTheme,
+          ),
         ),
         Positioned(
           top: 8,

@@ -1,7 +1,10 @@
+import 'dart:math';
+
 import 'package:chewie/chewie.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mahakka/external_browser_launcher.dart';
+import 'package:mahakka/provider/active_video_player_notifier.dart';
 import 'package:mahakka/youtube_video_checker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
@@ -11,6 +14,7 @@ import '../odysee/video_providers.dart';
 enum VideoPlayerType { youtube, odysee, generic }
 
 class UnifiedVideoPlayer extends ConsumerStatefulWidget {
+  final String? id; // optional: if omitted, a stable random id is generated
   final VideoPlayerType type;
   final String? videoId; // For YouTube
   final String? videoUrl; // For Odysee/Generic
@@ -23,6 +27,7 @@ class UnifiedVideoPlayer extends ConsumerStatefulWidget {
 
   const UnifiedVideoPlayer({
     super.key,
+    this.id,
     required this.type,
     this.videoId,
     this.videoUrl,
@@ -50,22 +55,41 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
   bool _isCheckingVideo = false;
   bool _videoRemoved = false;
 
+  // availability is tracked in state instead of via FutureBuilder so
+  // the widget tree (and the YoutubePlayer platform view) stays stable across
+  // parent rebuilds. null = still checking, true/false = result.
+  bool? _isAvailable;
+
+  // resolved player id. Uses widget.id when provided, otherwise a
+  // stable per-instance random string generated once in initState.
+  late final String _playerId;
+
+  // cached notifier so dispose() never touches ref (unsafe after unmount).
+  late final ActiveVideoPlayerNotifier _activePlayerNotifier;
+
   @override
   void initState() {
     super.initState();
+    _playerId = widget.id ?? _generateRandomId();
+    _activePlayerNotifier = ref.read(activeVideoPlayerProvider.notifier);
     if (widget.type == VideoPlayerType.youtube && widget.videoId != null) {
-      _checkVideoAvailability().then((isAvailable) {
-        if (isAvailable) {
-          _initializeYoutubeController();
-        } else {
-          setState(() {
-            _videoRemoved = true;
-          });
-        }
+      // Activate this player and check availability after the first frame so
+      // ref writes never happen during build/initState.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _activePlayerNotifier.activate(_playerId);
+        _checkVideoAvailability();
       });
     } else if (widget.type == VideoPlayerType.youtube && widget.videoId != null) {
       _initializeYoutubeController();
     }
+  }
+
+  /// Generates a random, collision-resistant id string.
+  String _generateRandomId() {
+    final timestamp = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+    final random = Random().nextInt(0x7fffffff).toRadixString(36);
+    return 'uvp-$timestamp-$random';
   }
 
   @override
@@ -94,6 +118,7 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
 
   Future<bool> _checkVideoAvailability() async {
     if (widget.type != VideoPlayerType.youtube || widget.videoId == null) {
+      if (mounted) setState(() => _isAvailable = true);
       return true;
     }
 
@@ -102,9 +127,17 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
     });
 
     bool isAvailable = await ref.read(youtubeVideoAvailabilityChecker(widget.videoId!).future);
+    if (!mounted) return isAvailable;
+
     setState(() {
       _isCheckingVideo = false;
+      _isAvailable = isAvailable;
+      _videoRemoved = !isAvailable;
     });
+
+    if (isAvailable) {
+      _initializeYoutubeController();
+    }
     return isAvailable;
   }
 
@@ -114,7 +147,7 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
       final errorCode = _youtubeController!.value.errorCode;
 
       // Check for error code 150
-      if (errorCode == 150) {
+      if (errorCode == 150 && !_youtubeError150) {
         setState(() {
           _youtubeError150 = true;
           _youtubeErrorVideoId = widget.videoId;
@@ -143,53 +176,66 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
         _youtubeError150 = false;
         _youtubeErrorVideoId = null;
         _videoRemoved = false;
+        _isAvailable = null;
       });
 
       _youtubeController?.removeListener(_youtubePlayerListener);
+      _youtubeController?.pause();
       _youtubeController?.dispose();
       _youtubeController = null;
 
-      // Re-check video availability for new video ID
-      _checkVideoAvailability().then((isAvailable) {
-        if (isAvailable) {
-          _initializeYoutubeController();
-        } else {
-          setState(() {
-            _videoRemoved = true;
-          });
-        }
-      });
+      // Activate the new video and re-check availability for new video ID
+      _activePlayerNotifier.activate(_playerId);
+      _checkVideoAvailability();
     }
   }
 
   @override
   void dispose() {
     _youtubeController?.removeListener(_youtubePlayerListener);
+    _youtubeController?.pause();
     _youtubeController?.dispose();
+    _youtubeController = null;
+    // Release the active-player slot only if we currently own it.
+    // Uses the cached notifier because ref is unsafe in dispose().
+    if (_activePlayerNotifier.isActive(_playerId)) {
+      _activePlayerNotifier.deactivate(_playerId);
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder(
-      future: _isCheckingVideo ? _checkVideoAvailability() : Future.value(true),
-      builder: (context, snapshot) {
-        if (_isCheckingVideo) {
-          return _buildVideoCheckingUI();
-        }
+    // If another player became active, tear this one down so only one live
+    // platform view exists at a time. Scheduling in a post-frame callback
+    // keeps dispose/ref writes out of build.
+    final activeId = ref.watch(activeVideoPlayerProvider);
+    final isActive = activeId == null || activeId == _playerId;
+    if (!isActive && _youtubeController != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _youtubeController?.removeListener(_youtubePlayerListener);
+        _youtubeController?.pause();
+        _youtubeController?.dispose();
+        _youtubeController = null;
+        if (mounted) setState(() {});
+      });
+    }
 
-        if (widget.type == VideoPlayerType.youtube && _videoRemoved) {
-          return _buildRemovedVideoUI();
-        }
+    if (_isAvailable == null) {
+      return _buildVideoCheckingUI();
+    }
 
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final expectedAspectRatio = widget.aspectRatio ?? defaultAspectRatio;
-            final fixedHeight = constraints.maxWidth / expectedAspectRatio;
+    if (widget.type == VideoPlayerType.youtube && _videoRemoved) {
+      return _buildRemovedVideoUI();
+    }
 
-            return SizedBox(height: fixedHeight, child: _buildVideoContent(fixedHeight));
-          },
-        );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final expectedAspectRatio = widget.aspectRatio ?? defaultAspectRatio;
+        final fixedHeight = constraints.maxWidth / expectedAspectRatio;
+
+        return SizedBox(height: fixedHeight, child: _buildVideoContent(fixedHeight));
       },
     );
   }
@@ -332,27 +378,70 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
       return _buildPlaceholder(fixedHeight, Icons.videocam_off_outlined, "No video selected");
     }
 
-    if (_youtubeController == null) {
-      return _buildLoading(fixedHeight);
+    final activeId = ref.watch(activeVideoPlayerProvider);
+    final isActive = activeId == null || activeId == _playerId;
+
+    // Only keep a live platform view for the active player. Any other player
+    // renders a static poster, which releases the decoder/texture so the
+    // active player gets full frame budget.
+    if (!isActive || _youtubeController == null) {
+      return _buildYoutubePoster(fixedHeight);
     }
 
-    return YoutubePlayer(
-      controller: _youtubeController!,
-      showVideoProgressIndicator: true,
-      progressIndicatorColor: _colorScheme.primary,
-      progressColors: ProgressBarColors(
-        playedColor: _colorScheme.primary,
-        handleColor: _colorScheme.primaryContainer,
-        bufferedColor: _colorScheme.primary.withOpacity(0.2),
-        backgroundColor: _colorScheme.onSurface.withOpacity(0.1),
+    return RepaintBoundary(
+      child: YoutubePlayer(
+        controller: _youtubeController!,
+        showVideoProgressIndicator: true,
+        progressIndicatorColor: _colorScheme.primary,
+        progressColors: ProgressBarColors(
+          playedColor: _colorScheme.primary,
+          handleColor: _colorScheme.primaryContainer,
+          bufferedColor: _colorScheme.primary.withOpacity(0.2),
+          backgroundColor: _colorScheme.onSurface.withOpacity(0.1),
+        ),
+        onReady: () {
+          setState(() {});
+        },
+        onEnded: (data) {
+          // Handle video ended
+        },
+        bottomActions: [CurrentPosition(), ProgressBar(isExpanded: true), RemainingDuration(), FullScreenButton()],
       ),
-      onReady: () {
-        setState(() {});
+    );
+  }
+
+  /// Static poster shown while this player is not the active one. Tapping it
+  /// activates this player (shutting down any other live player).
+  Widget _buildYoutubePoster(double height) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        _activePlayerNotifier.activate(_playerId);
+        if (_youtubeController == null) {
+          _initializeYoutubeController();
+        }
+        if (mounted) setState(() {});
       },
-      onEnded: (data) {
-        // Handle video ended
-      },
-      bottomActions: [CurrentPosition(), ProgressBar(isExpanded: true), RemainingDuration(), FullScreenButton()],
+      child: Container(
+        height: height,
+        color: _colorScheme.surface,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.network(
+              'https://img.youtube.com/vi/${widget.videoId}/hqdefault.jpg',
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              errorBuilder: (context, error, stackTrace) {
+                return Container(color: _colorScheme.surface);
+              },
+            ),
+            Center(
+              child: Icon(Icons.play_circle_fill, size: 56, color: _colorScheme.onSurface.withOpacity(0.85)),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

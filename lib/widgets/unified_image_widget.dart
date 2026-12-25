@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../config_ipfs.dart';
-import 'animations/animated_grow_fade_in.dart';
 
 enum ImageSourceType {
   network, // For HTTP URLs
@@ -122,17 +121,24 @@ class UnifiedImageWidgetState extends ConsumerState<UnifiedImageWidget> {
       imageWidget = buildRasterImage(resolvedUrl, effectiveColorScheme, effectiveTextTheme);
     }
 
-    // Apply minimum height constraint for loading states
-    imageWidget = ConstrainedBox(constraints: const BoxConstraints(minHeight: 200), child: imageWidget);
+    // Lock the box height from the first frame. AspectRatio gives its child
+    // finite tight constraints (width from parent, height = width / ratio),
+    // so CachedNetworkImage / AnyImageView / SvgPicture all fill a finite box.
+    Widget constrainedChild;
+    if (widget.aspectRatio != null) {
+      constrainedChild = AspectRatio(aspectRatio: widget.aspectRatio!, child: imageWidget);
+    } else if (widget.height != null) {
+      constrainedChild = SizedBox(height: widget.height, child: imageWidget);
+    } else if (widget.width != null) {
+      constrainedChild = SizedBox(width: widget.width, child: imageWidget);
+    } else {
+      constrainedChild = ConstrainedBox(constraints: const BoxConstraints(minHeight: 200), child: imageWidget);
+    }
 
     // Apply constraints and container styling
     return Container(
       alignment: Alignment.center,
       width: double.infinity,
-      height: widget.height,
-      constraints: (widget.width != null || widget.height != null)
-          ? null
-          : BoxConstraints(maxWidth: double.infinity, maxHeight: double.infinity),
       decoration: BoxDecoration(
         color: widget.backgroundColor ?? effectiveColorScheme.surface,
         borderRadius: widget.borderRadius,
@@ -140,7 +146,7 @@ class UnifiedImageWidgetState extends ConsumerState<UnifiedImageWidget> {
       ),
       child: ClipRRect(
         borderRadius: widget.borderRadius,
-        child: widget.aspectRatio != null ? AspectRatio(aspectRatio: widget.aspectRatio!, child: imageWidget) : imageWidget,
+        child: constrainedChild,
       ),
     );
   }
@@ -151,7 +157,7 @@ class UnifiedImageWidgetState extends ConsumerState<UnifiedImageWidget> {
         url,
         fit: getBoxFit(currentFitMode),
         width: widget.width,
-        height: widget.height ?? widget.width ?? 48,
+        height: widget.height,
         errorBuilder: (context, error, stackTrace) {
           return widget.errorWidget ?? _buildErrorWidget('SVG Load Error', colorScheme, textTheme);
         },
@@ -162,47 +168,6 @@ class UnifiedImageWidgetState extends ConsumerState<UnifiedImageWidget> {
     }
   }
 
-  // Widget _buildAvifImage(String url, ColorScheme colorScheme, TextTheme textTheme) {
-  //   try {
-  //     return AvifImage.network(
-  //       url,
-  //       fit: getBoxFit(currentFitMode),
-  //       width: widget.width,
-  //       height: widget.height,
-  //       errorBuilder: (context, error, stackTrace) {
-  //         return widget.errorWidget ?? _buildErrorWidget('AVIF Load Error', colorScheme, textTheme);
-  //       },
-  //       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-  //         if (wasSynchronouslyLoaded) return child;
-  //         return AnimatedOpacity(
-  //           opacity: frame == null ? 0 : 1,
-  //           duration: const Duration(milliseconds: 300),
-  //           curve: Curves.easeOut,
-  //           child: child,
-  //         );
-  //       },
-  //       loadingBuilder: (context, child, loadingProgress) {
-  //         if (loadingProgress == null) return child;
-  //
-  //         if (!widget.showLoadingProgress) {
-  //           return widget.placeholder ?? _buildDefaultPlaceholder(colorScheme);
-  //         }
-  //
-  //         return Center(
-  //           child: CircularProgressIndicator(
-  //             value: loadingProgress.expectedTotalBytes != null
-  //                 ? loadingProgress.cumulativeBytesLoaded / loadingProgress.expectedTotalBytes!
-  //                 : null,
-  //             valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
-  //             backgroundColor: colorScheme.surfaceVariant,
-  //           ),
-  //         );
-  //       },
-  //     );
-  //   } catch (e) {
-  //     return widget.errorWidget ?? _buildErrorWidget('AVIF Load Error: $e', colorScheme, textTheme);
-  //   }
-  // }
   Widget _buildAvifImage(String url, ColorScheme colorScheme, TextTheme textTheme) {
     try {
       return AnyImageView(
@@ -210,36 +175,28 @@ class UnifiedImageWidgetState extends ConsumerState<UnifiedImageWidget> {
         fit: getBoxFit(currentFitMode),
         width: widget.width,
         height: widget.height,
-        errorWidget: widget.errorWidget ??
-            _buildErrorWidget('AVIF Load Error', colorScheme, textTheme),
-        // AnyImageView fades the image in itself; fadeDuration defaults to 400ms.
-        // If you want the exact 300ms ease-out timing, set it explicitly.
+        errorWidget: widget.errorWidget ?? _buildErrorWidget('AVIF Load Error', colorScheme, textTheme),
         fadeDuration: const Duration(milliseconds: 300),
-        // When showLoadingProgress is false, use the custom placeholder.
-        // Otherwise, pass null to let AnyImageView show its default shimmer,
-        // which serves as the loading indicator.
-        placeholderWidget: widget.showLoadingProgress
-            ? null
-            : (widget.placeholder ?? _buildDefaultPlaceholder(colorScheme)),
+        placeholderWidget: widget.showLoadingProgress ? null : (widget.placeholder ?? _buildDefaultPlaceholder(colorScheme)),
       );
     } catch (e) {
-      return widget.errorWidget ??
-          _buildErrorWidget('AVIF Load Error: $e', colorScheme, textTheme);
+      return widget.errorWidget ?? _buildErrorWidget('AVIF Load Error: $e', colorScheme, textTheme);
     }
   }
 
   Widget buildRasterImage(String url, ColorScheme colorScheme, TextTheme textTheme) {
+    // Do NOT pass width/height: double.infinity here — that forwards
+    // infinite constraints to Image and triggers "BoxConstraints forces an
+    // infinite height". Instead, leave width/height null and let the
+    // AspectRatio (or SizedBox) above provide finite tight constraints.
     return CachedNetworkImage(
       imageUrl: url,
       fit: getBoxFit(currentFitMode),
-      width: widget.width,
-      height: widget.height,
       alignment: Alignment.center,
       progressIndicatorBuilder: (context, url, downloadProgress) {
         if (!widget.showLoadingProgress) {
           return widget.placeholder ?? _buildDefaultPlaceholder(colorScheme);
         }
-
         return Center(
           child: CircularProgressIndicator(
             value: downloadProgress.totalSize != null ? downloadProgress.downloaded / downloadProgress.totalSize! : null,
@@ -253,66 +210,7 @@ class UnifiedImageWidgetState extends ConsumerState<UnifiedImageWidget> {
       },
       fadeInDuration: const Duration(milliseconds: 300),
       fadeOutDuration: const Duration(milliseconds: 300),
-      imageBuilder: (context, imageProvider) {
-        return FutureBuilder(
-          future: _getImageSize(imageProvider),
-          builder: (context, snapshot) {
-            if (snapshot.hasData) {
-              final imageSize = snapshot.data as Size;
-              final screenWidth = MediaQuery.of(context).size.width;
-
-              // If image is smaller than screen width, use natural size with original fit
-              if (imageSize.width < screenWidth) {
-                return AnimGrowFade(
-                  show: true,
-                  child: Center(
-                    child: Image(
-                      image: imageProvider,
-                      width: imageSize.width, // Use natural width
-                      height: imageSize.height, // Use natural height
-                      fit: getBoxFit(currentFitMode), // Keep your original fit mode
-                      alignment: Alignment.center,
-                    ),
-                  ),
-                );
-              }
-
-              // Otherwise, use full width with your original fit mode
-              return AnimGrowFade(
-                show: true,
-                child: Center(
-                  child: Image(
-                    image: imageProvider,
-                    width: double.infinity,
-                    fit: getBoxFit(currentFitMode), // Keep your original fit mode
-                    alignment: Alignment.center,
-                  ),
-                ),
-              );
-            }
-
-            // Loading state - use your original logic while image loads
-            return AnimGrowFade(
-              show: true,
-              child: Center(
-                child: Image(image: imageProvider, fit: getBoxFit(currentFitMode), width: double.infinity, alignment: Alignment.center),
-              ),
-            );
-          },
-        );
-      },
     );
-  }
-
-  // Helper function to get image dimensions
-  Future<Size> _getImageSize(ImageProvider provider) async {
-    final config = await provider.resolve(ImageConfiguration.empty);
-    final completer = Completer<Size>();
-    final listener = ImageStreamListener((ImageInfo info, bool _) {
-      completer.complete(Size(info.image.width.toDouble(), info.image.height.toDouble()));
-    });
-    config.addListener(listener);
-    return completer.future;
   }
 
   Widget _buildDefaultPlaceholder(ColorScheme colorScheme) {

@@ -1,4 +1,3 @@
-// widgets/preview_url_widget.dart
 import 'package:any_link_preview/any_link_preview.dart';
 import 'package:flutter/material.dart';
 
@@ -7,80 +6,95 @@ class PreviewUrlWidget extends StatelessWidget {
 
   const PreviewUrlWidget({Key? key, required this.url}) : super(key: key);
 
+  static const double _previewHeight = 100;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final textTheme = theme.textTheme;
 
-    return Container(
+    return SizedBox(
       width: double.infinity,
-      height: 100,
-      decoration: BoxDecoration(color: colorScheme.surface),
-      child: ClipRRect(
-        child: AnyLinkPreview(
-          link: url,
-          displayDirection: UIDirection.uiDirectionHorizontal,
-          backgroundColor: colorScheme.surface,
-          borderRadius: 0,
-          removeElevation: true,
-          boxShadow: [], // Remove any default shadows
-          cache: const Duration(days: 1),
-          showMultimedia: true,
-          bodyMaxLines: 3,
-          bodyTextOverflow: TextOverflow.ellipsis,
-          titleStyle: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold, color: colorScheme.onSurface),
-          bodyStyle: textTheme.bodySmall?.copyWith(color: colorScheme.onSurface.withOpacity(0.7)),
-          // errorTitle: "Could not load preview",
-          placeholderWidget: _buildLoadingWidget(colorScheme, textTheme),
-          errorWidget: _buildErrorWidget(colorScheme, textTheme),
-          // userAgent: 'Mozilla/5.0 (compatible; YourApp/1.0; +https://yourapp.com)',
-          // headers: {
-          //   'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-          //   'Accept-Language': 'en-US,en;q=0.5',
-          //   'Connection': 'keep-alive',
-          // },
+      height: _previewHeight,
+      child: Container(
+        decoration: BoxDecoration(color: colorScheme.surface),
+        child: ClipRRect(
+          child: AnyLinkPreview(
+            link: url,
+            displayDirection: UIDirection.uiDirectionHorizontal,
+            backgroundColor: colorScheme.surface,
+            borderRadius: 0,
+            removeElevation: true,
+            boxShadow: const [],
+            cache: const Duration(days: 1),
+            showMultimedia: true,
+            bodyMaxLines: 3,
+            bodyTextOverflow: TextOverflow.ellipsis,
+            titleStyle: textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: colorScheme.onSurface,
+            ),
+            bodyStyle: textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurface.withOpacity(0.7),
+            ),
+            placeholderWidget: _buildLoadingWidget(colorScheme, textTheme),
+            errorWidget: _buildErrorWidget(colorScheme, textTheme),
+          ),
         ),
       ),
     );
   }
 
   Widget _buildLoadingWidget(ColorScheme colorScheme, TextTheme textTheme) {
-    return Container(
+    // Height matches the outer preview height to avoid any layout shift.
+    return SizedBox(
       width: double.infinity,
-      height: 110,
-      color: colorScheme.surfaceVariant,
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 32,
-              height: 32,
-              child: CircularProgressIndicator(strokeWidth: 3, valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary)),
-            ),
-            const SizedBox(height: 16),
-            Text("Loading preview...", style: textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant)),
-          ],
+      height: _previewHeight,
+      child: Container(
+        color: colorScheme.surfaceVariant,
+        child: Center(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                "Loading preview...",
+                style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildErrorWidget(ColorScheme colorScheme, TextTheme textTheme) {
-    return Container(
+    return SizedBox(
       width: double.infinity,
-      height: 110,
-      color: colorScheme.surfaceVariant,
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.error_outline, color: colorScheme.onSurface.withAlpha(153), size: 40),
-            const SizedBox(height: 12),
-            Text("Could not load preview", style: textTheme.bodyMedium?.copyWith(color: colorScheme.onSurface)),
-            const SizedBox(height: 8),
-          ],
+      height: _previewHeight,
+      child: Container(
+        color: colorScheme.surfaceVariant,
+        child: Center(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.error_outline, color: colorScheme.onSurface.withAlpha(153), size: 24),
+              const SizedBox(width: 8),
+              Text(
+                "Could not load preview",
+                style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurface),
+              ),
+            ],
+          ),
         ),
       ),
     );

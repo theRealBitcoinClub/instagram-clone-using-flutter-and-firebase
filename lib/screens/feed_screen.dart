@@ -293,8 +293,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         final imageUrl = post.imgurUrl ?? post.imageUrl ?? "";
         final ipfsId = post.ipfsCid ?? "";
         if (imageUrl.isEmpty && ipfsId.isEmpty) {
-          _print('FSCR:❌ No valid image available for post ${post.id}');
-          ref.read(snackbarServiceProvider).showTranslatedSnackBar("No valid image available for this post", type: SnackbarType.info);
+          // _print('FSCR:❌ No valid image available for post ${post.id}');
+          // ref.read(snackbarServiceProvider).showTranslatedSnackBar("No valid image available for this post", type: SnackbarType.info);
           return;
         }
 

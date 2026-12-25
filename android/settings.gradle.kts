@@ -19,7 +19,7 @@ pluginManagement {
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
     // Minimum requirement is 9.1.1, recommended to use 9.3.1 to match the template
-    id("com.android.application") version "9.3.1" apply false
+    id("com.android.application") version "9.3.2" apply false
     // FlutterFire configuration remains unchanged, but ensure compatibility
     id("com.google.gms.google-services") version "4.3.15" apply false
     // Kotlin plugin: Flutter 3.50 minimum requirement is 2.4.10

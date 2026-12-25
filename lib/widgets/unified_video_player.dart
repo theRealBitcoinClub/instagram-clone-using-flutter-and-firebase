@@ -247,6 +247,7 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
         final expectedAspectRatio = widget.aspectRatio ?? defaultAspectRatio;
         final fixedHeight = constraints.maxWidth / expectedAspectRatio;
 
+        // Restore the full-width SizedBox that the poster previously occupied.
         return SizedBox(height: fixedHeight, child: _buildVideoContent(fixedHeight));
       },
     );
@@ -402,10 +403,15 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
 
     // v11: YoutubePlayer only accepts a small set of parameters. The old
     // bottomActions / onEnded / progressColors parameters no longer exist.
+    // The player is given the exact same full-width box the poster occupies
+    // (width = constraints.maxWidth, height = fixedHeight) and the matching
+    // aspect ratio so it does not letterbox inside that box.
     return RepaintBoundary(
-      child: YoutubePlayer(
-        controller: _youtubeController!,
-        aspectRatio: widget.aspectRatio ?? defaultAspectRatio,
+      child: SizedBox.expand(
+        child: YoutubePlayer(
+          controller: _youtubeController!,
+          aspectRatio: widget.aspectRatio ?? defaultAspectRatio,
+        ),
       ),
     );
   }

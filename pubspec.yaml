@@ -28,15 +28,15 @@ dependencies:
   android_intent_plus: ^6.1.0
   device_info_plus: ^13.3.0
   #clipboard: ^3.0.14
-  html: ^0.15.7
+  html: ^0.15.8
   filter_text: ^1.0.2
-  cached_network_image: ^4.1.1
+  cached_network_image: ^4.1.2
   shared_preferences: ^2.5.6
   youtube_player_flutter: ^11.0.0
   #webview_flutter: ^4.13.0
   flutter_inappwebview: ^6.1.5
   #async: ^2.11.0
-  telegram: ^1.0.0
+  telegram: ^1.0.1
   flutter_dotenv: ^6.0.2
   connectivity_plus: ^7.3.1
   linkify: ^5.0.0
@@ -48,8 +48,8 @@ dependencies:
   expandable_text: ^2.3.0
   share_plus: ^13.3.1
   zoom_pinch_overlay: ^1.4.3
-  flutter_staggered_grid_view: ^0.7.0
-  path_provider: ^2.1.6
+  flutter_staggered_grid_view: ^0.9.0
+  path_provider: ^2.1.7
   bitcoin_base: ^6.9.0
   any_link_preview: ^3.0.3
   blockchain_utils: ^5.2.0

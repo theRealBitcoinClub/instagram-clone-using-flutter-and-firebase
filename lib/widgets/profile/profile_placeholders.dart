@@ -22,7 +22,7 @@ class ProfileLoadingScaffold extends StatelessWidget {
       appBar: AppBarBurnMahakkaTheme(false),
       body: Center(
         child: AnyImageView(
-          imagePath: 'assets/images/icon_round_loading_256.avif',
+          imagePath: 'assets/images/icon_round_200.png',
           height: 200,
           width: 200,
         ),

@@ -114,6 +114,7 @@ class IpfsPinClaimService {
           'cid': cid,
           'filename': file.uri.pathSegments.last, // Get filename from path
           'address': address,
+          'paymentTxid': txid
         };
         print('IpfsPinClaimService: pinObj: $pinObj');
 
@@ -122,14 +123,14 @@ class IpfsPinClaimService {
           headers: {'Content-Type': 'application/json'},
           body: json.encode(pinObj),
         );
-        print('IpfsPinClaimService: pinClaimResponse statusCode: ${pinClaimResponse.statusCode}');
+        print('IpfsPinClaimService: pinClaimResponse statusCode: ${pinClaimResponse. statusCode}');
 
         if (pinClaimResponse.statusCode != 200) {
           throw Exception('Failed to create pin claim: ${pinClaimResponse.statusCode}');
         }
 
         final pinClaimData = json.decode(pinClaimResponse.body);
-        final pobTxid = pinClaimData['pobTxid'];
+        final pobTxid = pinClaimData['paymentTxid'];
         final claimTxid = pinClaimData['claimTxid'];
 
         return {'pobTxid': pobTxid, 'claimTxid': claimTxid};

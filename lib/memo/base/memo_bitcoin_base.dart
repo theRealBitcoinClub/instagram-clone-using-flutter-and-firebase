@@ -329,6 +329,7 @@ class MemoBitcoinBase {
   }
 
   BigInt calculateFee(int outputUtxoCount, int inputUtxoCount, {bool withOpReturn = true, String overheads = "0.00000020"}) {
+    // BigInt eachInput = BtcUtils.toSatoshi("0.0000148"); //higher fake fee to check if it fails because of fee
     BigInt eachInput = BtcUtils.toSatoshi("0.00000148");
     BigInt eachOutput = BtcUtils.toSatoshi("0.00000034");
     BigInt overhead = BtcUtils.toSatoshi(overheads);

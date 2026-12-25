@@ -8,8 +8,8 @@ class YouTubeControllerManager {
 
   void dispose() {
     for (var notifier in _controllers.values) {
-      notifier.value?.pause();
-      notifier.value?.dispose();
+      notifier.value?.pauseVideo();
+      notifier.value?.close();
       notifier.value = null;
       notifier.dispose();
     }
@@ -18,7 +18,7 @@ class YouTubeControllerManager {
 
   void pauseAll() {
     for (var notifier in _controllers.values) {
-      notifier.value?.pause();
+      notifier.value?.pauseVideo();
     }
   }
 
@@ -28,8 +28,8 @@ class YouTubeControllerManager {
 
     for (var id in controllersToRemove) {
       final notifier = _controllers.remove(id);
-      notifier?.value?.pause();
-      notifier?.value?.dispose();
+      notifier?.value?.pauseVideo();
+      notifier?.value?.close();
       notifier?.dispose();
     }
   }

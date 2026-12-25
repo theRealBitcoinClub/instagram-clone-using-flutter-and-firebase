@@ -80,8 +80,6 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
         _activePlayerNotifier.activate(_playerId);
         _checkVideoAvailability();
       });
-    } else if (widget.type == VideoPlayerType.youtube && widget.videoId != null) {
-      _initializeYoutubeController();
     }
   }
 
@@ -102,17 +100,27 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
 
   void _initializeYoutubeController() {
     if (widget.videoId != null && widget.videoId!.isNotEmpty) {
-      _youtubeController = YoutubePlayerController(
-        initialVideoId: widget.videoId!,
-        flags: YoutubePlayerFlags(
-          autoPlay: widget.autoPlay,
+      // v11: controller is created via fromVideoId, configuration lives in
+      // YoutubePlayerParams. Old YoutubePlayerFlags is gone.
+      _youtubeController = YoutubePlayerController.fromVideoId(
+        videoId: widget.videoId!,
+        autoPlay: widget.autoPlay,
+        params: const YoutubePlayerParams(
           mute: false,
-          disableDragSeek: false,
-          loop: false,
-          forceHD: false,
-          enableCaption: true,
+          // v9 flags disableDragSeek, loop, forceHD, enableCaption have no
+          // direct equivalent in v11 and are intentionally dropped.
         ),
-      )..addListener(_youtubePlayerListener);
+        // v11: onLoadError replaces the old controller listener for errors
+        // such as error 150.
+        onLoadError: (error) {
+          if (mounted) {
+            setState(() {
+              _youtubeError150 = true;
+              _youtubeErrorVideoId = widget.videoId;
+            });
+          }
+        },
+      );
     }
   }
 
@@ -141,21 +149,6 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
     return isAvailable;
   }
 
-  void _youtubePlayerListener() {
-    if (_youtubeController != null) {
-      final playerState = _youtubeController!.value.playerState;
-      final errorCode = _youtubeController!.value.errorCode;
-
-      // Check for error code 150
-      if (errorCode == 150 && !_youtubeError150) {
-        setState(() {
-          _youtubeError150 = true;
-          _youtubeErrorVideoId = widget.videoId;
-        });
-      }
-    }
-  }
-
   Future<void> _openInBrowser() async {
     final videoId = _youtubeErrorVideoId ?? widget.videoId;
     if (videoId == null) return;
@@ -179,9 +172,8 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
         _isAvailable = null;
       });
 
-      _youtubeController?.removeListener(_youtubePlayerListener);
-      _youtubeController?.pause();
-      _youtubeController?.dispose();
+      // v11: close() instead of dispose()
+      _youtubeController?.close();
       _youtubeController = null;
 
       // Activate the new video and re-check availability for new video ID
@@ -190,19 +182,41 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
     }
   }
 
+  // @override
+  // void dispose() {
+  //   // v11: close() instead of dispose()
+  //   _youtubeController?.close();
+  //   _youtubeController = null;
+  //   // Release the active-player slot only if we currently own it.
+  //   // Uses the cached notifier because ref is unsafe in dispose().
+  //   if (_activePlayerNotifier.isActive(_playerId)) {
+  //     _activePlayerNotifier.deactivate(_playerId);
+  //   }
+  //   super.dispose();
+  // }
   @override
   void dispose() {
-    _youtubeController?.removeListener(_youtubePlayerListener);
-    _youtubeController?.pause();
-    _youtubeController?.dispose();
+    // v11: close() instead of dispose()
+    _youtubeController?.close();
     _youtubeController = null;
+
     // Release the active-player slot only if we currently own it.
-    // Uses the cached notifier because ref is unsafe in dispose().
-    if (_activePlayerNotifier.isActive(_playerId)) {
-      _activePlayerNotifier.deactivate(_playerId);
+    // We must NOT modify the provider synchronously here: dispose() runs during
+    // widget-tree finalization, when Riverpod forbids state changes.
+    // Schedule the deactivation for after the current frame instead.
+    final notifier = _activePlayerNotifier;
+    final playerId = _playerId;
+    if (notifier.isActive(playerId)) {
+      Future(() {
+        if (notifier.isActive(playerId)) {
+          notifier.deactivate(playerId);
+        }
+      });
     }
+
     super.dispose();
   }
+
 
   @override
   Widget build(BuildContext context) {
@@ -214,9 +228,7 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
     if (!isActive && _youtubeController != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _youtubeController?.removeListener(_youtubePlayerListener);
-        _youtubeController?.pause();
-        _youtubeController?.dispose();
+        _youtubeController?.close();
         _youtubeController = null;
         if (mounted) setState(() {});
       });
@@ -388,24 +400,12 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
       return _buildYoutubePoster(fixedHeight);
     }
 
+    // v11: YoutubePlayer only accepts a small set of parameters. The old
+    // bottomActions / onEnded / progressColors parameters no longer exist.
     return RepaintBoundary(
       child: YoutubePlayer(
         controller: _youtubeController!,
-        showVideoProgressIndicator: true,
-        progressIndicatorColor: _colorScheme.primary,
-        progressColors: ProgressBarColors(
-          playedColor: _colorScheme.primary,
-          handleColor: _colorScheme.primaryContainer,
-          bufferedColor: _colorScheme.primary.withOpacity(0.2),
-          backgroundColor: _colorScheme.onSurface.withOpacity(0.1),
-        ),
-        onReady: () {
-          setState(() {});
-        },
-        onEnded: (data) {
-          // Handle video ended
-        },
-        bottomActions: [CurrentPosition(), ProgressBar(isExpanded: true), RemainingDuration(), FullScreenButton()],
+        aspectRatio: widget.aspectRatio ?? defaultAspectRatio,
       ),
     );
   }

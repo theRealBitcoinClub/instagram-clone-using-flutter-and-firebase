@@ -323,7 +323,7 @@ class MemoModelPost {
   }
 
   String? get mediaPreviewUrl {
-    return imgurUrl ?? imageUrl ?? videoUrl ?? ipfsCid ?? (youtubeId != null ? YoutubePlayer.getThumbnail(videoId: youtubeId!) : null);
+    return imgurUrl ?? imageUrl ?? videoUrl ?? ipfsCid ?? (youtubeId != null ? YoutubePlayerController.getThumbnail(videoId: youtubeId!) : null);
   }
 
   // Add method to check if post has URLs but no media

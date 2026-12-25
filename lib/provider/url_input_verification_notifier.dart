@@ -46,7 +46,7 @@ class UrlInputVerificationNotifier extends StateNotifier<UrlInputVerificationSta
 
     // Check YouTube first
     if (MemoRegExp.extractUrls(input).isNotEmpty) {
-      final ytId = YoutubePlayer.convertUrlToId(input);
+      final ytId = YoutubePlayerController.convertUrlToId(input);
       if (ytId != null && ytId.isNotEmpty) {
         _handleMedia(ref, 1, ytId);
         return;

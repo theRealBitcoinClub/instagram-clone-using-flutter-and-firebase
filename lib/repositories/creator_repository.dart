@@ -118,14 +118,15 @@ class CreatorRepository {
     bool useCache = true, // New parameter to control cache usage
   }) async {
     // Step 1: Try cache (unless forced to scrape)
+    final cachedCreator = await _getFromCache(creatorId);
     if (useCache && !forceScrape) {
-      final cachedCreator = await _getFromCache(creatorId);
       if (cachedCreator != null) {
         return cachedCreator;
       }
     }
 
-    var resultCreator = MemoModelCreator(id: creatorId, name: "Loading...");
+    MemoModelCreator? resultCreator;
+    resultCreator = cachedCreator ?? MemoModelCreator(id: creatorId, name: "Loading...");
     MemoModelCreator? firebaseCreator;
 
     if (!forceScrape) {
@@ -139,9 +140,9 @@ class CreatorRepository {
 
     if (firebaseCreator == null || forceScrape) {
       _print("INFO: Fetching fresh data for creator $creatorId from scraper.");
-      final scrapedCreator = await _getFreshScrapedCreator(creatorId);
+      final scrapedCreator = await _getFreshScrapedCreator(resultCreator);
       if (scrapedCreator != null) {
-        resultCreator = resultCreator.copyWith(profileText: scrapedCreator.profileText, name: scrapedCreator.name, profileImgurUrl: scrapedCreator.profileImgurUrl);
+        // resultCreator = resultCreator.copyWith(profileText: scrapedCreator.profileText, name: scrapedCreator.name, profileImgurUrl: scrapedCreator.profileImgurUrl);
         await saveToCache(resultCreator, saveToFirebase: saveToFirebase);
       }
     }
@@ -166,39 +167,38 @@ class CreatorRepository {
     return oldUrl;
   }
 
-  Future<void> refreshCreatorCache(String creatorId) async {
-    final scrapedCreator = await _getFreshScrapedCreator(creatorId);
-    if (scrapedCreator == null) {
-      return;
-    }
-
-    final cachedCreator = await _getFromCache(creatorId);
-
-    // Check if data has changed
-    final hasSameData =
-        cachedCreator != null && scrapedCreator.name == cachedCreator.name && scrapedCreator.profileText == cachedCreator.profileText;
-
-    if (hasSameData) {
-      return;
-    }
-
-    // Update creator data
-    final updatedCreator = cachedCreator?.copyWith(name: scrapedCreator.name, profileText: scrapedCreator.profileText) ?? scrapedCreator;
-
-    _print("INFO: New data found for creator $creatorId. Updating all storage layers.");
-    await saveToCache(updatedCreator, saveToFirebase: false);
-  }
+  // Future<void> refreshCreatorCache(String creatorId) async {
+  //   final scrapedCreator = await _getFreshScrapedCreator(MemoModelCreator(id: creatorId));
+  //   if (scrapedCreator == null) {
+  //     return;
+  //   }
+  //
+  //   final cachedCreator = await _getFromCache(creatorId);
+  //
+  //   // Check if data has changed
+  //   final hasSameData =
+  //       cachedCreator != null && scrapedCreator.name == cachedCreator.name && scrapedCreator.profileText == cachedCreator.profileText;
+  //
+  //   if (hasSameData) {
+  //     return;
+  //   }
+  //
+  //   // Update creator data
+  //   final updatedCreator = cachedCreator?.copyWith(name: scrapedCreator.name, profileText: scrapedCreator.profileText) ?? scrapedCreator;
+  //
+  //   _print("INFO: New data found for creator $creatorId. Updating all storage layers.");
+  //   await saveToCache(updatedCreator, saveToFirebase: false);
+  // }
 
   // --- PRIVATE METHODS ---
 
-  Future<MemoModelCreator?> _getFreshScrapedCreator(String creatorId) async {
+  Future<MemoModelCreator?> _getFreshScrapedCreator(MemoModelCreator baseCreator) async {
     try {
       // Create minimal creator for scraping
-      final baseCreator = MemoModelCreator(id: creatorId, name: "Loading...");
       final scraperService = MemoCreatorScraper();
-      return await scraperService.fetchCreatorDetails(baseCreator, noCache: true);
+      return await scraperService.fetchCreatorDetails(baseCreator);
     } catch (e) {
-      _print("ERROR: Failed to scrape creator $creatorId: $e");
+      _print("ERROR: Failed to scrape creator ${baseCreator.id}: $e");
       return null;
     }
   }

@@ -164,9 +164,7 @@ class MemoCreatorScraper {
   /// `creator.id` is treated as a BCH address (Graph indexes profiles by
   /// address).
   Future<MemoModelCreator> fetchCreatorDetails(
-      MemoModelCreator creator, {
-        bool noCache = false,
-      }) async {
+      MemoModelCreator creator) async {
     _logInfo("Fetching Graph.cash profile details for creator ID/address: ${creator.id}");
 
     try {

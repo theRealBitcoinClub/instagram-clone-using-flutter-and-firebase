@@ -6,7 +6,7 @@ final youtubeVideoAvailabilityChecker = FutureProvider.family<bool, String>((ref
     // You could add actual image validation logic here
     // For example, check if the image exists or is accessible
     // This is just a placeholder - implement your actual validation logic
-    return YouTubeVideoChecker().isVideoAvailable(videoId);
+    return await YouTubeVideoChecker().isVideoAvailable(videoId);
   } catch (e) {
     return false;
   }

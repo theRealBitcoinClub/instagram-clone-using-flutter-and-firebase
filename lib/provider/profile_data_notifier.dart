@@ -165,7 +165,7 @@ class ProfileDataNotifier extends AsyncNotifier<ProfileData> {
         if (ref.read(profileTargetIdProvider) != _lastProfileIdOnLoad) {
           _print("🔄 PDN: Refreshing creator cache and balances");
           _lastProfileIdOnLoad = profileId;
-          ref.read(creatorRepositoryProvider).refreshCreatorCache(profileId);
+          // ref.read(creatorRepositoryProvider).refreshCreatorCache(profileId);
           refreshUserRegisteredFlag();
           ref.read(profileBalanceProvider.notifier).refreshBalances();
         }

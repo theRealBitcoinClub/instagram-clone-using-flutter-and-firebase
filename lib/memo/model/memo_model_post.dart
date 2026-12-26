@@ -114,7 +114,7 @@ class MemoModelPost {
   void _initializeCreatedDateTime() {
     if (createdDateTime == null && created != null && created!.isNotEmpty) {
       try {
-        if (created!.endsWith("Z")!) {
+        if (created!.endsWith("Z")) {
           createdDateTime = DateTime.parse(created!);
         } else {
           //expect that the data was scraped not fetched via API

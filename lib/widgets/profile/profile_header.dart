@@ -52,13 +52,13 @@ class ProfileHeader extends StatelessWidget {
   Widget _buildNameRow(MemoModelCreator creator, ThemeData theme) {
     var name = creator.nameMaxLengthAware;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 2.0),
+      padding: const EdgeInsets.fromLTRB(20,2,20,10),
       child: Align(
         alignment: Alignment.centerLeft,
         child: Row(
           spacing: 6.0,
           children: [
-            Text(maxLines: 1, overflow: TextOverflow.ellipsis, name.isNotEmpty ? name : "Anonymous", style: theme.textTheme.titleMedium),
+            Text(maxLines: 1, overflow: TextOverflow.ellipsis, name.isNotEmpty ? name : "Anon", style: theme.textTheme.titleMedium),
             Spacer(),
             if (creator.profileIdShort.isNotEmpty) Text(creator.profileIdShort, style: _profileIdStyle(theme)),
           ],

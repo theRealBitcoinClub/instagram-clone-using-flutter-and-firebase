@@ -8,16 +8,16 @@ void _logDialogError(String message, [dynamic error, StackTrace? stackTrace]) {
   if (stackTrace != null) print('  StackTrace: $stackTrace');
 }
 
-class ImageDetailDialog extends StatefulWidget {
+class ProfileImageDetailDialog extends StatefulWidget {
   final MemoModelCreator creator;
 
-  const ImageDetailDialog({Key? key, required this.creator}) : super(key: key);
+  const ProfileImageDetailDialog({Key? key, required this.creator}) : super(key: key);
 
   @override
-  _ImageDetailDialogState createState() => _ImageDetailDialogState();
+  _ProfileImageDetailDialogState createState() => _ProfileImageDetailDialogState();
 }
 
-class _ImageDetailDialogState extends State<ImageDetailDialog> {
+class _ProfileImageDetailDialogState extends State<ProfileImageDetailDialog> {
   @override
   void initState() {
     super.initState();
@@ -74,7 +74,7 @@ void showCreatorImageDetail({required BuildContext context, required MemoModelCr
     showDialog(
       context: context,
       builder: (ctx) {
-        return ImageDetailDialog(creator: creator);
+        return ProfileImageDetailDialog(creator: creator);
       },
     );
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:html_unescape/html_unescape_small.dart';
 import 'package:mahakka/config_ipfs.dart';
 import 'package:mahakka/memo/model/memo_model_post.dart';
 import 'package:mahakka/widgets/popularity_score_widget.dart';
@@ -292,6 +293,7 @@ class _FullScreenPostActivityState extends State<FullScreenPostActivity> with Ti
   }
 
   Positioned buildPostTextDescription(Color overlayColor, MemoModelPost currentPost, Color textColor) {
+    currentPost.text = HtmlUnescape().convert(currentPost.text ?? "");
     return Positioned(
       bottom: _isPortrait ? 60 : 0, // Adjust position based on orientation
       left: 0,

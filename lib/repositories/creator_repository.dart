@@ -117,12 +117,11 @@ class CreatorRepository {
     bool forceScrape = false,
     bool useCache = true, // New parameter to control cache usage
   }) async {
-    // Step 1: Try cache (unless forced to scrape)
     final cachedCreator = await _getFromCache(creatorId);
-    if (useCache && !forceScrape) {
-      if (cachedCreator != null) {
+    if (useCache && cachedCreator != null
+        // && !isIncompleteModel(cachedCreator)
+    ) {
         return cachedCreator;
-      }
     }
 
     MemoModelCreator? resultCreator;
@@ -135,6 +134,9 @@ class CreatorRepository {
         _print("INFO: Fetched creator $creatorId from Firebase. Saving to cache.");
         await saveToCache(firebaseCreator, saveToFirebase: false); // Already in Firebase
         resultCreator = firebaseCreator;
+        if (isIncompleteModel(resultCreator)) {
+          forceScrape = true;
+        }
       }
     }
 
@@ -149,6 +151,8 @@ class CreatorRepository {
 
     return resultCreator;
   }
+
+  bool isIncompleteModel(MemoModelCreator resultCreator) => resultCreator.name.isEmpty || resultCreator.name.startsWith("https");
 
   Future<String?> refreshAndCacheAvatar(String creatorId, {bool forceRefreshAfterProfileUpdate = false, String? forceImageType}) async {
     ref.read(avatarRefreshStateProvider.notifier).setRefreshing(creatorId, true);

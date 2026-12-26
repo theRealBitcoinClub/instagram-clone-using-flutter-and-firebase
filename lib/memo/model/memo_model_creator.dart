@@ -98,36 +98,36 @@ class MemoModelCreator {
 
   /// Fetches the creator using the id and updates the local `creator` field.
   /// Returns true if the creator was successfully fetched and updated, false otherwise.
-  Future<MemoModelCreator> refreshCreatorFirebase(Ref ref) async {
-    if (id.isEmpty) {
-      print("MemoModelPost (ID: $id): id is empty, cannot refresh creator.");
-      // Optionally set this.creator to null if it wasn't already
-      // if (this.creator != null) {
-      //   this.creator = null;
-      // }
-      return this; // Or throw an error, depending on desired behavior
-    }
-
-    try {
-      print("MemoModelPost (ID: $id): Refreshing creator for ID: $id...");
-      final fetchedCreator = await ref.read(creatorServiceProvider).getCreatorOnce(id);
-      if (fetchedCreator != null) {
-        print("MemoModelPost (ID: $id): Creator ${name} (ID: ${id}) refreshed successfully.");
-        return fetchedCreator;
-      } else {
-        print("MemoModelPost (ID: $id): Failed to refresh creator for ID: $id. Creator not found or error during fetch.");
-        // Decide if you want to set this.creator to null if the fetch fails
-        // this.creator = null;
-        return this;
-      }
-    } catch (e, s) {
-      print("MemoModelPost (ID: $id): Error during refreshCreator for ID $id: $e");
-      print(s);
-      // Decide if you want to set this.creator to null on error
-      // this.creator = null;
-      return this;
-    }
-  }
+  // Future<MemoModelCreator> refreshCreatorFirebase(Ref ref) async {
+  //   if (id.isEmpty) {
+  //     print("MemoModelPost (ID: $id): id is empty, cannot refresh creator.");
+  //     // Optionally set this.creator to null if it wasn't already
+  //     // if (this.creator != null) {
+  //     //   this.creator = null;
+  //     // }
+  //     return this; // Or throw an error, depending on desired behavior
+  //   }
+  //
+  //   try {
+  //     print("MemoModelPost (ID: $id): Refreshing creator for ID: $id...");
+  //     final fetchedCreator = await ref.read(creatorServiceProvider).getCreatorOnce(id);
+  //     if (fetchedCreator != null) {
+  //       print("MemoModelPost (ID: $id): Creator ${name} (ID: ${id}) refreshed successfully.");
+  //       return fetchedCreator;
+  //     } else {
+  //       print("MemoModelPost (ID: $id): Failed to refresh creator for ID: $id. Creator not found or error during fetch.");
+  //       // Decide if you want to set this.creator to null if the fetch fails
+  //       // this.creator = null;
+  //       return this;
+  //     }
+  //   } catch (e, s) {
+  //     print("MemoModelPost (ID: $id): Error during refreshCreator for ID $id: $e");
+  //     print(s);
+  //     // Decide if you want to set this.creator to null on error
+  //     // this.creator = null;
+  //     return this;
+  //   }
+  // }
 
   String profileImageAvatar() {
     return profileImgurUrl ?? profileImageAvatarSerialized ?? "";

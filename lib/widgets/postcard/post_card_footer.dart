@@ -183,7 +183,7 @@ class PostCardFooter extends ConsumerWidget {
               SizedBox(
                 width: 288,
                 child: Text(
-                  post.topicId,
+                  HtmlUnescape().convert(post.topicId),
                   style: theme.textTheme.bodyLarge?.copyWith(
                     color: hasSelectedTopic ? color : theme.colorScheme
                         .onSurface,

@@ -58,7 +58,7 @@ class ProfileHeader extends StatelessWidget {
         child: Row(
           spacing: 6.0,
           children: [
-            Text(maxLines: 1, overflow: TextOverflow.ellipsis, name.isNotEmpty ? name : "Anon", style: theme.textTheme.titleMedium),
+            Text(maxLines: 1, overflow: TextOverflow.ellipsis, name.isNotEmpty ? name : "- Anon -", style: theme.textTheme.titleMedium),
             Spacer(),
             if (creator.profileIdShort.isNotEmpty) Text(creator.profileIdShort, style: _profileIdStyle(theme)),
           ],

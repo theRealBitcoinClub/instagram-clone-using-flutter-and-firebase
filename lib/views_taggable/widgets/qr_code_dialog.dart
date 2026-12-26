@@ -143,7 +143,10 @@ class _QrCodeDialogState extends ConsumerState<QrCodeDialog> {
   String _getBalanceText(bool isCashtokenTab, MemoModelCreator? creator) {
     if (isCashtokenTab) {
       final bch = creator?.balanceBch ?? 0;
-      final token = creator?.balanceToken ?? 0;
+      var token = creator?.balanceToken ?? 0;
+      if (token > 0) {
+        token = (token / 100).toInt();
+      }
       return 'BCH: ${_formatBalance(bch)} sats\n${MemoBitcoinBase.tokenTicker}: ${_formatBalance(token)} units';
     } else {
       final balance = creator?.balanceMemo ?? 0;

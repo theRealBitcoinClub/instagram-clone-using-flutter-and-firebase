@@ -258,7 +258,7 @@ class FeedPostsNotifier extends StateNotifier<FeedState> {
 
     state = state.copyWith(totalPostCount: currentTotalCount);
 
-    if (state.forceFetchFirebase || state.hasReachedCacheEnd || currentTotalCount > previousTotalCount) {
+    if (state.isRefreshingByUserRequest || state.forceFetchFirebase || state.hasReachedCacheEnd || currentTotalCount > previousTotalCount) {
       // New posts available - fetch and cache them
       await _fetchAndCacheNewPosts(previousTotalCount, currentTotalCount, _currentFeedLimit);
     } else {
@@ -315,14 +315,16 @@ class FeedPostsNotifier extends StateNotifier<FeedState> {
 
   Future<List<MemoModelPost>?> _fetchPostsFromNetworkToFeedTheCache({required int limit, String? postId}) async {
     print('FPPR:🌐 _fetchPostsFromNetwork - limit: $limit, postId: ${postId != null}');
-    if (hasReachedMaxPostsOfThisLimit()) {
+    if (hasReachedMaxPostsOfThisLimit() && !state.isRefreshingByUserRequest) {
       print('FPPR:🌐 _fetchPostsFromNetwork - state.totalPostCount >= maxLoadItems: ${state.posts.length} >= ${_currentFeedLimit}');
       return null;
     }
 
+    state = state.copyWith(isRefreshing: false);
+
     try {
       final newPosts = await _postService
-          .getPostsPaginated(limit: limit, postId: postId, mutedCreators: _ref.read(muteCreatorProvider))
+          .getPostsPaginated(limit: limit == 0 ? 20 : limit, postId: postId, mutedCreators: _ref.read(muteCreatorProvider))
           .timeout(Duration(seconds: 15));
 
       print('FPPR:🌐 Network fetch completed - posts: ${newPosts.length}');

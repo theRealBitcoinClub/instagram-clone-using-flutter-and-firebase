@@ -13,7 +13,7 @@ import 'add/clipboard_monitoring_widget.dart';
 import 'add/clipboard_provider.dart';
 import 'add/imgur_media_widget.dart';
 import 'add/ipfs_media_widget.dart';
-import 'add/odysee_media_widget.dart';
+// import 'add/odysee_media_widget.dart';
 import 'add/taggable_input_widget.dart';
 import 'add/youtube_media_widget.dart';
 import 'add_post_controller.dart';
@@ -96,11 +96,11 @@ class _AddPostState extends ConsumerState<AddPost> with TickerProviderStateMixin
     final imgurUrl = ref.watch(imgurUrlProvider);
     final youtubeId = ref.watch(youtubeVideoIdProvider);
     final ipfsCid = ref.watch(ipfsCidProvider);
-    final odyseeUrl = ref.watch(odyseeUrlProvider);
+    // final odyseeUrl = ref.watch(odyseeUrlProvider);
     ref.watch(mediaSelectionProvider);
 
     // Check for media content and return appropriate widget
-    final mediaWidget = _getMediaWidget(imgurUrl, youtubeId, ipfsCid, odyseeUrl, theme, colorScheme, textTheme);
+    final mediaWidget = _getMediaWidget(imgurUrl, youtubeId, ipfsCid, theme, colorScheme, textTheme);
     if (mediaWidget != null) {
       // Clear selection when media is actually loaded
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -124,7 +124,7 @@ class _AddPostState extends ConsumerState<AddPost> with TickerProviderStateMixin
     String imgurUrl,
     String youtubeId,
     String ipfsCid,
-    String odyseeUrl,
+    // String odyseeUrl,
     ThemeData theme,
     ColorScheme colorScheme,
     TextTheme textTheme,
@@ -138,9 +138,9 @@ class _AddPostState extends ConsumerState<AddPost> with TickerProviderStateMixin
     if (ipfsCid.isNotEmpty) {
       return IpfsMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme);
     }
-    if (odyseeUrl.isNotEmpty) {
-      return OdyseeMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme);
-    }
+    // if (odyseeUrl.isNotEmpty) {
+    //   return OdyseeMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme);
+    // }
     return null;
   }
 

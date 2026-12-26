@@ -83,23 +83,23 @@ class _PostCardState extends ConsumerState<PostCard> {
     final int count = widget.post.tagIds.length > MemoVerifier.maxHashtags ? MemoVerifier.maxHashtags : widget.post.tagIds.length;
     _selectedHashtags = List<bool>.filled(count, false);
   }
-  Widget _buildVideoWidget(ThemeData theme, ColorScheme colorScheme, TextTheme textTheme) {
-    return AspectRatio(
-      aspectRatio: 16 / 9,
-      child: Container(
-        decoration: BoxDecoration(color: colorScheme.surface, border: Border()),
-        child: ClipRRect(
-          child: UnifiedVideoPlayer(
-            id: 'video-${widget.post.id}',
-            type: VideoPlayerType.generic,
-            aspectRatio: 16 / 9,
-            autoPlay: false,
-            videoUrl: widget.post.videoUrl!,
-          ),
-        ),
-      ),
-    );
-  }
+  // Widget _buildVideoWidget(ThemeData theme, ColorScheme colorScheme, TextTheme textTheme) {
+  //   return AspectRatio(
+  //     aspectRatio: 16 / 9,
+  //     child: Container(
+  //       decoration: BoxDecoration(color: colorScheme.surface, border: Border()),
+  //       child: ClipRRect(
+  //         child: UnifiedVideoPlayer(
+  //           id: 'video-${widget.post.id}',
+  //           type: VideoPlayerType.generic,
+  //           aspectRatio: 16 / 9,
+  //           autoPlay: false,
+  //           videoUrl: widget.post.videoUrl!,
+  //         ),
+  //       ),
+  //     ),
+  //   );
+  // }
 
   Widget _buildYouTubeWidget(ThemeData theme, ColorScheme colorScheme, TextTheme textTheme) {
     return GestureDetector(
@@ -216,8 +216,8 @@ class _PostCardState extends ConsumerState<PostCard> {
 
     if (widget.post.youtubeId != null && widget.post.youtubeId!.isNotEmpty) {
       return Padding(padding: insets, child: _buildYouTubeWidget(theme, colorScheme, textTheme));
-    } else if (widget.post.videoUrl != null && widget.post.videoUrl!.isNotEmpty) {
-      return Padding(padding: insets, child: _buildVideoWidget(theme, colorScheme, textTheme));
+    // } else if (widget.post.videoUrl != null && widget.post.videoUrl!.isNotEmpty) {
+    //   return Padding(padding: insets, child: _buildVideoWidget(theme, colorScheme, textTheme));
     } else if (imgUrl.isNotEmpty) {
       return Padding(
         padding: insets,
@@ -546,7 +546,7 @@ class _PostCardState extends ConsumerState<PostCard> {
       ref.read(imgurUrlProvider.notifier).state = widget.post.imgurUrl ?? "";
       ref.read(youtubeVideoIdProvider.notifier).state = widget.post.youtubeId ?? "";
       ref.read(ipfsCidProvider.notifier).state = widget.post.ipfsCid ?? "";
-      ref.read(odyseeUrlProvider.notifier).state = widget.post.videoUrl ?? "";
+      // ref.read(odyseeUrlProvider.notifier).state = widget.post.videoUrl ?? "";
     }
 
     MemoModelPost postCopy = widget.post.copyWith(

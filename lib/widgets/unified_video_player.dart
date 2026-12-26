@@ -11,7 +11,7 @@ import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 
 import '../odysee/video_providers.dart';
 
-enum VideoPlayerType { youtube, odysee, generic }
+enum VideoPlayerType { youtube } //, odysee, generic }
 
 class UnifiedVideoPlayer extends ConsumerStatefulWidget {
   final String? id; // optional: if omitted, a stable random id is generated
@@ -332,9 +332,9 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
     switch (widget.type) {
       case VideoPlayerType.youtube:
         return _buildYoutubePlayer(fixedHeight);
-      case VideoPlayerType.odysee:
-      case VideoPlayerType.generic:
-        return _buildChewieBasedVideo(fixedHeight);
+      // case VideoPlayerType.odysee:
+      // case VideoPlayerType.generic:
+        // return _buildChewieBasedVideo(fixedHeight);
     }
   }
 
@@ -451,33 +451,33 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
     );
   }
 
-  Widget _buildChewieBasedVideo(double fixedHeight) {
-    if (widget.videoUrl == null || widget.videoUrl!.isEmpty) {
-      return _buildPlaceholder(fixedHeight, Icons.videocam_off_outlined, "No video URL provided");
-    }
-
-    final chewieControllerAsync = ref.watch(
-      chewieControllerProvider((streamUrl: widget.videoUrl!, autoPlay: widget.autoPlay, context: context)),
-    );
-
-    return chewieControllerAsync.when(
-      loading: () => _buildLoading(fixedHeight),
-      error: (error, stack) => _buildError(error.toString(), fixedHeight),
-      data: (chewieController) {
-        return _buildChewiePlayer(chewieController, fixedHeight);
-      },
-    );
-  }
-
-  Widget _buildChewiePlayer(ChewieController chewieController, double fixedHeight) {
-    final actualAspectRatio = chewieController.videoPlayerController.value.aspectRatio;
-    final effectiveAspectRatio = actualAspectRatio > 0 ? actualAspectRatio : (widget.aspectRatio ?? defaultAspectRatio);
-
-    return AspectRatio(
-      aspectRatio: effectiveAspectRatio,
-      child: Chewie(controller: chewieController),
-    );
-  }
+  // Widget _buildChewieBasedVideo(double fixedHeight) {
+  //   if (widget.videoUrl == null || widget.videoUrl!.isEmpty) {
+  //     return _buildPlaceholder(fixedHeight, Icons.videocam_off_outlined, "No video URL provided");
+  //   }
+  //
+  //   final chewieControllerAsync = ref.watch(
+  //     chewieControllerProvider((streamUrl: widget.videoUrl!, autoPlay: widget.autoPlay, context: context)),
+  //   );
+  //
+  //   return chewieControllerAsync.when(
+  //     loading: () => _buildLoading(fixedHeight),
+  //     error: (error, stack) => _buildError(error.toString(), fixedHeight),
+  //     data: (chewieController) {
+  //       return _buildChewiePlayer(chewieController, fixedHeight);
+  //     },
+  //   );
+  // }
+  //
+  // Widget _buildChewiePlayer(ChewieController chewieController, double fixedHeight) {
+  //   final actualAspectRatio = chewieController.videoPlayerController.value.aspectRatio;
+  //   final effectiveAspectRatio = actualAspectRatio > 0 ? actualAspectRatio : (widget.aspectRatio ?? defaultAspectRatio);
+  //
+  //   return AspectRatio(
+  //     aspectRatio: effectiveAspectRatio,
+  //     child: Chewie(controller: chewieController),
+  //   );
+  // }
 
   Widget _buildLoading(double height) {
     return Container(

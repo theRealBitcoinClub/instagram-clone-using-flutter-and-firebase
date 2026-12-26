@@ -230,9 +230,9 @@ class _PublishConfirmationActivityState extends ConsumerState<PublishConfirmatio
       return IpfsMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme, ipfsCid: post.ipfsCid!);
     }
 
-    if (post.videoUrl?.isNotEmpty == true) {
-      return OdyseeMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme, videoUrl: post.videoUrl!);
-    }
+    // if (post.videoUrl?.isNotEmpty == true) {
+    //   return OdyseeMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme, videoUrl: post.videoUrl!);
+    // }
 
     if (post.imageUrl?.isNotEmpty == true) {
       return Image.network(

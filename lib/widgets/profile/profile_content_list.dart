@@ -132,9 +132,10 @@ class _ProfileContentListState extends ConsumerState<ProfileContentList> {
 
   Widget _buildVideoListItem(BuildContext context, ThemeData theme, MemoModelPost videoPost) {
     final bool hasYoutubeId = videoPost.youtubeId != null && videoPost.youtubeId!.isNotEmpty;
-    final bool hasVideoUrl = videoPost.videoUrl != null && videoPost.videoUrl!.isNotEmpty;
+    // final bool hasVideoUrl = videoPost.videoUrl != null && videoPost.videoUrl!.isNotEmpty;
 
-    if ((!hasYoutubeId && !hasVideoUrl) || widget.ytControllerNotifiers == null) {
+    if ((!hasYoutubeId) || widget.ytControllerNotifiers == null) {
+    // if ((!hasYoutubeId && !hasVideoUrl) || widget.ytControllerNotifiers == null) {
       return const SizedBox.shrink();
     }
 
@@ -161,14 +162,14 @@ class _ProfileContentListState extends ConsumerState<ProfileContentList> {
       );
     }
 
-    if (hasVideoUrl) {
-      return _buildVideoCard(
-        context: context,
-        theme: theme,
-        videoPost: videoPost,
-        player: UnifiedVideoPlayer(type: VideoPlayerType.generic, aspectRatio: 16 / 9, autoPlay: false, videoUrl: videoPost.videoUrl!),
-      );
-    }
+    // if (hasVideoUrl) {
+    //   return _buildVideoCard(
+    //     context: context,
+    //     theme: theme,
+    //     videoPost: videoPost,
+    //     player: UnifiedVideoPlayer(type: VideoPlayerType.generic, aspectRatio: 16 / 9, autoPlay: false, videoUrl: videoPost.videoUrl!),
+    //   );
+    // }
 
     return const SizedBox.shrink();
   }

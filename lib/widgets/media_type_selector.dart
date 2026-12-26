@@ -27,14 +27,14 @@ enum MediaType {
     outlinedIcon: Icons.cloud_upload_outlined,
     filledIcon: Icons.cloud_upload_rounded,
     label: "IPFS",
-  ),
-  odysee(
-    title: "PASTE ODYSEE URL",
-    hint: "e.g. https://odysee.com/@BitcoinMap:9/HijackingBitcoin:73",
-    outlinedIcon: Icons.video_library_outlined,
-    filledIcon: Icons.video_library_rounded,
-    label: "ODYSEE",
   );
+  // odysee(
+  //   title: "PASTE ODYSEE URL",
+  //   hint: "e.g. https://odysee.com/@BitcoinMap:9/HijackingBitcoin:73",
+  //   outlinedIcon: Icons.video_library_outlined,
+  //   filledIcon: Icons.video_library_rounded,
+  //   label: "ODYSEE",
+  // );
 
   final String title;
   final String hint;

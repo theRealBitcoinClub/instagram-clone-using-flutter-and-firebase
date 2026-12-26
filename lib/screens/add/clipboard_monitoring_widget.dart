@@ -85,7 +85,7 @@ class _ClipboardMonitoringWidgetState extends ConsumerState<ClipboardMonitoringW
     ref.listen(youtubeVideoIdProvider, _handleProviderChange);
     ref.listen(imgurUrlProvider, _handleProviderChange);
     ref.listen(ipfsCidProvider, _handleProviderChange);
-    ref.listen(odyseeUrlProvider, _handleProviderChange);
+    // ref.listen(odyseeUrlProvider, _handleProviderChange);
 
     final hasOptions = widget.onCreate != null || widget.onGallery != null;
     final theme = Theme.of(context);

@@ -71,7 +71,7 @@ class ProfileAvatarBalancesButtonRow extends ConsumerWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
-        Expanded(
+        /*Expanded(
           child: StatWidget(
             title: 'BCH',
             count: creator.balanceBch,
@@ -80,7 +80,7 @@ class ProfileAvatarBalancesButtonRow extends ConsumerWidget {
                 ? ref.read(snackbarServiceProvider).showTranslatedSnackBar("User has not registered on Mahakka", type: SnackbarType.info)
                 : ref.read(navigationStateProvider.notifier).navigateToUrl(MemoBitcoinBase.cashonizeUrl),
           ),
-        ),
+        ),*/
         Expanded(
           child: StatWidget(
             hasDecimals: true,

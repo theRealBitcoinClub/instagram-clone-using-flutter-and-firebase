@@ -117,7 +117,7 @@ class AddPostController extends StateNotifier<void> {
     final imgurUrl = ref.read(imgurUrlProvider);
     final youtubeId = ref.read(youtubeVideoIdProvider);
     final ipfsCid = ref.read(ipfsCidProvider);
-    final odyseeUrl = ref.read(odyseeUrlProvider);
+    // final odyseeUrl = ref.read(odyseeUrlProvider);
 
     return MemoModelPost(
       id: null,
@@ -125,7 +125,7 @@ class AddPostController extends StateNotifier<void> {
       imgurUrl: imgurUrl.isNotEmpty ? imgurUrl : null,
       youtubeId: youtubeId.isNotEmpty ? youtubeId : null,
       imageUrl: null,
-      videoUrl: odyseeUrl.isNotEmpty ? odyseeUrl : null,
+      // videoUrl: odyseeUrl.isNotEmpty ? odyseeUrl : null,
       ipfsCid: ipfsCid.isNotEmpty ? ipfsCid : null,
       tagIds: MemoRegExp.extractHashtags(textContent),
       topicId: topic ?? "",
@@ -151,7 +151,7 @@ class AddPostController extends StateNotifier<void> {
     final imgurUrl = ref.read(imgurUrlProvider);
     final youtubeId = ref.read(youtubeVideoIdProvider);
     final ipfsCid = ref.read(ipfsCidProvider);
-    final odyseeUrl = ref.read(odyseeUrlProvider);
+    // final odyseeUrl = ref.read(odyseeUrlProvider);
 
     if (youtubeId.isNotEmpty) {
       return " https://youtu.be/$youtubeId";
@@ -159,8 +159,8 @@ class AddPostController extends StateNotifier<void> {
       return " $imgurUrl";
     } else if (ipfsCid.isNotEmpty) {
       return " ${IpfsConfig.rewriteUrl}$ipfsCid";
-    } else if (odyseeUrl.isNotEmpty) {
-      return " $odyseeUrl";
+    // } else if (odyseeUrl.isNotEmpty) {
+    //   return " $odyseeUrl";
     }
     return "";
   }
@@ -170,7 +170,7 @@ class AddPostController extends StateNotifier<void> {
       ref.read(imgurUrlProvider.notifier).state = '';
       ref.read(youtubeVideoIdProvider);
       ref.read(ipfsCidProvider);
-      ref.read(odyseeUrlProvider);
+      // ref.read(odyseeUrlProvider);
     });
   }
 
@@ -178,16 +178,16 @@ class AddPostController extends StateNotifier<void> {
     final imgurUrl = ref.read(imgurUrlProvider);
     final youtubeId = ref.read(youtubeVideoIdProvider);
     final ipfsCid = ref.read(ipfsCidProvider);
-    final odyseeUrl = ref.read(odyseeUrlProvider);
+    // final odyseeUrl = ref.read(odyseeUrlProvider);
 
-    return imgurUrl.isNotEmpty || youtubeId.isNotEmpty || ipfsCid.isNotEmpty || odyseeUrl.isNotEmpty;
+    return imgurUrl.isNotEmpty || youtubeId.isNotEmpty || ipfsCid.isNotEmpty; // || odyseeUrl.isNotEmpty;
   }
 
   int mediaUrlLength() {
     final imgurUrl = ref.read(imgurUrlProvider);
     final youtubeId = ref.read(youtubeVideoIdProvider);
     final ipfsCid = ref.read(ipfsCidProvider);
-    final odyseeUrl = ref.read(odyseeUrlProvider);
+    // final odyseeUrl = ref.read(odyseeUrlProvider);
 
     return imgurUrl.isNotEmpty
         ? imgurUrl.length
@@ -195,8 +195,8 @@ class AddPostController extends StateNotifier<void> {
         ? youtubeId.length
         : ipfsCid.isNotEmpty
         ? ipfsCid.length
-        : odyseeUrl.isNotEmpty
-        ? odyseeUrl.length
+        // : odyseeUrl.isNotEmpty
+        // ? odyseeUrl.length
         : 0;
   }
 

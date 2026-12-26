@@ -89,9 +89,9 @@ class UrlInputVerificationNotifier extends StateNotifier<UrlInputVerificationSta
       case 2:
         ref.read(ipfsCidProvider.notifier).state = content;
         break;
-      case 3:
-        ref.read(odyseeUrlProvider.notifier).state = content;
-        break;
+      // case 3:
+      //   ref.read(odyseeUrlProvider.notifier).state = content;
+      //   break;
     }
     _clearOtherMediaProviders(ref, type);
     state = state.copyWith(hasValidInput: true);
@@ -101,7 +101,7 @@ class UrlInputVerificationNotifier extends StateNotifier<UrlInputVerificationSta
     if (index != 0) ref.read(imgurUrlProvider.notifier).state = '';
     if (index != 1) ref.read(youtubeVideoIdProvider.notifier).state = '';
     if (index != 2) ref.read(ipfsCidProvider.notifier).state = '';
-    if (index != 3) ref.read(odyseeUrlProvider.notifier).state = '';
+    // if (index != 3) ref.read(odyseeUrlProvider.notifier).state = '';
   }
 
   void reset() {

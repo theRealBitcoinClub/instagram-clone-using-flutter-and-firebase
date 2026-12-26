@@ -1,5 +1,8 @@
 import 'package:any_link_preview/any_link_preview.dart';
 import 'package:flutter/material.dart';
+import 'package:html_unescape/html_unescape.dart';
+import 'package:mahakka/external_browser_launcher.dart';
+import 'package:path/path.dart';
 
 class PreviewUrlWidget extends StatelessWidget {
   final String url;
@@ -20,8 +23,10 @@ class PreviewUrlWidget extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(color: colorScheme.surface),
         child: ClipRRect(
-          child: AnyLinkPreview(
-            link: url,
+          child: AnyLinkPreview(onTap: () {
+              ExternalBrowserLauncher().launchUrlWithConfirmation(context, HtmlUnescape().convert(url));
+            },
+            link: HtmlUnescape().convert(url),
             displayDirection: UIDirection.uiDirectionHorizontal,
             backgroundColor: colorScheme.surface,
             borderRadius: 0,
@@ -39,7 +44,7 @@ class PreviewUrlWidget extends StatelessWidget {
               color: colorScheme.onSurface.withOpacity(0.7),
             ),
             placeholderWidget: _buildLoadingWidget(colorScheme, textTheme),
-            errorWidget: _buildErrorWidget(colorScheme, textTheme),
+            errorWidget: _buildErrorWidget(context, colorScheme, textTheme),
           ),
         ),
       ),
@@ -77,25 +82,23 @@ class PreviewUrlWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildErrorWidget(ColorScheme colorScheme, TextTheme textTheme) {
+  Widget _buildErrorWidget(ctx, ColorScheme colorScheme, TextTheme textTheme) {
     return SizedBox(
       width: double.infinity,
       height: _previewHeight,
       child: Container(
         color: colorScheme.surfaceVariant,
         child: Center(
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.error_outline, color: colorScheme.onSurface.withAlpha(153), size: 24),
-              const SizedBox(width: 8),
+          child:
+          InkWell(onTap: () { ExternalBrowserLauncher().launchUrlWithConfirmation(ctx, HtmlUnescape().convert(url));}, child:
+          Padding(padding: EdgeInsetsGeometry.all(20), child:
               Text(
-                "Could not load preview",
+              HtmlUnescape().convert(url),
                 style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurface),
-              ),
-            ],
+              )
+          )
           ),
-        ),
+        )
       ),
     );
   }

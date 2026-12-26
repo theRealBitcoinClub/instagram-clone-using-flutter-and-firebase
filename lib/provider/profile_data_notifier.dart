@@ -118,7 +118,7 @@ class ProfileDataNotifier extends AsyncNotifier<ProfileData> {
     final creatorRepo = ref.read(creatorRepositoryProvider);
 
     // 1. Load creator data
-    final creator = await creatorRepo.getCreator(profileId, saveToFirebase: false, forceScrape: false);
+    final creator = await creatorRepo.getCreator(profileId, saveToFirebase: true, forceScrape: true);
     _print("👤 PDN: Creator data loaded: ${creator != null}");
 
     // 2. Load posts using the new list implementation

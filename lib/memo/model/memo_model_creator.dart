@@ -46,9 +46,9 @@ class MemoModelCreator {
   String get profileIdShort => id.substring(1, 5);
 
   String get nameMaxLengthAware {
-    return name.isNotEmpty
+    return name.isNotEmpty && !name.startsWith("https")
         ? name.substring(0, name.length < MemoVerifier.maxProfileNameLength ? name.length : MemoVerifier.maxProfileNameLength)
-        : id;
+        : "";
   }
 
   MemoModelCreator({

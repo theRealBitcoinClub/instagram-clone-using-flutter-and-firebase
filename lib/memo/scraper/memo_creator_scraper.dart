@@ -174,7 +174,7 @@ class MemoCreatorScraper {
       await _graphClient.getProfiles([creator.id]);
 
       if (profiles.isEmpty) {
-        _logWarning(
+        _logError(
           "No Graph.cash profile found for creator ID/address: ${creator.id}",
         );
         return creator;
@@ -187,6 +187,7 @@ class MemoCreatorScraper {
       if (fetchedName != null && fetchedName.trim().isNotEmpty) {
         creator.name = fetchedName.trim();
       } else {
+        creator.name = "";
         _logWarning(
           "Name not found in Graph.cash profile for creator ID: ${creator.id}",
         );
@@ -202,7 +203,15 @@ class MemoCreatorScraper {
         );
       }
 
-      creator.profileImgurUrl = profile.pic;
+      // Profile text comes from the SetProfile sub-object (`profile.text`).
+      final String? fetchedImg = profile.pic;
+      if (fetchedImg != null && fetchedImg != "null" && fetchedImg.trim().isNotEmpty) {
+        creator.profileImgurUrl = fetchedImg.trim();
+      } else {
+        _logWarning(
+          "Profile image not found in Graph.cash profile for creator ID: ${creator.id}",
+        );
+      }
 
       _logInfo("Successfully fetched Graph.cash details for creator ID: ${creator.id}");
       return creator;

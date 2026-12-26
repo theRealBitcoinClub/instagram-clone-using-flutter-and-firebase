@@ -126,19 +126,22 @@ class CreatorRepository {
     }
 
     var resultCreator = MemoModelCreator(id: creatorId, name: "Loading...");
+    MemoModelCreator? firebaseCreator;
 
-    final firebaseCreator = await ref.read(creatorServiceProvider).getCreatorOnce(creatorId);
-    if (firebaseCreator != null) {
-      _print("INFO: Fetched creator $creatorId from Firebase. Saving to cache.");
-      await saveToCache(firebaseCreator, saveToFirebase: false); // Already in Firebase
-      resultCreator = firebaseCreator;
+    if (!forceScrape) {
+    firebaseCreator = await ref.read(creatorServiceProvider).getCreatorOnce(creatorId);
+      if (firebaseCreator != null) {
+        _print("INFO: Fetched creator $creatorId from Firebase. Saving to cache.");
+        await saveToCache(firebaseCreator, saveToFirebase: false); // Already in Firebase
+        resultCreator = firebaseCreator;
+      }
     }
 
     if (firebaseCreator == null || forceScrape) {
       _print("INFO: Fetching fresh data for creator $creatorId from scraper.");
       final scrapedCreator = await _getFreshScrapedCreator(creatorId);
       if (scrapedCreator != null) {
-        resultCreator = resultCreator.copyWith(profileText: scrapedCreator.profileText, name: scrapedCreator.name);
+        resultCreator = resultCreator.copyWith(profileText: scrapedCreator.profileText, name: scrapedCreator.name, profileImgurUrl: scrapedCreator.profileImgurUrl);
         await saveToCache(resultCreator, saveToFirebase: saveToFirebase);
       }
     }

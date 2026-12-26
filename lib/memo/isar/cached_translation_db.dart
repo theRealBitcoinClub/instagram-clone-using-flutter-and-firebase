@@ -7,8 +7,8 @@ import 'package:isar_community/isar.dart';
 part 'cached_translation_db.g.dart';
 
 // Helper function to generate a hash key for cache
-String shaCacheKey(String text, String targetLang) {
-  final key = '$text|$targetLang';
+String shaCacheKey(String text, String targetLang, String salt) {
+  final key = '$text|$targetLang|$salt';
   final bytes = utf8.encode(key);
   final digest = sha256.convert(bytes);
   return digest.toString();
@@ -38,7 +38,8 @@ class CachedTranslationDb {
 
   // Public static method to generate cache key
   static String generateCacheKey(String key, String languageCode) {
-    return key.length > 60 ? shaCacheKey(key, languageCode) : '$key|$languageCode';
+    String salt = "u3efjr";
+    return key.length > 60 ? shaCacheKey(key, languageCode, salt) : '$key|$languageCode|$salt';
   }
 
   @override

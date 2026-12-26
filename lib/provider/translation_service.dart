@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
+import 'package:html_unescape/html_unescape_small.dart';
 import 'package:mahakka/main.dart';
 import 'package:mahakka/memo/memo_reg_exp.dart';
 import 'package:mahakka/memo/model/memo_model_post.dart';
@@ -10,7 +11,7 @@ import 'package:mahakka/utils/snackbar.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:translator/translator.dart';
-
+import 'dart:convert';
 import '../screens/add_post_controller.dart';
 
 // Main Translation Service Provider
@@ -112,6 +113,7 @@ class TranslationService {
   // Core translation methods
   Future<Translation> translateAuto({required String text, required String to}) async {
     try {
+      text = HtmlUnescape().convert(text);
       return await translator.translate(text, from: 'auto', to: to);
       // return translation.text;
     } catch (e) {
@@ -221,6 +223,7 @@ class TranslationService {
   void resetTranslationToShowOriginalText({required String originalText, required Function(String) onTextChanged}) {
     _ref.read(translatedTextPostCreationProvider.notifier).state = null;
     _ref.read(postCreationTranslationProvider.notifier).reset();
+
     onTextChanged(originalText);
   }
 
@@ -260,6 +263,7 @@ class TranslationService {
     final detectedLanguage = _ref.read(detectedLanguageProvider);
     _ref.read(targetLanguageProvider.notifier).state = selectedLang;
 
+    originalText = HtmlUnescape().convert(originalText);
     // Trigger translation if languages are different, otherwise reset
     if (detectedLanguage == null || selectedLang.code != detectedLanguage.code) {
       await translateTextWithFlow(originalText: originalText, post: post, context: context, onTextChanged: onTextChanged);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:html_unescape/html_unescape_small.dart';
 import 'package:mahakka/memo/model/memo_model_post.dart';
 import 'package:mahakka/screens/icon_action_button.dart';
 import 'package:mahakka/utils/snackbar.dart';
@@ -53,6 +54,8 @@ class PostCardFooter extends ConsumerWidget {
     if (post.text != null && post.text!.isNotEmpty && post.hasMedia) {
       post.text = post.text!.replaceAll(post.mediaUrl, "");
     }
+
+    post.text = HtmlUnescape().convert(post.text ?? "");
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),

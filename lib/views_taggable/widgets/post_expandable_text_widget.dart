@@ -1,6 +1,9 @@
 // Updated PostExpandableText widget
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:html_unescape/html_unescape.dart';
 
 import '../../memo/model/memo_model_post.dart';
 import '../../providers/navigation_providers.dart';
@@ -20,7 +23,7 @@ class PostExpandableText extends ConsumerWidget {
 
     return AnimatedTranslatedText(
       post: post,
-      originalText: post.text ?? "",
+      originalText: post.text == null ? "" : HtmlUnescape().convert(post.text!),
       doTranslate: doTranslate ?? false,
       style: theme.textTheme.bodyMedium?.copyWith(color: theme.textTheme.bodyMedium?.color?.withOpacity(0.85)),
       maxLines: 5,
@@ -35,7 +38,7 @@ class PostExpandableText extends ConsumerWidget {
       onUrlTap: (String url) async {
         await _onUrlTap(url, context, ref);
       },
-      prefixText: hidePrefix != null && hidePrefix! ? "" : (post.topicId.isNotEmpty ? "${post.topicId}\n\n" : null),
+      prefixText: hidePrefix != null && hidePrefix! ? "" : (post.topicId.isNotEmpty ? "${HtmlUnescape().convert(post.topicId)}\n\n" : null),
       prefixStyle: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurface, fontWeight: FontWeight.w400),
       onPrefixTap: () {
         ref.read(navigationStateProvider.notifier).navigateToTopic(post.topicId, context: context);

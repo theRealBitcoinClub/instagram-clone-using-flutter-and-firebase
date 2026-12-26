@@ -19,6 +19,8 @@ void main() {
     - Image URL: https://example.com/image.jpg
     - Video URL: https://example.com/video.mp4
     - Whitelisted: https://mahakka.com/path
+      https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&amp;name=medium
+      https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&name=medium
     https://github.com/video.mp4
 
     Also check @topic and #hashtag content!
@@ -161,6 +163,8 @@ void main() {
       final memoRegExp = MemoRegExp(testString);
       final result = memoRegExp.extractAllWhitelistedImageUrls();
       expect(result.length, greaterThan(0));
+      expect(result, isNot(contains("https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&amp;name=medium")));
+      expect(result, contains("https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&name=medium"));
       expect(result, contains('https://gitlab.com/user/repo/-/raw/master/photo.jpg'));
       expect(result, contains('https://github.com/user/repo/blob/main/image.png'));
       expect(result, contains('https://i.imgur.com/abc123.jpg'));
@@ -482,12 +486,16 @@ void main() {
       https://t.co/abc123
       https://pbs.twimg.com/media/abc123.jpg
       https://pbs.twimg.com/media/G0ZZQzKWMAAC7K8.jpg
+      https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&amp;name=medium
+      https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&name=medium
       """;
 
       final memoRegExp = MemoRegExp(twitterUrls);
       final result = memoRegExp.extractAllWhitelistedMediaUrls();
 
-      expect(result.length, 7);
+      expect(result.length, 9);
+      expect(result[7], equals("https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&name=medium"));
+      expect(result[8], equals("https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&name=medium"));
     });
 
     test('Reddit regex should handle various Reddit URL formats', () {

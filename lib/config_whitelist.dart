@@ -31,6 +31,7 @@ class WhitelistMediaDomains {
   static const String redditImages = r'https?:\/\/(?:i\.redd\.it|preview\.redd\.it|external-preview\.redd\.it)\/(?:\S+\.(?:jpg|png|gif|gifv|jpeg|webp)|[a-zA-Z0-9]+)(?:\?.*)?';
   static const String twitter = r'https?:\/\/(?:www\.)?(?:twitter\.com|x\.com)\/[a-zA-Z0-9_]+\/?(?:status\/\d+)?';
   static const String twitterInternal = r'https?:\/\/t\.co\/[a-zA-Z0-9]+';
-  static const String twitterImages = r'https?:\/\/pbs\.twimg\.com\/media\/[a-zA-Z0-9_-]+\.(?:jpg|png|gif|webp|jpeg)';
+  static const String twitterImages = r'https?:\/\/pbs\.twimg\.com\/media\/[a-zA-Z0-9_-]+(?:\?[^\s]*)?';
+  // static const String twitterImages = r'https?:\/\/pbs\.twimg\.com\/media\/[a-zA-Z0-9_-]+\.(?:jpg|png|gif|webp|jpeg)';
   static const String telegram = r'https?:\/\/(?:www\.)?(?:t\.me|telegram\.org|telegram\.me|telegram\.dog|telesco\.pe|web\.telegram\.org|api\.telegram\.org|core\.telegram\.org)\/?(?:[a-zA-Z0-9_-]+)?(?:\/\S+)?';
 }

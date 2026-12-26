@@ -1,3 +1,4 @@
+import 'package:html_unescape/html_unescape.dart';
 import 'package:mahakka/config_whitelist.dart';
 import 'package:mahakka/memo/top_level_domains_media_extensions.dart';
 
@@ -60,10 +61,25 @@ class MemoRegExp {
     }).toList();
   }
 
-  // Specific methods that reuse the generic functionality
+  // // Specific methods that reuse the generic functionality
+  // List<String> extractAllWhitelistedImageUrls() {
+  //   final allUrls = extractAllWhitelistedMediaUrls();
+  //   return _filterUrlsByExtensions(allUrls, imageExtensions);
+  // }
   List<String> extractAllWhitelistedImageUrls() {
     final allUrls = extractAllWhitelistedMediaUrls();
-    return _filterUrlsByExtensions(allUrls, imageExtensions);
+
+    final result = _filterUrlsByExtensions(allUrls, imageExtensions);
+
+    // Add any pbs.twimg.com URLs that don't end with an image extension
+    final extraTwitter = allUrls.where((url) {
+      final lower = url.toLowerCase();
+      return lower.contains('pbs.twimg.com') &&
+          !result.contains(url);
+    });
+
+    result.addAll(extraTwitter);
+    return result;
   }
 
   List<String> extractAllWhitelistedVideoUrls() {
@@ -177,7 +193,8 @@ class MemoRegExp {
     for (final pattern in whitelistPatterns) {
       allUrls.addAll(_extractAllUrlsByPattern(pattern));
     }
-    return allUrls.where((url) => url.isNotEmpty).toList();
+    return allUrls.where((url) => url.isNotEmpty)
+        .map(HtmlUnescape().convert).toList();
   }
 
   // Check if has only whitelisted URLs (no non-whitelisted URLs)

@@ -1,8 +1,15 @@
+// lib/memo/scraper/memo_creator_scraper.dart
+//
+// MemoCreatorScraper
+// - _fetchCreatorList still uses the HTML scraper (MemoScraperUtil)
+// - fetchCreatorDetails now uses Graph.cash via GraphCashClient
+
 import 'dart:async'; // For Future.wait and potentially Completer if needed elsewhere
 
 import 'package:mahakka/dart_web_scraper/common/enums.dart';
 import 'package:mahakka/dart_web_scraper/common/models/parser_model.dart';
 import 'package:mahakka/dart_web_scraper/common/models/scraper_config_model.dart';
+import 'package:mahakka/memo/api/graph_cash_client.dart'; // NEW
 import 'package:mahakka/memo/model/memo_model_creator.dart'; // Assuming MemoModelCreator is defined here
 import 'package:mahakka/memo/scraper/memo_scraper_utils.dart';
 
@@ -26,15 +33,18 @@ class MemoCreatorScraper {
   static const String _profileIdPrefix = "profile/";
   static const String _rootParserParent = "_root";
 
+  /// Shared Graph.cash client used by [fetchCreatorDetails].
+  final GraphCashClient _graphClient = GraphCashClient();
+
   // --- Configuration Methods ---
 
-  ScraperConfig _buildCreatorDetailsConfig() {
-    return ScraperConfig(
-      parsers: [
-        Parser(id: "nameAndText", parents: [_rootParserParent], type: ParserType.text, selectors: [".title"]),
-      ],
-    );
-  }
+  // ScraperConfig _buildCreatorDetailsConfig() {
+  //   return ScraperConfig(
+  //     parsers: [
+  //       Parser(id: "nameAndText", parents: [_rootParserParent], type: ParserType.text, selectors: [".title"]),
+  //     ],
+  //   );
+  // }
 
   ScraperConfig _buildCreatorsListConfig() {
     return ScraperConfig(
@@ -149,6 +159,66 @@ class MemoCreatorScraper {
   }
 
   /// Fetches and updates a single creator with their name and profile text.
+  ///
+  /// Backed by the Graph.cash GraphQL API instead of HTML scraping.
+  /// `creator.id` is treated as a BCH address (Graph indexes profiles by
+  /// address).
+  Future<MemoModelCreator> fetchCreatorDetails(
+      MemoModelCreator creator, {
+        bool noCache = false,
+      }) async {
+    _logInfo("Fetching Graph.cash profile details for creator ID/address: ${creator.id}");
+
+    try {
+      final List<GraphProfile> profiles =
+      await _graphClient.getProfiles([creator.id]);
+
+      if (profiles.isEmpty) {
+        _logWarning(
+          "No Graph.cash profile found for creator ID/address: ${creator.id}",
+        );
+        return creator;
+      }
+
+      final GraphProfile profile = profiles.first;
+
+      // Name comes from the SetName sub-object (`name.name`).
+      final String? fetchedName = profile.name;
+      if (fetchedName != null && fetchedName.trim().isNotEmpty) {
+        creator.name = fetchedName.trim();
+      } else {
+        _logWarning(
+          "Name not found in Graph.cash profile for creator ID: ${creator.id}",
+        );
+      }
+
+      // Profile text comes from the SetProfile sub-object (`profile.text`).
+      final String? fetchedText = profile.profileText;
+      if (fetchedText != null && fetchedText.trim().isNotEmpty) {
+        creator.profileText = fetchedText.trim();
+      } else {
+        _logWarning(
+          "Profile text not found in Graph.cash profile for creator ID: ${creator.id}",
+        );
+      }
+
+      creator.profileImgurUrl = profile.pic;
+
+      _logInfo("Successfully fetched Graph.cash details for creator ID: ${creator.id}");
+      return creator;
+    } catch (e, s) {
+      _logError(
+        "Failed to fetch Graph.cash details for creator ID: ${creator.id}",
+        e,
+        s,
+      );
+      // Preserve the previous non-throwing behavior for the per-creator call site.
+      return creator;
+    }
+  }
+
+/*
+  /// Fetches and updates a single creator with their name and profile text.
   Future<MemoModelCreator> fetchCreatorDetails(MemoModelCreator creator, {bool noCache = false}) async {
     _logInfo("Fetching details for creator ID: ${creator.id}");
     final Map<String, Object> data = await MemoScraperUtil.createScraper(
@@ -182,4 +252,5 @@ class MemoCreatorScraper {
     _logInfo("Successfully fetched details for creator ID: ${creator.id}");
     return creator; // Return the mutated creator
   }
+  */
 }

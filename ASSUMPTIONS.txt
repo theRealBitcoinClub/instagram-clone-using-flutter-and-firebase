@@ -1,0 +1,32 @@
+
+Stage 2 assumptions
+
+- Post.room.name is the authoritative topic when present; it wins over any
+  @topic in the text. The stored topicId keeps the @ prefix so it matches the
+  form produced by @topic extraction (@bch, not bch).
+- Hashtags (#tag) are stored verbatim (case preserved, # prefix kept). This
+  matches what MemoModelPost.parseTagsClearText already does and what the UI
+  expects.
+- URLs in the post are extracted with MemoRegExp.extractUrlsGenerously and
+  stored in MemoModelPost.urls (existing field). The mapper
+  (GraphPostToMemoModelPost) already does this; the ingest service passes the
+  resolver's urls list to copyWith so the two paths agree.
+- Firestore doc shape is MemoModelPost.toJson() — identical to what the
+  legacy PostScraperFirebaseService.savePost writes. No schema migration is
+  needed.
+- Firestore collection is FirestoreCollections.posts (_______posts).
+- Firestore doc ID is tx_hash. Upserts use SetOptions(merge: true).
+- The manual reconcile writes to the same Firestore project as the app, and
+  uses client FirebaseOptions (not Admin SDK). Your Firestore rules must
+  allow that; see MIGRATION.txt "FIRESTORE RULES".
+- The bin/manual_sync.dart CLI takes a JSON file with the Firebase client
+  options as a required argument. It does not use lib/firebase_options.dart
+  directly because that file depends on Flutter (defaultTargetPlatform).
+- On per-post writer failure, the reconcile advances the checkpoint. The
+  failed tx_hashes are printed for manual re-ingestion. Retrying the whole
+  page for one poisoned post would stall the backfill forever.
+- On transport failure (page fetch), the reconcile aborts and does NOT
+  advance the checkpoint. Next manual run retries the same page.
+- Subscription restart on error/close is capped at 5 attempts. After that the
+  manager stops itself. It does not restart after stop() is called (e.g., on
+  logout).

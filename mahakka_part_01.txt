@@ -1,0 +1,4746 @@
+MAHAKKA SOURCE BUNDLE
+generated: 2026-12-27T12:43:04Z
+files: 340
+repo: /var/tmp/mahakka
+
+
+================================================================
+
+
+### PART 1 of 10 — files 1 through 34 of 340 ###
+==== FILE [1/340]: analysis_options.yaml (1833 bytes)
+================================================================
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+    - windows/**
+    - macos/**
+    - linux/**
+formatter:
+  page_width: 144
+#12345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345_120
+#12345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345_120_123456789_123456789_144
+
+# This file configures the analyzer, which statically analyzes Dart code to
+# check for errors, warnings, and lints.
+# The issues identified by the analyzer are surfaced in the UI of Dart-enabled
+# IDEs (https://dart.dev/tools#ides-and-editors). The analyzer can also be
+# invoked from the command line by running `flutter analyze`.
+
+# The following line activates a set of recommended lints for Flutter apps,
+# packages, and plugins designed to encourage good coding practices.
+include: package:flutter_lints/flutter.yaml
+
+linter:
+  # The lint rules applied to this project can be customized in the
+  # section below to disable rules from the `package:flutter_lints/flutter.yaml`
+  # included above or to enable additional rules. A list of all available lints
+  # and their documentation is published at
+  # https://dart-lang.github.io/linter/lints/index.html.
+  #
+  # Instead of disabling a lint rule for the entire project in the
+  # section below, it can also be suppressed for a single line of code
+  # or a specific dart file by using the `// ignore: name_of_lint` and
+  # `// ignore_for_file: name_of_lint` syntax on the line or in the file
+  # producing the lint.
+  rules:
+    # avoid_print: false  # Uncomment to disable the `avoid_print` rule
+    # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
+
+# Additional information about this file can be found at
+# https://dart.dev/guides/language/analysis-options
+
+==== END: analysis_options.yaml ====
+
+================================================================
+==== FILE [2/340]: dart_test.yaml (38 bytes)
+================================================================
+tags:
+  integration:
+    timeout: 90s
+
+==== END: dart_test.yaml ====
+
+================================================================
+==== FILE [3/340]: firebase.json (317 bytes)
+================================================================
+{"flutter":{"platforms":{"android":{"default":{"projectId":"bolicash","appId":"1:921905130782:android:00ab4870035358c5f3ed0f","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"bolicash","configurations":{"android":"1:921905130782:android:00ab4870035358c5f3ed0f"}}}}}}
+==== END: firebase.json ====
+
+================================================================
+==== FILE [4/340]: lib/abi_detector.dart (2492 bytes)
+================================================================
+// lib/services/abi_detector.dart
+import 'package:permission_handler/permission_handler.dart';
+import 'package:phone_info/phone_info.dart';
+
+class AbiDetector {
+  static const List<String> supportedAbis = ['arm64-v8a', 'armeabi-v7a', 'x86_64'];
+
+  static Future<String> detectAbi() async {
+    try {
+      // Try phone_info package first (most reliable)
+      final String? phoneInfoAbi = await _detectViaPhoneInfo();
+      if (phoneInfoAbi != null && supportedAbis.contains(phoneInfoAbi)) {
+        print('✅ Phone Info ABI detected: $phoneInfoAbi');
+        return phoneInfoAbi;
+      }
+
+      // Fallback to platform channels if available
+      final String? platformAbi = await _detectViaPlatform();
+      if (platformAbi != null && supportedAbis.contains(platformAbi)) {
+        print('⚠️ Platform ABI detected: $platformAbi');
+        return platformAbi;
+      }
+
+      // Statistical fallback
+      print('🔶 Using statistical fallback: arm64-v8a');
+      return 'arm64-v8a';
+    } catch (e) {
+      print('❌ ABI detection error: $e');
+      return 'arm64-v8a';
+    }
+  }
+
+  static Future<String?> _detectViaPhoneInfo() async {
+    try {
+      // Request necessary permissions
+      await _requestPermissions();
+
+      // Get architecture directly from phone_info
+      final String? architecture = await PhoneInfoPlugin.getArchitecture();
+      return _normalizeArchitecture(architecture);
+    } catch (e) {
+      print('Phone info detection failed: $e');
+      return null;
+    }
+  }
+
+  static Future<void> _requestPermissions() async {
+    try {
+      // Request phone permission if needed
+      final status = await Permission.phone.status;
+      if (!status.isGranted) {
+        await Permission.phone.request();
+      }
+    } catch (e) {
+      print('Permission request failed: $e');
+    }
+  }
+
+  static String? _normalizeArchitecture(String? architecture) {
+    if (architecture == null) return null;
+
+    const architectureMap = {
+      'aarch64': 'arm64-v8a',
+      'arm64': 'arm64-v8a',
+      'armv7': 'armeabi-v7a',
+      'armeabi-v7a': 'armeabi-v7a',
+      'x86_64': 'x86_64',
+      'x86': 'x86_64',
+    };
+
+    final normalized = architectureMap[architecture.toLowerCase()];
+    print('Architecture: $architecture → Normalized: $normalized');
+    return normalized;
+  }
+
+  // Keep your existing platform channel method as fallback
+  static Future<String?> _detectViaPlatform() async {
+    // Your existing platform channel implementation
+    return null;
+  }
+}
+
+==== END: lib/abi_detector.dart ====
+
+================================================================
+==== FILE [5/340]: lib/app_bar_burn_mahakka_theme.dart (7141 bytes)
+================================================================
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/provider/translation_service.dart';
+import 'package:mahakka/providers/navigation_providers.dart';
+import 'package:mahakka/providers/scroll_controller_provider.dart';
+import 'package:mahakka/tab_item_data.dart';
+import 'package:mahakka/theme_provider.dart';
+import 'package:mahakka/utils/snackbar.dart';
+import 'package:mahakka/widgets/add/language_selector_widget.dart';
+import 'package:mahakka/widgets/burner_balance_widget.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
+
+import 'intros/intro_enums.dart';
+import 'intros/wrapped_animated_intro_target.dart';
+import 'main.dart';
+
+class AppBarBurnMahakkaTheme extends ConsumerWidget implements PreferredSizeWidget {
+  const AppBarBurnMahakkaTheme(this.showTitle, {super.key});
+  static const double height = 40;
+  final showTitle;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(height);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ThemeData theme = Theme.of(context);
+    String currentLang = ref.watch(languageCodeProvider);
+    MahakkaLanguage lang = MahakkaLanguage.getLanguageByCode(currentLang)!;
+
+    return AppBar(
+      toolbarHeight: height,
+      leading: BurnerBalanceWidget(),
+      leadingWidth: 153,
+      // Remove centerTitle and use flexibleSpace for true centering
+      flexibleSpace: SafeArea(
+        child: Row(
+          children: [
+            SizedBox(width: 153), // Match leadingWidth
+            Expanded(
+              child: showTitle
+                  ? Center(
+                      child: IconButton(
+                        onPressed: ref.read(feedScrollControllerProvider.notifier).resetScroll,
+                        icon: Icon(Icons.arrow_drop_up_outlined, color: theme.colorScheme.onPrimary),
+                      ),
+                    )
+                  : const SizedBox(),
+            ),
+            SizedBox(
+              width: 153, // Approximate width for actions area
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () {
+                        selectLanguageCode(ref, context);
+                      },
+                      borderRadius: BorderRadius.circular(18.0),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 9.0),
+                        child: Text(
+                          "${lang.flag}  ${lang.name}",
+                          style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onPrimary, fontWeight: FontWeight.w400),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  buildThemeIcon(ref, context, theme),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      title: null, // Remove title since we're using flexibleSpace
+      actions: [], // Remove actions since they're in flexibleSpace
+    );
+    //   AppBar(
+    //   centerTitle: true,
+    //   toolbarHeight: height,
+    //   leading: BurnerBalanceWidget(),
+    //   leadingWidth: 153,
+    //   title: showTitle
+    //       ? IconButton(
+    //           onPressed: ref.read(feedScrollControllerProvider.notifier).resetScroll,
+    //           icon: Icon(Icons.arrow_circle_up_outlined, color: theme.colorScheme.onPrimary.withAlpha(111)),
+    //         )
+    //       : null,
+    //   actions: [
+    //     Material(
+    //       color: Colors.transparent,
+    //       child: InkWell(
+    //         onTap: () {
+    //           selectLanguageCode(ref, context);
+    //         },
+    //         borderRadius: BorderRadius.circular(18.0),
+    //         child: Padding(
+    //           padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 9.0),
+    //           child: Text(
+    //             "${lang.flag}  ${lang.name}",
+    //             style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onPrimary, fontWeight: FontWeight.w400),
+    //           ),
+    //         ),
+    //       ),
+    //     ),
+    //     const SizedBox(width: 6),
+    //     buildThemeIcon(ref, context),
+    //   ],
+    // );
+  }
+
+  Future<void> selectLanguageCode(WidgetRef ref, BuildContext context) async {
+    final selectedLangCode = await LanguageSelectorWidget.showLanguageSelector(context: context);
+
+    try {
+      Sentry.addBreadcrumb(
+        Breadcrumb.userInteraction(data: {"selectedLangCode:": selectedLangCode}, message: selectedLangCode, subCategory: "languageselector"),
+      );
+    } catch (e) {}
+
+    if (selectedLangCode != null) {
+      final success = await setUserLanguage(ref, selectedLangCode);
+      MahakkaLanguage selectedLang = MahakkaLanguage.getLanguageByCode(selectedLangCode)!;
+      if (success) {
+        ref
+            .read(snackbarServiceProvider)
+            .showPartiallyTranslatedSnackBar(translateable: "Language changed to ", fixedAfter: selectedLang.name, type: SnackbarType.success);
+      } else {
+        ref.read(snackbarServiceProvider).showTranslatedSnackBar("Failed to save language :(", type: SnackbarType.error);
+      }
+    }
+  }
+
+  static Widget buildThemeIcon(WidgetRef ref, BuildContext context, theme) {
+    var icon = Icon(
+      size: 24,
+      ref.watch(isDarkModeProvider) ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+      color: theme.colorScheme.onPrimary,
+    );
+    if (ref.read(currentTabIndexProvider) == AppTab.profile.tabIndex) {
+      return WrappedAnimatedIntroTarget(
+        doNotAnimate: false,
+        introType: IntroType.mainApp,
+        introStep: IntroStep.mainTheme,
+        onTap: () {
+          // ref.read(introStateNotifierProvider.notifier).triggerIntroAction(IntroType.mainApp, IntroStep.mainTheme, context);
+          ref.read(themeNotifierProvider.notifier).toggleTheme();
+        },
+        child: icon,
+      );
+    }
+    // return IconButton(padding: EdgeInsets.zero, onPressed: () => ref.read(themeNotifierProvider.notifier).toggleTheme(), icon: icon);
+
+    return WrappedAnimatedIntroTarget(
+      introType: IntroType.mainApp,
+      introStep: IntroStep.mainTheme,
+      onTap: () {
+        // ref.read(introStateNotifierProvider.notifier).triggerIntroAction(IntroType.mainApp, IntroStep.mainTheme, context);
+        ref.read(themeNotifierProvider.notifier).toggleTheme();
+      },
+      child: icon,
+    );
+    // return IntroAnimatedIcon(
+    //   icon: themeState.isDarkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+    //   introType: IntroType.mainApp,
+    //   introStep: IntroStep.mainTheme,
+    //   size: 24,
+    //   padding: const EdgeInsets.fromLTRB(0, 0, 9, 0),
+    //   onTap: () {
+    //     ref.read(introStateNotifierProvider.notifier).triggerIntroAction(IntroType.mainApp, IntroStep.mainTheme, context);
+    //     ref.read(themeNotifierProvider.notifier).toggleTheme();
+    //   },
+    // );
+  }
+}
+
+==== END: lib/app_bar_burn_mahakka_theme.dart ====
+
+================================================================
+==== FILE [6/340]: lib/app_themes.dart (16409 bytes)
+================================================================
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+
+// --- Color Palette ---
+const Color primaryGreen = Color(0xFF2E7D32); // A solid, accessible green
+const Color lightGreenAccent = Color(0xFF81C784); // A lighter, softer green
+const Color darkGreenShade = Color(0xFF1B5E20); // A darker shade for depth
+
+const Color primaryDarkerGrey = Color(0xFF161616);
+const Color primaryDarkGrey = Color(0xFF212121); // For dark backgrounds, dark text
+const Color secondaryDarkGrey = Color(0xFF303030); // Slightly lighter dark grey
+const Color primaryLightGrey = Color(0xFFE0E0E0); // For light backgrounds, dividers
+const Color secondaryLightGrey = Color(0xFFF5F5F5); // Very light grey, almost off-white
+
+const Color textOnDark = Colors.white; // White text on dark backgrounds
+const Color textOnLight = Colors.black87; // Dark grey/black text on light backgrounds
+const Color subtleTextOnDark = Color(0xFFBDBDBD); // Light grey text on dark
+const Color subtleTextOnLight = Color(0xFF757575); // Medium grey text on light
+
+// --- Typography (Elegant Font Sizes - adjust as needed) ---
+TextTheme _buildTextTheme(TextTheme base, Color textColor, Color displayColor) {
+  return base
+      .copyWith(
+        // Headlines - Could use a more distinct "elegant" font if you add one via google_fonts
+        // displayLarge: base.displayLarge?.copyWith(fontSize: 48.0, fontWeight: FontWeight.w300, color: displayColor, letterSpacing: -1.5),
+        // displayMedium: base.displayMedium?.copyWith(fontSize: 34.0, fontWeight: FontWeight.w400, color: displayColor, letterSpacing: -0.5),
+        // displaySmall: base.displaySmall?.copyWith(fontSize: 24.0, fontWeight: FontWeight.w400, color: displayColor),
+
+        // headlineMedium: base.headlineMedium?.copyWith(fontSize: 20.0, fontWeight: FontWeight.w500, color: textColor, letterSpacing: 0.15),
+        // headlineSmall: base.headlineSmall?.copyWith(fontSize: 18.0, fontWeight: FontWeight.w500, color: textColor, letterSpacing: 0.1),
+        titleLarge: base.titleLarge?.copyWith(
+          fontFamily: "JetBrains Mono",
+          fontSize: 15.0,
+          fontWeight: FontWeight.w700,
+          color: textColor,
+          letterSpacing: 0,
+        ),
+        titleMedium: base.titleMedium?.copyWith(
+          fontFamily: "JetBrains Mono",
+          fontSize: 14.0,
+          fontWeight: FontWeight.w500,
+          color: textColor,
+          letterSpacing: 0,
+        ),
+        titleSmall: base.titleSmall?.copyWith(
+          fontFamily: "JetBrains Mono",
+          fontSize: 13.0,
+          fontWeight: FontWeight.w400,
+          color: textColor,
+          letterSpacing: 0,
+        ),
+
+        bodyLarge: base.bodyLarge?.copyWith(
+          fontFamily: "Source Sans 3",
+          fontSize: 15.0,
+          fontWeight: FontWeight.w700,
+          color: textColor,
+          letterSpacing: 0.5,
+        ),
+        bodyMedium: base.bodyMedium?.copyWith(
+          fontSize: 14.0,
+          fontFamily: "Source Sans 3",
+          fontWeight: FontWeight.w500,
+          color: textColor,
+          letterSpacing: 0.25,
+        ), // Default text
+        bodySmall: base.bodySmall?.copyWith(
+          fontFamily: "Source Sans 3",
+          fontSize: 13.0,
+          fontWeight: FontWeight.w400,
+          color: textColor,
+          letterSpacing: 0.4,
+        ),
+
+        labelLarge: base.labelLarge?.copyWith(
+          fontFamily: "Cascadia Code",
+          fontSize: 15.0,
+          fontWeight: FontWeight.w700,
+          color: textColor,
+          letterSpacing: 0,
+        ), // For buttons
+        labelMedium: base.labelMedium?.copyWith(
+          fontFamily: "Cascadia Code",
+          fontSize: 14.0,
+          fontWeight: FontWeight.w500,
+          color: textColor,
+          letterSpacing: 0,
+        ),
+        labelSmall: base.labelSmall?.copyWith(
+          fontFamily: "Cascadia Code",
+          fontSize: 13.0,
+          fontWeight: FontWeight.w400,
+          color: textColor,
+          letterSpacing: 0,
+        ),
+      )
+      .apply(
+        // You can apply a global font family here if you have one
+        // fontFamily: 'YourElegantFont',
+      );
+}
+
+// --- Cupertino Text Theme ---
+CupertinoTextThemeData _buildCupertinoTextTheme(Brightness brightness, Color textColor, Color displayColor) {
+  // Use the default CupertinoTextThemeData and adjust colors based on brightness
+  final base = CupertinoTextThemeData();
+
+  return base.copyWith(
+    textStyle: TextStyle(fontSize: 14.0, color: textColor),
+    navTitleTextStyle: TextStyle(
+      fontSize: 18.0,
+      fontWeight: FontWeight.w600,
+      color: brightness == Brightness.light ? Colors.white : textOnDark,
+    ),
+    navLargeTitleTextStyle: TextStyle(fontSize: 34.0, fontWeight: FontWeight.w700, color: displayColor),
+    tabLabelTextStyle: TextStyle(fontSize: 10.0, color: textColor),
+    pickerTextStyle: TextStyle(fontSize: 21.0, color: textColor),
+  );
+}
+
+// --- Light Theme ---
+final ThemeData lightTheme = ThemeData(
+  brightness: Brightness.light,
+  primaryColor: primaryGreen,
+  primaryColorDark: darkGreenShade, // Used by some components for a darker primary variant
+  // primaryColorLight: lightGreenAccent, // Can be used for highlights
+  scaffoldBackgroundColor: primaryLightGrey, // Very light grey for main background
+  canvasColor: secondaryLightGrey, // Background for cards, dialogs, drawers
+  cardColor: secondaryLightGrey,
+  dividerColor: primaryLightGrey, // Subtle dividers
+  hintColor: subtleTextOnLight, // For hint text in TextFields
+  // Bottom Navigation Bar Theme
+  bottomNavigationBarTheme: BottomNavigationBarThemeData(
+    backgroundColor: Colors.white,
+    selectedItemColor: primaryGreen,
+    unselectedItemColor: subtleTextOnLight,
+    elevation: 4.0,
+    type: BottomNavigationBarType.fixed,
+    selectedLabelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+    unselectedLabelStyle: const TextStyle(fontSize: 12),
+    showSelectedLabels: true,
+    showUnselectedLabels: true,
+  ),
+
+  // Bottom App Bar Theme
+  // bottomAppBarTheme: BottomAppBarThemeData(
+  //   color: Colors.white,
+  //   elevation: 8.0,
+  //   shadowColor: Colors.black.withOpacity(0.2),
+  //   surfaceTintColor: primaryGreen.withOpacity(0.08),
+  //   height: kBottomNavigationBarHeight + 16,
+  //   padding: EdgeInsets.zero,
+  // ),
+  colorScheme: ColorScheme.light(
+    onTertiaryFixedVariant: primaryGreen,
+    primary: primaryGreen,
+    onPrimary: Colors.white, // Text/icons on primary color
+    secondary: darkGreenShade, // Lighter green for accents
+    onSecondary: primaryLightGrey, // Text/icons on secondary color
+    surface: secondaryLightGrey, // Cards, sheets, dialogs
+    onSurface: textOnLight, // Main text color
+    background: secondaryLightGrey, // Overall background
+    onBackground: textOnLight,
+    error: Colors.red, // Standard error color
+    onError: Colors.white,
+    surfaceVariant: primaryLightGrey, // For slightly different surfaces
+    onSurfaceVariant: textOnLight, // Text on surfaceVariant
+    outline: subtleTextOnLight, // Borders
+    shadow: Colors.black.withOpacity(0.2), // For BottomAppBar shadow
+    surfaceTint: primaryGreen.withOpacity(0.08), // For BottomAppBar surface tint
+  ),
+
+  appBarTheme: const AppBarTheme(
+    backgroundColor: primaryGreen,
+    foregroundColor: Colors.white, // Text and icons on AppBar
+    elevation: 2.0,
+    titleTextStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.white),
+    toolbarTextStyle: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: Colors.white),
+    iconTheme: IconThemeData(color: Colors.white),
+    actionsIconTheme: IconThemeData(color: Colors.white),
+  ),
+
+  textTheme: _buildTextTheme(ThemeData.light().textTheme, textOnLight, primaryDarkGrey),
+
+  // Cupertino Theme for iOS-style widgets
+  cupertinoOverrideTheme: CupertinoThemeData(
+    brightness: Brightness.light,
+    primaryColor: primaryGreen,
+    primaryContrastingColor: Colors.white,
+    barBackgroundColor: primaryGreen,
+    scaffoldBackgroundColor: secondaryLightGrey,
+    textTheme: _buildCupertinoTextTheme(Brightness.light, textOnLight, primaryDarkGrey),
+  ),
+
+  progressIndicatorTheme: const ProgressIndicatorThemeData(
+    color: primaryGreen, // Green progress bars
+    linearTrackColor: primaryLightGrey,
+    circularTrackColor: primaryLightGrey,
+  ),
+
+  elevatedButtonTheme: ElevatedButtonThemeData(
+    style: ElevatedButton.styleFrom(
+      backgroundColor: primaryGreen,
+      foregroundColor: Colors.white,
+      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    ),
+  ),
+
+  textButtonTheme: TextButtonThemeData(
+    style: TextButton.styleFrom(
+      foregroundColor: primaryGreen, // Hyperlink color
+      textStyle: const TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+        decoration: TextDecoration.underline,
+        decorationColor: primaryGreen,
+      ),
+    ),
+  ),
+
+  inputDecorationTheme: InputDecorationTheme(
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: const BorderSide(color: primaryLightGrey),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: const BorderSide(color: primaryGreen, width: 2),
+    ),
+    hintStyle: TextStyle(color: subtleTextOnLight),
+    labelStyle: TextStyle(color: textOnLight),
+  ),
+
+  iconTheme: const IconThemeData(
+    color: primaryDarkGrey, // Default icon color
+  ),
+  primaryIconTheme: const IconThemeData(
+    color: primaryGreen, // Icons related to primary actions
+  ),
+
+  dialogTheme: DialogThemeData(
+    backgroundColor: Colors.white,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    titleTextStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: textOnLight),
+    contentTextStyle: TextStyle(fontSize: 14, color: textOnLight),
+    elevation: 6.0,
+  ),
+
+  // For hyperlinks not covered by TextButton (e.g., in Text.rich with recognizer)
+  textSelectionTheme: TextSelectionThemeData(
+    cursorColor: primaryGreen,
+    selectionColor: lightGreenAccent.withOpacity(0.5),
+    selectionHandleColor: primaryGreen,
+  ),
+
+  // Icon button theme for BottomAppBar
+  iconButtonTheme: IconButtonThemeData(
+    style: IconButton.styleFrom(
+      foregroundColor: primaryDarkGrey, // Default icon color for BottomAppBar
+      disabledForegroundColor: primaryDarkGrey.withAlpha(111), // Disabled icon color
+    ),
+  ),
+);
+
+// --- Dark Theme ---
+final ThemeData darkTheme = ThemeData(
+  brightness: Brightness.dark,
+  primaryColor: primaryGreen, // Green still primary
+  primaryColorDark: darkGreenShade,
+  // primaryColorLight: lightGreenAccent,
+  scaffoldBackgroundColor: primaryDarkerGrey, // Dark grey for main background
+  canvasColor: secondaryDarkGrey, // Background for cards, dialogs
+  cardColor: primaryDarkGrey,
+  dividerColor: primaryLightGrey.withOpacity(0.3), // More subtle dividers on dark
+  hintColor: subtleTextOnDark,
+
+  // Bottom Navigation Bar Theme
+  bottomNavigationBarTheme: BottomNavigationBarThemeData(
+    backgroundColor: primaryDarkGrey,
+    selectedItemColor: lightGreenAccent,
+    unselectedItemColor: subtleTextOnDark,
+    elevation: 4.0,
+    type: BottomNavigationBarType.fixed,
+    selectedLabelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+    unselectedLabelStyle: const TextStyle(fontSize: 12),
+    showSelectedLabels: true,
+    showUnselectedLabels: true,
+  ),
+
+  // Bottom App Bar Theme
+  // bottomAppBarTheme: BottomAppBarThemeData(
+  //   color: secondaryDarkGrey,
+  //   elevation: 8.0,
+  //   shadowColor: Colors.black.withOpacity(0.4),
+  //   surfaceTintColor: lightGreenAccent.withOpacity(0.08),
+  //   height: kBottomNavigationBarHeight + 16,
+  //   padding: EdgeInsets.zero,
+  // ),
+  colorScheme: ColorScheme.dark(
+    onTertiaryFixedVariant: lightGreenAccent,
+    primary: primaryGreen,
+    onPrimary: Colors.white,
+    secondary: lightGreenAccent,
+    onSecondary: primaryDarkGrey,
+    surface: primaryDarkGrey, // Cards, sheets
+    onSurface: textOnDark, // Main text color
+    background: primaryDarkGrey, // Overall background
+    onBackground: textOnDark,
+    error: Colors.redAccent,
+    onError: Colors.white,
+    surfaceVariant: const Color(0xFF424242), // Slightly different dark surfaces
+    onSurfaceVariant: textOnDark,
+    outline: primaryLightGrey, // Borders
+    shadow: Colors.black.withOpacity(0.4), // For BottomAppBar shadow
+    surfaceTint: lightGreenAccent.withOpacity(0.08), // For BottomAppBar surface tint
+  ),
+
+  appBarTheme: AppBarTheme(
+    backgroundColor: darkGreenShade, // Darker AppBar
+    foregroundColor: Colors.white,
+    elevation: 2.0,
+    titleTextStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.white),
+    toolbarTextStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: Colors.white),
+    iconTheme: const IconThemeData(color: Colors.white),
+    actionsIconTheme: const IconThemeData(color: Colors.white),
+  ),
+
+  textTheme: _buildTextTheme(ThemeData.dark().textTheme, textOnDark, lightGreenAccent),
+
+  // Cupertino Theme for iOS-style widgets
+  cupertinoOverrideTheme: CupertinoThemeData(
+    brightness: Brightness.dark,
+    primaryColor: primaryGreen,
+    primaryContrastingColor: Colors.white,
+    barBackgroundColor: secondaryDarkGrey,
+    scaffoldBackgroundColor: primaryDarkGrey,
+    textTheme: _buildCupertinoTextTheme(Brightness.dark, textOnDark, lightGreenAccent),
+  ),
+
+  progressIndicatorTheme: const ProgressIndicatorThemeData(
+    color: primaryGreen, // Green progress bars
+    linearTrackColor: primaryDarkGrey, // Darker track
+    circularTrackColor: primaryDarkGrey,
+  ),
+
+  elevatedButtonTheme: ElevatedButtonThemeData(
+    style: ElevatedButton.styleFrom(
+      backgroundColor: primaryGreen,
+      foregroundColor: Colors.white,
+      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    ),
+  ),
+
+  textButtonTheme: TextButtonThemeData(
+    style: TextButton.styleFrom(
+      foregroundColor: lightGreenAccent, // Lighter green for hyperlinks on dark
+      textStyle: const TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+        decoration: TextDecoration.underline,
+        decorationColor: lightGreenAccent,
+      ),
+    ),
+  ),
+
+  inputDecorationTheme: InputDecorationTheme(
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: primaryLightGrey.withOpacity(0.5)),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: const BorderSide(color: lightGreenAccent, width: 2),
+    ),
+    hintStyle: TextStyle(color: subtleTextOnDark),
+    labelStyle: TextStyle(color: textOnDark),
+    // fillColor: Colors.white.withOpacity(0.05), // Subtle fill for text fields
+    // filled: true,
+  ),
+
+  iconTheme: const IconThemeData(
+    color: textOnDark, // Default icon color (white)
+  ),
+  primaryIconTheme: const IconThemeData(
+    color: lightGreenAccent, // Icons related to primary actions
+  ),
+
+  dialogTheme: DialogThemeData(
+    backgroundColor: primaryDarkGrey,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    titleTextStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: textOnDark),
+    contentTextStyle: TextStyle(fontSize: 14, color: textOnDark),
+    elevation: 6.0,
+  ),
+
+  textSelectionTheme: TextSelectionThemeData(
+    cursorColor: lightGreenAccent,
+    selectionColor: primaryGreen.withOpacity(0.5),
+    selectionHandleColor: lightGreenAccent,
+  ),
+
+  // Icon button theme for BottomAppBar
+  iconButtonTheme: IconButtonThemeData(
+    style: IconButton.styleFrom(
+      foregroundColor: textOnDark, // Default icon color for BottomAppBar
+      disabledForegroundColor: textOnDark.withAlpha(111), // Disabled icon color
+    ),
+  ),
+);
+
+// Helper function to get appropriate icon color for BottomAppBar based on theme
+Color getBottomAppBarIconColor(BuildContext context) {
+  final theme = Theme.of(context);
+  return theme.brightness == Brightness.light ? primaryDarkGrey : textOnDark;
+}
+
+==== END: lib/app_themes.dart ====
+
+================================================================
+==== FILE [7/340]: lib/app_utils.dart (5632 bytes)
+================================================================
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+class AppUtils {
+  // Enhanced safe versions with optional refreshUI parameter
+  static void safeAfterBuild(BuildContext context, VoidCallback callback, {required bool refreshUI}) {
+    Future.microtask(() {
+      if (context.mounted) {
+        _executeCallback(context, callback, refreshUI);
+      }
+    });
+  }
+
+  static void safeAfterLayout(BuildContext context, VoidCallback callback, {required bool refreshUI}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted) {
+        _executeCallback(context, callback, refreshUI);
+      }
+    });
+  }
+
+  // New async-safe versions that handle Future-returning callbacks
+  static Future<void> safeAfterBuildAsync(BuildContext context, AsyncCallback callback, {required bool refreshUI}) async {
+    await Future.microtask(() async {
+      if (context.mounted) {
+        await _executeAsyncCallback(context, callback, refreshUI);
+      }
+    });
+  }
+
+  static Future<void> safeAfterLayoutAsync(BuildContext context, AsyncCallback callback, {required bool refreshUI}) async {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (context.mounted) {
+        await _executeAsyncCallback(context, callback, refreshUI);
+      }
+    });
+  }
+
+  // Helper method to handle setState wrapping with clear intent
+  static void _executeCallback(BuildContext context, VoidCallback callback, bool refreshUI) {
+    if (refreshUI) {
+      // Attempt to find the nearest StatefulWidget's State for UI updates
+      final state = context.findAncestorStateOfType<State>();
+      if (state != null && state.mounted) {
+        // Execute the callback first, then update state
+        callback();
+        state.setState(() {});
+      } else {
+        // Fallback: execute without setState if no state context available
+        callback();
+      }
+    } else {
+      // Execute callback without triggering UI rebuild (more performant)
+      callback();
+    }
+  }
+
+  // Helper method to handle async callbacks properly
+  static Future<void> _executeAsyncCallback(BuildContext context, AsyncCallback callback, bool refreshUI) async {
+    if (refreshUI) {
+      // Attempt to find the nearest StatefulWidget's State for UI updates
+      final state = context.findAncestorStateOfType<State>();
+      if (state != null && state.mounted) {
+        // Execute async work first, then update state
+        await callback();
+        if (state.mounted) {
+          state.setState(() {});
+        }
+      } else {
+        // Fallback: execute without setState if no state context available
+        await callback();
+      }
+    } else {
+      // Execute callback without triggering UI rebuild (more performant)
+      await callback();
+    }
+  }
+}
+
+// Enhanced extension methods with expressive, self-documenting parameters
+extension SafeAsyncExtensions on BuildContext {
+  /// Executes callback after build phase with optional UI refresh
+  /// Future.microtask(callback);
+  ///
+  /// Use [refreshUI: true] when your callback modifies local state that requires
+  /// immediate widget rebuild. Use [refreshUI: false] (default) for operations
+  /// that don't need UI updates (more performant).
+  void afterBuild(VoidCallback callback, {required bool refreshUI}) {
+    AppUtils.safeAfterBuild(this, callback, refreshUI: refreshUI);
+  }
+
+  /// Executes callback after layout/paint phase with optional UI refresh
+  /// WidgetsBinding.instance.addPostFrameCallback((_) => callback());
+  ///
+  /// Use for operations that require widget dimensions/positions.
+  /// Use [refreshUI: true] when modifying local state that affects layout.
+  void afterLayout(VoidCallback callback, {required bool refreshUI}) {
+    AppUtils.safeAfterLayout(this, callback, refreshUI: refreshUI);
+  }
+
+  /// Executes async callback after build phase with optional UI refresh
+  /// Use this version when your callback returns a Future or is marked async
+  ///
+  /// Use [refreshUI: true] when your async callback modifies local state that requires
+  /// immediate widget rebuild after the async operation completes.
+  Future<void> afterBuildAsync(AsyncCallback callback, {required bool refreshUI}) async {
+    await AppUtils.safeAfterBuildAsync(this, callback, refreshUI: refreshUI);
+  }
+
+  /// Executes async callback after layout/paint phase with optional UI refresh
+  /// Use this version when your callback returns a Future or is marked async
+  ///
+  /// Use for async operations that require widget dimensions/positions.
+  /// Use [refreshUI: true] when your async operation modifies local state that affects layout.
+  Future<void> afterLayoutAsync(AsyncCallback callback, {required bool refreshUI}) async {
+    await AppUtils.safeAfterLayoutAsync(this, callback, refreshUI: refreshUI);
+  }
+}
+
+// Example usage helper to demonstrate proper usage
+class AsyncExampleHelper {
+  static Future<void> performAsyncTask(BuildContext context, {required bool shouldUpdateUI}) async {
+    // Example of proper async usage
+    await context.afterLayoutAsync(() async {
+      // Perform async work first
+      await Future.delayed(const Duration(seconds: 1));
+      // Do some state modification here
+
+      // The UI will be updated automatically if refreshUI: true
+    }, refreshUI: shouldUpdateUI);
+  }
+
+  static void performSyncTask(BuildContext context, {required bool shouldUpdateUI}) {
+    // Example of proper sync usage
+    context.afterLayout(() {
+      // Perform sync work
+      // Do some state modification here
+
+      // The UI will be updated automatically if refreshUI: true
+    }, refreshUI: shouldUpdateUI);
+  }
+}
+
+==== END: lib/app_utils.dart ====
+
+================================================================
+==== FILE [8/340]: lib/base_scrollable_list_view.dart (4869 bytes)
+================================================================
+// widgets/base_scrollable_list_view.dart
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+abstract class BaseScrollableListView extends ConsumerStatefulWidget {
+  final double scrollAmount;
+  final double scrollButtonWidth;
+
+  const BaseScrollableListView({Key? key, this.scrollAmount = 50.0, this.scrollButtonWidth = 40.0}) : super(key: key);
+}
+
+abstract class BaseScrollableListViewState<T extends BaseScrollableListView> extends ConsumerState<T> {
+  final ScrollController _scrollController = ScrollController();
+  late final double _scrollAmount;
+  late final double _scrollButtonWidth;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollAmount = widget.scrollAmount;
+    _scrollButtonWidth = widget.scrollButtonWidth;
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void scrollUp() {
+    _scrollController.animateTo(_scrollController.offset - _scrollAmount, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
+  }
+
+  void scrollDown() {
+    _scrollController.animateTo(_scrollController.offset + _scrollAmount, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
+  }
+
+  bool get canScrollUp => _scrollController.hasClients && _scrollController.offset > 0;
+
+  bool get canScrollDown {
+    if (!_scrollController.hasClients) return false;
+    return _scrollController.offset < _scrollController.position.maxScrollExtent;
+  }
+
+  // Abstract methods that subclasses must implement
+  Widget buildContent(BuildContext context, ThemeData theme, ColorScheme colorScheme, TextTheme textTheme);
+  Widget buildEmptyState(BuildContext context, ThemeData theme, ColorScheme colorScheme, TextTheme textTheme);
+  Widget buildLoadingState(BuildContext context, ThemeData theme, ColorScheme colorScheme, TextTheme textTheme);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
+
+    return Stack(
+      children: [
+        // Scrollable content with right padding to avoid overlap
+        SingleChildScrollView(
+          controller: _scrollController,
+          scrollDirection: Axis.vertical,
+          child: Container(
+            padding: EdgeInsets.only(top: 0, bottom: 8, left: 0, right: _scrollButtonWidth + 8),
+            width: double.infinity,
+            child: buildContent(context, theme, colorScheme, textTheme),
+          ),
+        ),
+
+        // Scroll up indicator
+        Positioned(
+          top: 8,
+          right: 8,
+          child: AnimatedOpacity(
+            opacity: canScrollUp ? 1.0 : 0.3,
+            duration: const Duration(milliseconds: 200),
+            child: Material(
+              color: colorScheme.surface.withOpacity(0.9),
+              borderRadius: BorderRadius.circular(20),
+              elevation: 2,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: canScrollUp ? scrollUp : null,
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: colorScheme.outline.withOpacity(0.5), width: 1),
+                  ),
+                  child: Icon(
+                    Icons.keyboard_arrow_up,
+                    size: 20,
+                    color: canScrollUp ? colorScheme.primary : colorScheme.onSurface.withOpacity(0.5),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        // Scroll down indicator
+        Positioned(
+          bottom: 8,
+          right: 8,
+          child: AnimatedOpacity(
+            opacity: canScrollDown ? 1.0 : 0.3,
+            duration: const Duration(milliseconds: 200),
+            child: Material(
+              color: colorScheme.surface.withOpacity(0.9),
+              borderRadius: BorderRadius.circular(20),
+              elevation: 2,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: canScrollDown ? scrollDown : null,
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: colorScheme.outline.withOpacity(0.5), width: 1),
+                  ),
+                  child: Icon(
+                    Icons.keyboard_arrow_down,
+                    size: 20,
+                    color: canScrollDown ? colorScheme.primary : colorScheme.onSurface.withOpacity(0.5),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+==== END: lib/base_scrollable_list_view.dart ====
+
+================================================================
+==== FILE [9/340]: lib/cached_image_manager.dart (8681 bytes)
+================================================================
+// cached_image_manager.dart
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+// cached_image_manager_provider.dart
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:mahakka/memo_data_checker.dart';
+import 'package:path_provider/path_provider.dart';
+
+final cachedImageManagerProvider = Provider<CachedImageManager>((ref) {
+  return CachedImageManager();
+});
+
+class CachedImageManager {
+  static final CachedImageManager _instance = CachedImageManager._internal();
+  factory CachedImageManager() => _instance;
+  CachedImageManager._internal();
+
+  final Map<String, Completer<File>> _downloadCompleters = {};
+  final Map<String, DateTime> _lastAccessTimes = {};
+  static const int _maxCacheSize = 500 * 1024 * 1024; // 500MB cache limit
+  static const Duration _cacheDuration = Duration(days: 30); // Keep images for 30 days
+
+  // Generate a cache key from URL
+  String _getCacheKey(String url) {
+    return sha256.convert(utf8.encode(url)).toString();
+  }
+
+  // Get cache directory
+  Future<Directory> _getCacheDir() async {
+    final Directory dir = await getTemporaryDirectory();
+    final Directory cacheDir = Directory('${dir.path}/image_cache');
+    if (!await cacheDir.exists()) {
+      await cacheDir.create(recursive: true);
+    }
+    return cacheDir;
+  }
+
+  // Get cached file for URL
+  Future<File?> getCachedImage(String url) async {
+    final String key = _getCacheKey(url);
+    final Directory cacheDir = await _getCacheDir();
+    final File cachedFile = File('${cacheDir.path}/$key');
+
+    // Check if file exists and is not expired
+    if (await cachedFile.exists()) {
+      final DateTime lastModified = await cachedFile.lastModified();
+      if (DateTime.now().difference(lastModified) < _cacheDuration) {
+        _lastAccessTimes[key] = DateTime.now();
+        return cachedFile;
+      } else {
+        // Remove expired file
+        await cachedFile.delete();
+      }
+    }
+
+    return null;
+  }
+
+  // Download and cache image
+  Future<File?> downloadAndCacheImage(String url) async {
+    final String key = _getCacheKey(url);
+
+    // If already downloading, return the existing completer
+    if (_downloadCompleters.containsKey(key)) {
+      return _downloadCompleters[key]!.future;
+    }
+
+    final Completer<File> completer = Completer<File>();
+    _downloadCompleters[key] = completer;
+
+    try {
+      // Check cache first
+      File? cachedFile = await getCachedImage(url);
+      if (cachedFile != null) {
+        completer.complete(cachedFile);
+        _downloadCompleters.remove(key);
+        return cachedFile;
+      }
+
+      if (await MemoDataChecker().checkUrlReturns404(url)) throw Exception('404 - Failed to download image - 404');
+
+      // Download the image
+      final http.Response response = await http.get(Uri.parse(url));
+      if (response.statusCode != 200) {
+        var message = '${response.statusCode} - Failed to download image - ${response.statusCode}';
+        print("FAILED TO DOWNLOAD AND CACHE IMAGE $url: $message");
+        _downloadCompleters.remove(key);
+        completer.completeError(HttpSilentException(response.statusCode, url, message));
+        return null;
+      }
+
+      // Save to cache
+      final Directory cacheDir = await _getCacheDir();
+      cachedFile = File('${cacheDir.path}/$key');
+      await cachedFile.writeAsBytes(response.bodyBytes);
+
+      if (await MemoDataChecker().isImageValid(imageFile: cachedFile)) {
+        throw Exception('IMGUR IMAGE MOVED');
+      }
+
+      _lastAccessTimes[key] = DateTime.now();
+      completer.complete(cachedFile);
+      _downloadCompleters.remove(key);
+
+      // Clean up cache if needed
+      _cleanupCache();
+
+      return cachedFile;
+    } catch (e) {
+      print("ERROR UNEXPECTED FAILED TO DOWNLOAD AND CACHE IMAGE $url: $e");
+      _downloadCompleters.remove(key);
+      completer.completeError(e);
+      // rethrow;
+      return null;
+    }
+  }
+
+  Future<void> _cleanupCache() async {
+    final Directory cacheDir = await _getCacheDir();
+
+    try {
+      // Get all files in the cache directory
+      final List<FileSystemEntity> entities = await cacheDir.list().toList();
+      final List<File> files = entities.whereType<File>().toList();
+
+      // Calculate total size and collect file info
+      int totalSize = 0;
+      final List<Map<String, dynamic>> fileInfo = [];
+
+      for (final File file in files) {
+        try {
+          final FileStat stats = await file.stat();
+          final String fileName = file.path.split(Platform.pathSeparator).last;
+          final DateTime lastAccess = _lastAccessTimes[fileName] ?? await file.lastModified();
+
+          fileInfo.add({'file': file, 'size': stats.size, 'lastAccess': lastAccess, 'fileName': fileName});
+
+          totalSize += stats.size;
+        } catch (e) {
+          print('Error processing file ${file.path}: $e');
+          // Skip files that can't be processed
+          continue;
+        }
+      }
+
+      // If over limit, remove oldest files first (based on last access)
+      if (totalSize > _maxCacheSize) {
+        // Sort by last access time (oldest first)
+        fileInfo.sort((a, b) => (a['lastAccess'] as DateTime).compareTo(b['lastAccess'] as DateTime));
+
+        for (final info in fileInfo) {
+          if (totalSize <= _maxCacheSize) break;
+
+          try {
+            await (info['file'] as File).delete();
+            totalSize -= info['size'] as int;
+            _lastAccessTimes.remove(info['fileName'] as String);
+          } catch (e) {
+            print('Error deleting file: $e');
+          }
+        }
+      }
+
+      // Also remove files older than cache duration
+      final DateTime cutoff = DateTime.now().subtract(_cacheDuration);
+      for (final info in fileInfo) {
+        if ((info['lastAccess'] as DateTime).isBefore(cutoff)) {
+          try {
+            await (info['file'] as File).delete();
+            _lastAccessTimes.remove(info['fileName'] as String);
+          } catch (e) {
+            print('Error deleting expired file: $e');
+          }
+        }
+      }
+    } catch (e) {
+      print('Error during cache cleanup: $e');
+    }
+  }
+
+  // // Clean up cache based on size and age
+  // Future<void> _cleanupCache() async {
+  //   final Directory cacheDir = await _getCacheDir();
+  //   final List<File> files = await cacheDir.list().where((entity) => entity is File).map((entity) => entity as File).toList();
+  //
+  //   // Calculate total size
+  //   int totalSize = 0;
+  //   final List<Map<String, dynamic>> fileInfo = [];
+  //
+  //   for (final File file in files) {
+  //     final stats = await file.stat();
+  //     final String fileName = file.uri.pathSegments.last;
+  //     final DateTime lastAccess = _lastAccessTimes[fileName] ?? await file.lastModified();
+  //
+  //     fileInfo.add({'file': file, 'size': stats.size.toInt(), 'lastAccess': lastAccess});
+  //
+  //     totalSize += stats.size.toInt();
+  //   }
+  //
+  //   // If over limit, remove oldest files first
+  //   if (totalSize > _maxCacheSize) {
+  //     fileInfo.sort((a, b) => a['lastAccess'].compareTo(b['lastAccess']));
+  //
+  //     for (final info in fileInfo) {
+  //       if (totalSize <= _maxCacheSize) break;
+  //
+  //       await info['file'].delete();
+  //       totalSize -= info['size'] as int);
+  //       _lastAccessTimes.remove(info['file'].uri.pathSegments.last);
+  //     }
+  //   }
+  //
+  //   // Also remove files older than cache duration
+  //   final DateTime cutoff = DateTime.now().subtract(_cacheDuration);
+  //   for (final info in fileInfo) {
+  //     if (info['lastAccess'].isBefore(cutoff)) {
+  //       await info['file'].delete();
+  //       _lastAccessTimes.remove(info['file'].uri.pathSegments.last);
+  //     }
+  //   }
+  // }
+
+  // Clear entire cache
+  Future<void> clearCache() async {
+    final Directory cacheDir = await _getCacheDir();
+    if (await cacheDir.exists()) {
+      await cacheDir.delete(recursive: true);
+    }
+    _downloadCompleters.clear();
+    _lastAccessTimes.clear();
+  }
+
+  // Get cache size
+  Future<int> getCacheSize() async {
+    final Directory cacheDir = await _getCacheDir();
+    if (!await cacheDir.exists()) return 0;
+
+    int totalSize = 0;
+    await for (final file in cacheDir.list().where((entity) => entity is File).cast<File>()) {
+      final stats = await file.stat();
+      totalSize += stats.size;
+    }
+    return totalSize;
+  }
+}
+
+class HttpSilentException implements Exception {
+  final int statusCode;
+  final String url;
+  final String message;
+
+  HttpSilentException(this.statusCode, this.url, this.message);
+
+  @override
+  String toString() => 'HTTP $statusCode: $message ($url)';
+}
+
+==== END: lib/cached_image_manager.dart ====
+
+================================================================
+==== FILE [10/340]: lib/config.dart (422 bytes)
+================================================================
+// lib/config.dart
+// This file is auto-generated. Do not edit.
+
+class FirestoreCollections {
+  static const String prefix = '_______';
+  static const String topic = '_______topics';
+  static const String user = '_______users';
+  static const String tag = '_______tags';
+  static const String creator = '_______creators';
+  static const String posts = '_______posts';
+  static const String metadata = '_______metadata';
+}
+
+==== END: lib/config.dart ====
+
+================================================================
+==== FILE [11/340]: lib/config_hide_on_feed_trigger.dart (136 bytes)
+================================================================
+// lib/config_hide_on_feed_trigger.dart
+// This file is auto-generated. Do not edit.
+
+const hideOnFeedTrigger = [
+  'skynet.ar.io'
+];
+
+
+
+==== END: lib/config_hide_on_feed_trigger.dart ====
+
+================================================================
+==== FILE [12/340]: lib/config_ipfs.dart (450 bytes)
+================================================================
+// lib/config_ipfs.dart
+// This file is auto-generated. Do not edit.
+
+class IpfsConfig {
+  static const String metadataFile = 'ipfs_metadata.json';
+  static const String mappingFile = 'ipfs_mapping.json';
+  static const String ghToken = '';
+  static const String ghRepo = 'biggiebigbitcoin/mahakka';
+  static const String preferredNode = 'https://free-bch.fullstack.cash/ipfs/view/';
+  static const String rewriteUrl = 'https://mahakka.com/ipfs/';
+}
+
+==== END: lib/config_ipfs.dart ====
+
+================================================================
+==== FILE [13/340]: lib/config_whitelist.dart (2661 bytes)
+================================================================
+// lib/config_whitelist.dart
+// This file is auto-generated. Do not edit.
+
+const whitelistPatterns = [
+  WhitelistMediaDomains.imgur,
+  WhitelistMediaDomains.giphy,
+  WhitelistMediaDomains.domains,
+  WhitelistMediaDomains.psfIpfs,
+  WhitelistMediaDomains.odysee,
+  WhitelistMediaDomains.youtube,
+  WhitelistMediaDomains.github,
+  WhitelistMediaDomains.gitlab,
+  WhitelistMediaDomains.reddit,
+  WhitelistMediaDomains.redditImages,
+  WhitelistMediaDomains.twitter,
+  WhitelistMediaDomains.twitterInternal,
+  WhitelistMediaDomains.twitterImages,
+  WhitelistMediaDomains.telegram,
+];
+
+class WhitelistMediaDomains {
+  static const String imgur = r'https?:\/\/(i\.imgur\.com\/)([a-zA-Z0-9]+)\.(jpe?g|png|gif|mp4|webp)';
+  static const String giphy = r'https?:\/\/(?:i\.|media\d*\.)?giphy\.com\/.*?\.(?:gif|webp|jpg|jpeg|png)(?:\?.*)?';
+  static const String domains = r'https?://(?:[a-zA-Z0-9-]+\.)*(?:read\.cash|mahakka\.com|therealbitcoin\.club|memo\.cash|bmap\.app|bitcoinmap\.cash|yayalla\.com|papunto\.com)(?::\d+)?/[^\s]*(?:\?[^\s]*)?';
+  static const String psfIpfs = r'https?://free-bch\.fullstack\.cash/ipfs/view/([a-zA-Z0-9]{46,})(?:/.*)?';
+  static const String odysee = r'https?://(?:www\.)?odysee\.com/@[^\s/]+:[^\s/]+/[^\s?]*(?::[^\s/?]+)?';
+  static const String youtube = r'\bhttps?://(?:www\.|m\.)?(?:youtube\.com/(?:(?:watch\?v=|embed/|v/|shorts/|live/|playlist\?.*\bv=)|(?:user/|channel/|c/)[^/\s]+/?(?:\?[^\s]*)?)|youtu\.be/|youtube\.com/shorts/)([a-zA-Z0-9_-]{11})(?:[?&][^\s]*)?\b';
+  static const String github = r'https?://(?:[a-zA-Z0-9-]+\.)*github(?:usercontent)?\.com/[^\s]*(?:\?[^\s]*)?';
+  static const String gitlab = r'https?://(?:[a-zA-Z0-9-]+\.)*gitlab(?:\.com|\.io|\.net)?/[^\s]*(?:\?[^\s]*)?';
+  static const String reddit = r'https?:\/\/(?:www\.|np\.)?reddit\.com\/r\/[a-zA-Z0-9_]+\/(?:comments|s)\/[a-zA-Z0-9_]+\/(?:\S+)?';
+  static const String redditImages = r'https?:\/\/(?:i\.redd\.it|preview\.redd\.it|external-preview\.redd\.it)\/(?:\S+\.(?:jpg|png|gif|gifv|jpeg|webp)|[a-zA-Z0-9]+)(?:\?.*)?';
+  static const String twitter = r'https?:\/\/(?:www\.)?(?:twitter\.com|x\.com)\/[a-zA-Z0-9_]+\/?(?:status\/\d+)?';
+  static const String twitterInternal = r'https?:\/\/t\.co\/[a-zA-Z0-9]+';
+  static const String twitterImages = r'https?:\/\/pbs\.twimg\.com\/media\/[a-zA-Z0-9_-]+(?:\?[^\s]*)?';
+  // static const String twitterImages = r'https?:\/\/pbs\.twimg\.com\/media\/[a-zA-Z0-9_-]+\.(?:jpg|png|gif|webp|jpeg)';
+  static const String telegram = r'https?:\/\/(?:www\.)?(?:t\.me|telegram\.org|telegram\.me|telegram\.dog|telesco\.pe|web\.telegram\.org|api\.telegram\.org|core\.telegram\.org)\/?(?:[a-zA-Z0-9_-]+)?(?:\/\S+)?';
+}
+
+==== END: lib/config_whitelist.dart ====
+
+================================================================
+==== FILE [14/340]: lib/custom_flutter_tagger_controller.dart (10306 bytes)
+================================================================
+import 'package:flutter/material.dart';
+import 'package:mahakka/tag.dart';
+import 'package:mahakka/tagged_text.dart';
+import 'package:mahakka/trie.dart';
+
+class CustomFlutterTaggerController extends TextEditingController {
+  CustomFlutterTaggerController({String? text}) : super(text: text);
+
+  late final Trie trie = Trie();
+  late Map<TaggedText, String> _tags;
+
+  late Map<String, TextStyle> _tagStyles;
+
+  void setTagStyles(Map<String, TextStyle> tagStyles) {
+    _tagStyles = tagStyles;
+  }
+
+  RegExp? _triggerCharsPattern;
+
+  RegExp get _triggerCharactersPattern => _triggerCharsPattern!;
+
+  void setTriggerCharactersRegExpPattern(RegExp pattern) {
+    _triggerCharsPattern = pattern;
+    _formatTagsCallback ??= () => _formatTags(null, null);
+    _formatTagsCallback?.call();
+  }
+
+  void setTags(Map<TaggedText, String> tags) {
+    _tags = tags;
+  }
+
+  void setDeferCallback(Function callback) {
+    _deferCallback = callback;
+  }
+
+  int _cursorposition = 0;
+
+  int get cursorPosition => _cursorposition;
+
+  int _getCursorPosition(int selectionOffset) {
+    String subText = text.substring(0, selectionOffset);
+    int offset = 0;
+
+    for (var tag in _tags.keys) {
+      if (tag.startIndex < selectionOffset && tag.endIndex <= selectionOffset) {
+        final id = _tags[tag]!;
+        final tagText = tag.text.substring(1);
+        final triggerCharacter = tag.text[0];
+
+        final formattedTagText = _formatTagTextCallback?.call(id, tagText, triggerCharacter);
+
+        if (formattedTagText != null) {
+          final newText = subText.replaceRange(tag.startIndex + offset, tag.endIndex + offset, formattedTagText);
+
+          offset = newText.length - subText.length;
+          subText = newText;
+        }
+      }
+    }
+    return subText.length;
+  }
+
+  @override
+  set selection(TextSelection newSelection) {
+    if (newSelection.isValid) {
+      _cursorposition = _getCursorPosition(newSelection.baseOffset);
+    } else {
+      _cursorposition = _text.length;
+    }
+    super.selection = newSelection;
+  }
+
+  Function? _deferCallback;
+  Function? _clearCallback;
+  Function? _dismissOverlayCallback;
+  Function(String id, String name)? _addTagCallback;
+  String Function(String id, String tag, String triggerCharacter)? _formatTagTextCallback;
+
+  String _text = "";
+
+  String get formattedText => _text;
+
+  Function? _formatTagsCallback;
+
+  void formatTags({RegExp? pattern, List<String> Function(String)? parser}) {
+    if (_triggerCharsPattern == null) {
+      _formatTagsCallback = () => _formatTags(pattern, parser);
+    } else {
+      _formatTagsCallback?.call();
+    }
+  }
+
+  void _formatTags([RegExp? pattern, List<String> Function(String)? parser]) {
+    _clearCallback?.call();
+    _text = text;
+    String newText = text;
+
+    pattern ??= RegExp(r'([@#]\w+\#.+?\#)');
+    parser ??= (value) {
+      final split = value.split("#");
+      if (split.length == 4) {
+        return [split[1].trim(), split[2].trim()];
+      }
+      final id = split.first.trim().replaceFirst("@", "");
+      return [id, split[split.length - 2].trim()];
+    };
+
+    final matches = pattern.allMatches(text);
+
+    int diff = 0;
+
+    for (var match in matches) {
+      try {
+        final matchValue = match.group(1)!;
+
+        final idAndTag = parser(matchValue);
+        final triggerChar = text.substring(match.start, match.start + 1);
+
+        final tag = "$triggerChar${idAndTag.last.trim()}";
+        final startIndex = match.start;
+        final endIndex = startIndex + tag.length;
+
+        newText = newText.replaceRange(startIndex - diff, startIndex + matchValue.length - diff, tag);
+
+        final taggedText = TaggedText(startIndex: startIndex - diff, endIndex: endIndex - diff, text: tag);
+        _tags[taggedText] = idAndTag.first;
+        trie.insert(taggedText);
+
+        diff += matchValue.length - tag.length;
+      } catch (_) {}
+    }
+
+    if (newText.isNotEmpty) {
+      _runDeferedAction(() => text = newText);
+      _runDeferedAction(() => selection = TextSelection.fromPosition(TextPosition(offset: newText.length)));
+    }
+  }
+
+  void _runDeferedAction(Function action) {
+    _deferCallback?.call();
+    action.call();
+  }
+
+  @override
+  void clear() {
+    _clearCallback?.call();
+    _text = '';
+    super.clear();
+  }
+
+  void dismissOverlay() {
+    _dismissOverlayCallback?.call();
+  }
+
+  void addTag({required String id, required String name}) {
+    _addTagCallback?.call(id, name);
+  }
+
+  void onClear(Function callback) {
+    _clearCallback = callback;
+  }
+
+  void onDismissOverlay(Function callback) {
+    _dismissOverlayCallback = callback;
+  }
+
+  void onTextChanged(String newText) {
+    _text = newText;
+  }
+
+  void registerAddTagCallback(Function(String id, String name) callback) {
+    _addTagCallback = callback;
+  }
+
+  void registerFormatTagTextCallback(String Function(String id, String tag, String triggerCharacter) callback) {
+    _formatTagTextCallback = callback;
+  }
+
+  @override
+  TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
+    assert(!value.composing.isValid || !withComposing || value.isComposingRangeValid);
+
+    return _buildTextSpan(style);
+  }
+
+  List<TextSpan> _getNestedSpans(String text, int startIndex) {
+    if (text.isEmpty) return [];
+
+    List<TextSpan> spans = [];
+    int start = startIndex;
+
+    final nestedWords = text.splitWithDelim(_triggerCharactersPattern);
+    bool startsWithTrigger = text[0].contains(_triggerCharactersPattern) && nestedWords.first.isNotEmpty;
+
+    String triggerChar = "";
+    int triggerCharIndex = 0;
+
+    for (int i = 0; i < nestedWords.length; i++) {
+      final nestedWord = nestedWords[i];
+
+      if (nestedWord.contains(_triggerCharactersPattern)) {
+        if (triggerChar.isNotEmpty && triggerCharIndex == i - 2) {
+          spans.add(TextSpan(text: triggerChar));
+          start += triggerChar.length;
+          triggerChar = "";
+          triggerCharIndex = i;
+          continue;
+        }
+        triggerChar = nestedWord;
+        triggerCharIndex = i;
+        continue;
+      }
+
+      String word;
+      if (i == 0) {
+        word = startsWithTrigger ? "$triggerChar$nestedWord" : nestedWord;
+      } else {
+        word = "$triggerChar$nestedWord";
+      }
+
+      TaggedText? taggedText;
+
+      if (word.isNotEmpty) {
+        taggedText = trie.search(word, start);
+      }
+
+      if (taggedText == null) {
+        spans.add(TextSpan(text: word));
+      } else if (taggedText.startIndex == start) {
+        String suffix = word.substring(taggedText.text.length);
+
+        spans.add(TextSpan(text: taggedText.text, style: _tagStyles[triggerChar]));
+        if (suffix.isNotEmpty) spans.add(TextSpan(text: suffix));
+      } else {
+        spans.add(TextSpan(text: word));
+      }
+
+      start += word.length;
+      triggerChar = "";
+    }
+
+    return spans;
+  }
+
+  TextSpan _buildTextSpan(TextStyle? style) {
+    if (text.isEmpty) return const TextSpan();
+
+    final splitText = text.split(" ");
+
+    List<TextSpan> spans = [];
+    int start = 0;
+    int end = splitText.first.length;
+
+    for (int i = 0; i < splitText.length; i++) {
+      final currentText = splitText[i];
+
+      if (currentText.contains(_triggerCharactersPattern)) {
+        final nestedSpans = _getNestedSpans(currentText, start);
+        spans.addAll(nestedSpans);
+        if (i < splitText.length - 1 && splitText[i + 1].isNotEmpty) {
+          spans.add(const TextSpan(text: " "));
+        }
+
+        start = end + 1;
+        if (i + 1 < splitText.length) {
+          end = start + splitText[i + 1].length;
+        }
+      } else {
+        start = end + 1;
+        if (i + 1 < splitText.length) {
+          end = start + splitText[i + 1].length;
+        }
+        spans.add(TextSpan(text: "$currentText "));
+      }
+    }
+    return TextSpan(children: spans, style: style);
+  }
+
+  List<Tag> _getTags(String text, int startIndex) {
+    if (text.isEmpty) return [];
+    List<Tag> result = [];
+    int start = startIndex;
+
+    final nestedWords = text.splitWithDelim(_triggerCharactersPattern);
+    bool startsWithTrigger = text[0].contains(_triggerCharactersPattern) && nestedWords.first.isNotEmpty;
+
+    String triggerChar = "";
+    int triggerCharIndex = 0;
+
+    for (int i = 0; i < nestedWords.length; i++) {
+      final nestedWord = nestedWords[i];
+
+      if (nestedWord.contains(_triggerCharactersPattern)) {
+        if (triggerChar.isNotEmpty && triggerCharIndex == i - 2) {
+          start += triggerChar.length;
+          triggerChar = "";
+          triggerCharIndex = i;
+          continue;
+        }
+        triggerChar = nestedWord;
+        triggerCharIndex = i;
+        continue;
+      }
+
+      String word;
+      if (i == 0) {
+        word = startsWithTrigger ? "$triggerChar$nestedWord" : nestedWord;
+      } else {
+        word = "$triggerChar$nestedWord";
+      }
+
+      TaggedText? taggedText;
+
+      if (word.isNotEmpty) {
+        taggedText = trie.search(word, start);
+      }
+
+      if (taggedText != null && taggedText.startIndex == start) {
+        final tag = Tag(id: _tags[taggedText]!, text: taggedText.text.replaceAll(triggerChar, ""), triggerCharacter: triggerChar);
+        result.add(tag);
+      }
+
+      start += word.length;
+      triggerChar = "";
+    }
+
+    return result;
+  }
+
+  Iterable<Tag> get tags {
+    if (text.isEmpty) return [];
+
+    final splitText = text.split(" ");
+
+    List<Tag> result = [];
+    int start = 0;
+    int end = splitText.first.length;
+    int length = splitText.length;
+
+    for (int i = 0; i < length; i++) {
+      final text = splitText[i];
+
+      if (text.contains(_triggerCharactersPattern)) {
+        final tags = _getTags(text, start);
+        result.addAll(tags);
+      }
+
+      start = end + 1;
+      if (i + 1 < length) {
+        end = start + splitText[i + 1].length;
+      }
+    }
+
+    return result;
+  }
+}
+
+extension _RegExpExtension on RegExp {
+  List<String> allMatchesWithSep(String input, [int start = 0]) {
+    var result = <String>[];
+    for (var match in allMatches(input, start)) {
+      result.add(input.substring(start, match.start));
+      result.add(match[0]!);
+      start = match.end;
+    }
+    result.add(input.substring(start));
+    return result;
+  }
+}
+
+extension _StringExtension on String {
+  List<String> splitWithDelim(RegExp pattern) => pattern.allMatchesWithSep(this);
+}
+
+==== END: lib/custom_flutter_tagger_controller.dart ====
+
+================================================================
+==== FILE [15/340]: lib/custom_tagger.dart (17596 bytes)
+================================================================
+import 'package:flutter/material.dart';
+import 'package:mahakka/tagged_text.dart';
+import 'package:mahakka/trie.dart';
+
+import 'custom_flutter_tagger_controller.dart';
+
+typedef FlutterTaggerWidgetBuilder = Widget Function(BuildContext context, GlobalKey key);
+
+typedef TagTextFormatter = String Function(String id, String tag, String triggerCharacter);
+
+typedef FlutterTaggerSearchCallback = void Function(String query, String triggerCharacter);
+
+enum OverlayPosition { top, bottom }
+
+enum TriggerStrategy { eager, deferred }
+
+class CustomFlutterTagger extends StatefulWidget {
+  const CustomFlutterTagger({
+    Key? key,
+    required this.overlay,
+    required this.controller,
+    required this.onSearch,
+    required this.builder,
+    this.padding = EdgeInsets.zero,
+    // this.overlayHeight = 200,
+    this.triggerCharacterAndStyles = const {},
+    this.overlayPosition = OverlayPosition.top,
+    this.triggerStrategy = TriggerStrategy.deferred,
+    this.onFormattedTextChanged,
+    this.searchRegex,
+    this.triggerCharactersRegex,
+    this.tagTextFormatter,
+    this.animationController,
+  }) : assert(triggerCharacterAndStyles != const {}, "triggerCharacterAndStyles cannot be empty"),
+       super(key: key);
+
+  final Widget overlay;
+  final EdgeInsetsGeometry padding;
+  // final double overlayHeight;
+  final TagTextFormatter? tagTextFormatter;
+  final CustomFlutterTaggerController controller;
+  final void Function(String)? onFormattedTextChanged;
+  final FlutterTaggerSearchCallback onSearch;
+  final FlutterTaggerWidgetBuilder builder;
+  final RegExp? searchRegex;
+  final RegExp? triggerCharactersRegex;
+  final AnimationController? animationController;
+  final Map<String, TextStyle> triggerCharacterAndStyles;
+  final OverlayPosition overlayPosition;
+  final TriggerStrategy triggerStrategy;
+
+  @override
+  State<CustomFlutterTagger> createState() => _CustomFlutterTaggerState();
+}
+
+class _CustomFlutterTaggerState extends State<CustomFlutterTagger> {
+  CustomFlutterTaggerController get controller => widget.controller;
+
+  late final _textFieldKey = GlobalKey(debugLabel: "FlutterTagger's child TextField key");
+
+  late bool _hideOverlay = false;
+
+  String _formatTagText(String id, String tag, String triggerCharacter) {
+    return widget.tagTextFormatter?.call(id, tag, triggerCharacter) ?? "$triggerCharacter$id#$tag#";
+  }
+
+  void _onFormattedTextChanged() {
+    controller.onTextChanged(_formattedText);
+    widget.onFormattedTextChanged?.call(_formattedText);
+  }
+
+  void _shouldHideOverlay(bool val) {
+    try {
+      if (_hideOverlay == val) return;
+      _hideOverlay = val;
+      if (_hideOverlay) {
+        widget.animationController?.reverse();
+      } else {
+        widget.animationController?.forward();
+      }
+    } catch (_) {}
+  }
+
+  void _animationControllerListener() {
+    if (widget.animationController?.status == AnimationStatus.dismissed) {
+      setState(() {
+        _hideOverlay = true;
+      });
+    }
+  }
+
+  late Trie _tagTrie;
+  late final Map<TaggedText, String> _tags = {};
+
+  Iterable<String> get triggerCharacters => widget.triggerCharacterAndStyles.keys;
+
+  RegExp get _triggerCharactersPattern {
+    if (widget.triggerCharactersRegex != null) {
+      return widget.triggerCharactersRegex!;
+    }
+    String pattern = triggerCharacters.first;
+    int count = triggerCharacters.length;
+
+    if (count > 1) {
+      for (int i = 1; i < count; i++) {
+        pattern += "|${triggerCharacters.elementAt(i)}";
+      }
+    }
+
+    return RegExp(pattern);
+  }
+
+  String _parseAndFormatNestedTags(String text, int startIndex) {
+    if (text.isEmpty) return "";
+    List<String> result = [];
+    int start = startIndex;
+
+    final nestedWords = text.splitWithDelim(_triggerCharactersPattern);
+    bool startsWithTrigger = triggerCharacters.contains(text[0]) && nestedWords.first.isNotEmpty;
+
+    String triggerChar = "";
+    int triggerCharIndex = 0;
+
+    for (int i = 0; i < nestedWords.length; i++) {
+      final nestedWord = nestedWords[i];
+
+      if (nestedWord.contains(_triggerCharactersPattern)) {
+        if (triggerChar.isNotEmpty && triggerCharIndex == i - 2) {
+          result.add(triggerChar);
+          start += triggerChar.length;
+          triggerChar = "";
+          triggerCharIndex = i;
+          continue;
+        }
+        triggerChar = nestedWord;
+        triggerCharIndex = i;
+        continue;
+      }
+
+      String word;
+      if (i == 0) {
+        word = startsWithTrigger ? "$triggerChar$nestedWord" : nestedWord;
+      } else {
+        word = "$triggerChar$nestedWord";
+      }
+
+      TaggedText? taggedText;
+
+      if (word.isNotEmpty) {
+        taggedText = _tagTrie.search(word, start);
+      }
+
+      if (taggedText == null) {
+        result.add(word);
+      } else if (taggedText.startIndex == start) {
+        String suffix = word.substring(taggedText.text.length);
+        String formattedTagText = taggedText.text.replaceAll(triggerChar, "");
+        formattedTagText = _formatTagText(_tags[taggedText]!, formattedTagText, triggerChar);
+
+        result.add(formattedTagText);
+        if (suffix.isNotEmpty) result.add(suffix);
+      } else {
+        result.add(word);
+      }
+
+      start += word.length;
+      triggerChar = "";
+    }
+
+    return result.join("");
+  }
+
+  String get _formattedText {
+    String controllerText = controller.text;
+
+    if (controllerText.isEmpty) return "";
+
+    final splitText = controllerText.split(" ");
+
+    List<String> result = [];
+    int start = 0;
+    int end = splitText.first.length;
+    int length = splitText.length;
+
+    for (int i = 0; i < length; i++) {
+      final text = splitText[i];
+
+      if (text.contains(_triggerCharactersPattern)) {
+        final parsedText = _parseAndFormatNestedTags(text, start);
+        result.add(parsedText);
+      } else {
+        result.add(text);
+      }
+
+      start = end + 1;
+      if (i + 1 < length) {
+        end = start + splitText[i + 1].length;
+      }
+    }
+
+    final resultString = result.join(" ");
+
+    return resultString;
+  }
+
+  bool _defer = false;
+  TaggedText? _selectedTag;
+
+  void _addTag(String id, String tag) {
+    _shouldSearch = false;
+    _shouldHideOverlay(true);
+
+    tag = "$_currentTriggerChar${tag.trim()}";
+    id = id.trim();
+
+    final text = controller.text;
+    late final position = controller.selection.base.offset - 1;
+    int index = 0;
+    int selectionOffset = 0;
+
+    if (position != text.length - 1) {
+      index = text.substring(0, position + 1).lastIndexOf(_currentTriggerChar);
+    } else {
+      index = text.lastIndexOf(_currentTriggerChar);
+    }
+
+    if (index >= 0) {
+      _defer = true;
+
+      String newText;
+
+      if (index - 1 > 0 && text[index - 1] != " ") {
+        newText = text.replaceRange(index, position + 1, " $tag");
+        index++;
+      } else {
+        newText = text.replaceRange(index, position + 1, tag);
+      }
+
+      if (text.length - 1 == position) {
+        newText += " ";
+        selectionOffset++;
+      }
+
+      final oldCachedText = _lastCachedText;
+      _lastCachedText = newText;
+      controller.text = newText;
+      _defer = true;
+
+      int offset = index + tag.length;
+
+      final taggedText = TaggedText(startIndex: offset - tag.length, endIndex: offset, text: tag);
+      _tags[taggedText] = id;
+      _tagTrie.insert(taggedText);
+
+      controller.selection = TextSelection.fromPosition(TextPosition(offset: offset + selectionOffset));
+
+      _recomputeTags(oldCachedText, newText, taggedText.startIndex + 1);
+
+      _onFormattedTextChanged();
+    }
+  }
+
+  bool _removeEditedTags() {
+    try {
+      final text = controller.text;
+      if (_isTagSelected) {
+        _removeSelection();
+        return true;
+      }
+      if (text.isEmpty) {
+        _tags.clear();
+        _tagTrie.clear();
+        _lastCachedText = text;
+        return false;
+      }
+      final position = controller.selection.base.offset - 1;
+      if (position >= 0 && triggerCharacters.contains(text[position])) {
+        _shouldSearch = true;
+        return false;
+      }
+
+      for (var tag in _tags.keys) {
+        if (tag.endIndex - 1 == position + 1) {
+          if (!_isTagSelected) {
+            if (_backtrackAndSelect(tag)) return true;
+          }
+        }
+      }
+    } catch (_, trace) {
+      debugPrint(trace.toString());
+    }
+    _lastCachedText = controller.text;
+    _defer = false;
+    return false;
+  }
+
+  bool _backtrackAndSelect(TaggedText tag) {
+    String text = controller.text;
+    if (!text.contains(_triggerCharactersPattern)) return false;
+
+    final length = controller.selection.base.offset;
+
+    if (tag.startIndex > length || tag.endIndex - 1 > length) {
+      return false;
+    }
+    _defer = true;
+    controller.text = _lastCachedText;
+    text = _lastCachedText;
+    _defer = true;
+    controller.selection = TextSelection.fromPosition(TextPosition(offset: length));
+
+    late String temp = "";
+
+    for (int i = length; i >= 0; i--) {
+      if (i == length && triggerCharacters.contains(text[i])) return false;
+
+      temp = text[i] + temp;
+      if (triggerCharacters.contains(text[i]) && temp.length > 1 && temp == tag.text && i == tag.startIndex) {
+        _selectedTag = TaggedText(startIndex: i, endIndex: length + 1, text: tag.text);
+        _isTagSelected = true;
+        _startOffset = i;
+        _endOffset = length + 1;
+        _defer = true;
+        controller.selection = TextSelection(baseOffset: _startOffset!, extentOffset: _endOffset!);
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  void _removeSelection() {
+    _tags.remove(_selectedTag);
+    _tagTrie.clear();
+    _tagTrie.insertAll(_tags.keys);
+    _selectedTag = null;
+    final oldCachedText = _lastCachedText;
+    _lastCachedText = controller.text;
+
+    final pos = _startOffset!;
+    _startOffset = null;
+    _endOffset = null;
+    _isTagSelected = false;
+
+    _recomputeTags(oldCachedText, _lastCachedText, pos);
+    _onFormattedTextChanged();
+  }
+
+  bool _isTagSelected = false;
+  int? _startOffset;
+  int? _endOffset;
+  String _lastCachedText = "";
+  bool _shouldSearch = false;
+  late final _searchRegexPattern = widget.searchRegex ?? RegExp(r'^[a-zA-Z-]*$');
+  int _lastCursorPosition = 0;
+  bool _isBacktrackingToSearch = false;
+  String _currentTriggerChar = "";
+
+  bool _backtrackAndSearch() {
+    String text = controller.text;
+    if (!text.contains(_triggerCharactersPattern)) return false;
+
+    _lastCachedText = text;
+    final length = controller.selection.base.offset - 1;
+
+    for (int i = length; i >= 0; i--) {
+      if ((i == length && triggerCharacters.contains(text[i])) ||
+          !triggerCharacters.contains(text[i]) && !_searchRegexPattern.hasMatch(text[i])) {
+        return false;
+      }
+
+      if (triggerCharacters.contains(text[i])) {
+        final doesTagExistInRange = _tags.keys.any((tag) => tag.startIndex == i && tag.endIndex == length + 1);
+
+        if (doesTagExistInRange) return false;
+
+        _currentTriggerChar = text[i];
+        _shouldSearch = true;
+        _isTagSelected = false;
+        _isBacktrackingToSearch = true;
+        if (text.isNotEmpty) {
+          _extractAndSearch(text, length);
+        }
+
+        return true;
+      }
+    }
+
+    _isBacktrackingToSearch = false;
+    return false;
+  }
+
+  void _tagListener() {
+    final currentCursorPosition = controller.selection.baseOffset;
+    final text = controller.text;
+
+    if (_shouldSearch &&
+        _isBacktrackingToSearch &&
+        ((text.trim().length < _lastCachedText.trim().length && _lastCursorPosition - 1 != currentCursorPosition) ||
+            _lastCursorPosition + 1 != currentCursorPosition)) {
+      _shouldSearch = false;
+      _isBacktrackingToSearch = false;
+      _shouldHideOverlay(true);
+    }
+
+    if (_defer) {
+      _lastCachedText = text;
+      _defer = false;
+
+      int position = currentCursorPosition - 1;
+      if (position >= 0 && triggerCharacters.contains(text[position])) {
+        _shouldSearch = true;
+        _currentTriggerChar = text[position];
+        if (widget.triggerStrategy == TriggerStrategy.eager) {
+          _extractAndSearch(text, position);
+        }
+      }
+      _onFormattedTextChanged();
+      return;
+    }
+
+    _lastCursorPosition = currentCursorPosition;
+
+    if (text.isEmpty && _selectedTag != null) {
+      _removeSelection();
+    }
+
+    if (_startOffset != null && currentCursorPosition != _startOffset) {
+      _selectedTag = null;
+      _startOffset = null;
+      _endOffset = null;
+      _isTagSelected = false;
+    }
+
+    final position = currentCursorPosition - 1;
+    final oldCachedText = _lastCachedText;
+
+    if (_shouldSearch && position >= 0) {
+      if (!_searchRegexPattern.hasMatch(text[position])) {
+        _shouldSearch = false;
+        _shouldHideOverlay(true);
+      } else {
+        _extractAndSearch(text, position);
+        _recomputeTags(oldCachedText, text, position);
+        _lastCachedText = text;
+        return;
+      }
+    }
+
+    if (_lastCachedText == text) {
+      if (position >= 0 && triggerCharacters.contains(text[position])) {
+        _shouldSearch = true;
+        _currentTriggerChar = text[position];
+        if (widget.triggerStrategy == TriggerStrategy.eager) {
+          _extractAndSearch(text, position);
+        }
+      }
+      _recomputeTags(oldCachedText, text, position);
+      _onFormattedTextChanged();
+      return;
+    }
+
+    if (_lastCachedText.length > text.length || currentCursorPosition < text.length) {
+      if (_removeEditedTags()) {
+        _shouldHideOverlay(true);
+        _onFormattedTextChanged();
+        return;
+      }
+
+      final hideOverlay = !_backtrackAndSearch();
+      if (hideOverlay) _shouldHideOverlay(true);
+
+      if (position < 0 || !triggerCharacters.contains(text[position])) {
+        _recomputeTags(oldCachedText, text, position);
+        _onFormattedTextChanged();
+        return;
+      }
+    }
+
+    _lastCachedText = text;
+
+    if (position >= 0 && triggerCharacters.contains(text[position])) {
+      _shouldSearch = true;
+      _currentTriggerChar = text[position];
+      if (widget.triggerStrategy == TriggerStrategy.eager) {
+        _extractAndSearch(text, position);
+      }
+      _recomputeTags(oldCachedText, text, position);
+      _onFormattedTextChanged();
+      return;
+    }
+
+    if (position >= 0 && !_searchRegexPattern.hasMatch(text[position])) {
+      _shouldSearch = false;
+    }
+
+    if (_shouldSearch && text.isNotEmpty) {
+      _extractAndSearch(text, position);
+    } else {
+      _shouldHideOverlay(true);
+    }
+
+    _recomputeTags(oldCachedText, text, position);
+    _onFormattedTextChanged();
+  }
+
+  void _recomputeTags(String oldCachedText, String currentText, int position) {
+    final currentCursorPosition = controller.selection.baseOffset;
+    if (currentCursorPosition != currentText.length) {
+      Map<TaggedText, String> newTable = {};
+      _tagTrie.clear();
+
+      for (var tag in _tags.keys) {
+        if (tag.startIndex >= position) {
+          final newTag = TaggedText(
+            startIndex: tag.startIndex + currentText.length - oldCachedText.length,
+            endIndex: tag.endIndex + currentText.length - oldCachedText.length,
+            text: tag.text,
+          );
+
+          _tagTrie.insert(newTag);
+          newTable[newTag] = _tags[tag]!;
+        } else {
+          _tagTrie.insert(tag);
+          newTable[tag] = _tags[tag]!;
+        }
+      }
+
+      _tags.clear();
+      _tags.addAll(newTable);
+    }
+  }
+
+  void _extractAndSearch(String text, int endOffset) {
+    try {
+      int index = text.substring(0, endOffset + 1).lastIndexOf(_currentTriggerChar);
+
+      if (index < 0) return;
+
+      final query = text.substring(index + 1, endOffset + 1);
+
+      _shouldHideOverlay(false);
+      widget.onSearch(query, _currentTriggerChar);
+    } catch (_) {}
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _tagTrie = controller.trie;
+    controller.setDeferCallback(() => _defer = true);
+    controller.setTags(_tags);
+    controller.setTagStyles(widget.triggerCharacterAndStyles);
+    controller.setTriggerCharactersRegExpPattern(_triggerCharactersPattern);
+    controller.registerFormatTagTextCallback(_formatTagText);
+    controller.addListener(_tagListener);
+    controller.onClear(() {
+      _tags.clear();
+      _tagTrie.clear();
+    });
+    controller.onDismissOverlay(() {
+      _shouldHideOverlay(true);
+    });
+    controller.registerAddTagCallback(_addTag);
+    widget.animationController?.addListener(_animationControllerListener);
+  }
+
+  @override
+  void dispose() {
+    controller.removeListener(_tagListener);
+    widget.animationController?.removeListener(_animationControllerListener);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 230,
+      child: Column(
+        children: [
+          // if (!_hideOverlay)
+          // AnimatedGrowFadeIn(
+          //   show: !_hideOverlay,
+          //   child:
+          Container(height: 90, padding: EdgeInsets.zero, child: widget.overlay),
+          // ),
+          Container(height: 130, padding: EdgeInsets.zero, child: widget.builder(context, _textFieldKey)),
+        ],
+      ),
+    );
+  }
+}
+
+extension _RegExpExtension on RegExp {
+  List<String> allMatchesWithSep(String input, [int start = 0]) {
+    var result = <String>[];
+    for (var match in allMatches(input, start)) {
+      result.add(input.substring(start, match.start));
+      result.add(match[0]!);
+      start = match.end;
+    }
+    result.add(input.substring(start));
+    return result;
+  }
+}
+
+extension _StringExtension on String {
+  List<String> splitWithDelim(RegExp pattern) => pattern.allMatchesWithSep(this);
+}
+
+==== END: lib/custom_tagger.dart ====
+
+================================================================
+==== FILE [16/340]: lib/dart_web_scraper/common/enums.dart (5157 bytes)
+================================================================
+/// Types of HTTP responses that can be processed by HTTP parsers.
+///
+/// Determines how the response from an HTTP request should be interpreted:
+/// - [json] - Parse response as JSON data
+/// - [html] - Parse response as HTML document
+/// - [text] - Treat response as plain text
+enum HttpResponseType {
+  /// Parse response as JSON data structure
+  json,
+
+  /// Parse response as HTML document for further parsing
+  html,
+
+  /// Treat response as plain text without parsing
+  text,
+}
+
+/// Device types for user agent strings in HTTP requests.
+///
+/// Different user agents can affect how websites respond to requests:
+/// - [mobile] - Mobile device user agent (default)
+/// - [desktop] - Desktop browser user agent
+enum UserAgentDevice {
+  /// Mobile device user agent string
+  mobile,
+
+  /// Desktop browser user agent string
+  desktop,
+
+  /// Random user agent string
+  random,
+
+  /// Android device user agent string
+  android,
+
+  /// iOS device user agent string
+  ios,
+
+  /// Windows device user agent string
+  windows,
+
+  /// Linux device user agent string
+  linux,
+
+  /// Mac device user agent string
+  mac,
+}
+
+/// Types of parsers available for data extraction.
+///
+/// Each parser type has specialized logic for extracting different kinds
+/// of data from HTML, JSON, or other sources:
+/// - [element] - Extract HTML elements
+/// - [attribute] - Extract attribute values from HTML elements
+/// - [text] - Extract text content from HTML elements
+/// - [image] - Extract image URLs and metadata
+/// - [url] - Extract and process URLs
+/// - [urlParam] - Extract URL parameters
+/// - [table] - Extract data from HTML tables
+/// - [sibling] - Extract sibling elements
+/// - [strBetween] - Extract text between two strings
+/// - [http] - Make HTTP requests to extract data
+/// - [json] - Extract and parse JSON data
+/// - [jsonld] - Extract JSON-LD structured data
+/// - [jsonTable] - Extract data from JSON table structures
+/// - [json5decode] - Parse JSON5 format data
+/// - [staticVal] - Return static values
+/// - [returnUrlParser] - Return URL-based data
+enum ParserType {
+  /// Extract HTML elements for further processing
+  element,
+
+  /// Extract attribute values (href, src, class, etc.) from HTML elements
+  attribute,
+
+  /// Extract text content from HTML elements
+  text,
+
+  /// Extract image URLs, alt text, and other image metadata
+  image,
+
+  /// Extract and process URLs (absolute, relative, etc.)
+  url,
+
+  /// Extract specific URL parameters
+  urlParam,
+
+  /// Extract structured data from HTML tables
+  table,
+
+  /// Extract sibling elements (previous or next)
+  sibling,
+
+  /// Extract text between two specified strings
+  strBetween,
+
+  /// Make HTTP requests to extract data from other URLs
+  http,
+
+  /// Extract and parse JSON data from HTML or other sources
+  json,
+
+  /// Extract JSON-LD structured data from HTML
+  jsonld,
+
+  /// Extract data from JSON table structures
+  jsonTable,
+
+  /// Parse JSON5 format data (JSON with comments and trailing commas)
+  json5decode,
+
+  /// Return static values without extraction
+  staticVal,
+
+  /// Return URL-based data without making requests
+  returnUrlParser,
+}
+
+/// HTTP methods for making requests in HTTP parsers.
+///
+/// Defines the type of HTTP request to make:
+/// - [get] - GET request (default for retrieving data)
+/// - [post] - POST request (for sending data)
+enum HttpMethod {
+  /// GET request method for retrieving data
+  get,
+
+  /// POST request method for sending data
+  post,
+}
+
+/// Types of payload data for HTTP requests.
+///
+/// Determines how request data should be formatted:
+/// - [string] - Send data as plain text
+/// - [json] - Send data as JSON format
+enum HttpPayload {
+  /// Send request data as plain text
+  string,
+
+  /// Send data as JSON format
+  json,
+}
+
+/// Directions for sibling element extraction.
+///
+/// Defines which sibling element to extract relative to the current element:
+/// - [previous] - Extract the previous sibling element
+/// - [next] - Extract the next sibling element
+enum SiblingDirection {
+  /// Extract the previous sibling element
+  previous,
+
+  /// Extract the next sibling element
+  next,
+}
+
+/// Colors for debug logging output.
+///
+/// Provides color coding for different types of log messages to improve
+/// readability during debugging:
+/// - [reset] - Reset color to default
+/// - [black] - Black text
+/// - [red] - Red text (typically for errors)
+/// - [green] - Green text (typically for success)
+/// - [yellow] - Yellow text (typically for warnings)
+/// - [blue] - Blue text (typically for info)
+/// - [magenta] - Magenta text
+/// - [cyan] - Cyan text
+/// - [white] - White text
+/// - [orange] - Orange text (typically for highlights)
+enum LogColor {
+  /// Reset color to terminal default
+  reset,
+
+  /// Black text color
+  black,
+
+  /// Red text color (typically for errors)
+  red,
+
+  /// Green text color (typically for success)
+  green,
+
+  /// Yellow text color (typically for warnings)
+  yellow,
+
+  /// Blue text color (typically for info)
+  blue,
+
+  /// Magenta text color
+  magenta,
+
+  /// Cyan text color
+  cyan,
+
+  /// White text color
+  white,
+
+  /// Orange text color (typically for highlights)
+  orange,
+}
+
+==== END: lib/dart_web_scraper/common/enums.dart ====
+
+================================================================
+==== FILE [17/340]: lib/dart_web_scraper/common/models/data_model.dart (2919 bytes)
+================================================================
+import 'dart:convert';
+
+/// Container for scraped data that includes both the source URL and extracted content.
+///
+/// This class serves as a wrapper for data extracted during web scraping operations.
+/// It maintains the relationship between the source URL and the extracted data,
+/// which is essential for tracking data provenance and handling relative URLs.
+///
+/// The [obj] field can contain any type of data:
+/// - HTML elements `(Element, List<Element>)`
+/// - Text content (String)
+/// - Structured data (Map, List)
+/// - Parsed JSON data
+/// - Any other extracted content
+class Data {
+  /// The source URL where the data was extracted from.
+  ///
+  /// This URL is used for:
+  /// - Tracking data provenance
+  /// - Resolving relative URLs in extracted content
+  /// - Debugging and logging purposes
+  /// - Building absolute URLs from relative paths
+  Uri url;
+
+  /// The extracted data content.
+  ///
+  /// This field can contain any type of data depending on the parser type:
+  /// - [Element] or [List<Element>] for HTML element parsers
+  /// - [String] for text parsers
+  /// - [Map] for JSON parsers
+  /// - [List] for multiple result parsers
+  /// - Any other data type returned by specialized parsers
+  Object obj;
+
+  /// Creates a new Data instance.
+  ///
+  /// Parameters:
+  /// - [url]: The source URL where data was extracted from
+  /// - [obj]: The extracted data content
+  Data(this.url, this.obj);
+
+  /// Creates a Data instance from a Map.
+  ///
+  /// This factory constructor is used for deserializing data from JSON
+  /// or other map-based formats.
+  ///
+  /// Parameters:
+  /// - [map]: Map containing URL and data content
+  ///
+  /// Returns:
+  /// - New Data instance with data from the map
+  ///
+  /// Throws:
+  /// - FormatException if the URL string is invalid
+  factory Data.fromMap(Map<String, dynamic> map) {
+    return Data(Uri.parse(map['url']), map['obj']);
+  }
+
+  /// Converts the Data instance to a Map.
+  ///
+  /// This method is used for serializing the data to JSON or other
+  /// map-based formats.
+  ///
+  /// Returns:
+  /// - Map containing URL and data content
+  Map<String, dynamic> toMap() {
+    return {'url': url.toString(), 'obj': obj};
+  }
+
+  /// Creates a Data instance from a JSON string.
+  ///
+  /// This factory constructor is used for deserializing data from JSON strings.
+  ///
+  /// Parameters:
+  /// - [json]: JSON string containing URL and data content
+  ///
+  /// Returns:
+  /// - New Data instance with data from the JSON
+  ///
+  /// Throws:
+  /// - FormatException if the JSON is invalid or URL is malformed
+  factory Data.fromJson(String json) {
+    return Data.fromMap(jsonDecode(json));
+  }
+
+  /// Converts the Data instance to a JSON string.
+  ///
+  /// This method is used for serializing the data to JSON format.
+  ///
+  /// Returns:
+  /// - JSON string containing URL and data content
+  String toJson() {
+    return jsonEncode(toMap());
+  }
+}
+
+==== END: lib/dart_web_scraper/common/models/data_model.dart ====
+
+================================================================
+==== FILE [18/340]: lib/dart_web_scraper/common/models/error_model.dart (3109 bytes)
+================================================================
+import 'dart:convert';
+
+/// Custom exception class for web scraping operations.
+///
+/// This class represents errors that occur during web scraping operations,
+/// such as network failures, parsing errors, configuration issues, or
+/// unsupported URL patterns.
+///
+/// The exception includes a descriptive message that explains what went wrong,
+/// making it easier to debug and handle errors appropriately.
+///
+/// Example usage:
+/// ```dart
+/// try {
+///   final data = await scraper.scrape(url: url, scraperConfigMap: config);
+/// } on WebScraperError catch (e) {
+///   print('Scraping failed: ${e.message}');
+/// }
+/// ```
+class WebScraperError implements Exception {
+  /// Descriptive error message explaining what went wrong.
+  ///
+  /// This message should provide enough detail to understand the error
+  /// and potentially fix the underlying issue. Common error messages include:
+  /// - "Unsupported URL" - No matching scraper configuration found
+  /// - "Unable to fetch data" - Network or HTTP request failed
+  /// - "Parser not found" - Invalid parser configuration
+  /// - "Invalid selector" - CSS selector syntax error
+  final String message;
+
+  /// Creates a new WebScraperError instance.
+  ///
+  /// Parameters:
+  /// - [message]: Descriptive error message
+  WebScraperError(this.message);
+
+  /// Returns a string representation of the error.
+  ///
+  /// This method is used when the exception is converted to a string,
+  /// such as when printing to console or logging.
+  ///
+  /// Returns:
+  /// - Formatted error string with the error message
+  @override
+  String toString() {
+    return 'Error: $message';
+  }
+
+  /// Creates a WebScraperError instance from a Map.
+  ///
+  /// This factory constructor is used for deserializing error data from JSON
+  /// or other map-based formats.
+  ///
+  /// Parameters:
+  /// - [map]: Map containing error message
+  ///
+  /// Returns:
+  /// - New WebScraperError instance with message from the map
+  factory WebScraperError.fromMap(Map<String, dynamic> map) {
+    return WebScraperError(map['message']);
+  }
+
+  /// Converts the WebScraperError instance to a Map.
+  ///
+  /// This method is used for serializing the error to JSON or other
+  /// map-based formats.
+  ///
+  /// Returns:
+  /// - Map containing the error message
+  Map<String, dynamic> toMap() {
+    return {'message': message};
+  }
+
+  /// Creates a WebScraperError instance from a JSON string.
+  ///
+  /// This factory constructor is used for deserializing error data from JSON strings.
+  ///
+  /// Parameters:
+  /// - [json]: JSON string containing error message
+  ///
+  /// Returns:
+  /// - New WebScraperError instance with message from the JSON
+  ///
+  /// Throws:
+  /// - FormatException if the JSON is invalid
+  factory WebScraperError.fromJson(String json) {
+    return WebScraperError.fromMap(jsonDecode(json));
+  }
+
+  /// Converts the WebScraperError instance to a JSON string.
+  ///
+  /// This method is used for serializing the error to JSON format.
+  ///
+  /// Returns:
+  /// - JSON string containing the error message
+  String toJson() {
+    return jsonEncode(toMap());
+  }
+}
+
+==== END: lib/dart_web_scraper/common/models/error_model.dart ====
+
+================================================================
+==== FILE [19/340]: lib/dart_web_scraper/common/models/parser_model.dart (8421 bytes)
+================================================================
+import 'dart:convert';
+
+import 'package:mahakka/dart_web_scraper/dart_web_scraper.dart';
+
+/// Defines how to extract specific data from HTML or other sources.
+///
+/// A parser is a configuration block that specifies:
+/// - What type of data to extract (text, elements, images, etc.)
+/// - Where to find the data (CSS selectors, XPath, etc.)
+/// - How to process the extracted data (transformations, cleaning)
+/// - When to execute the parser (parent-child relationships)
+/// - Whether the result should be public or private
+///
+/// Parsers can be organized in a hierarchy where child parsers depend
+/// on their parent parsers' output, enabling complex nested data extraction.
+class Parser {
+  /// Unique identifier for this parser's output.
+  ///
+  /// This ID is used as the key in the final result map. It should be
+  /// descriptive of what data this parser extracts (e.g., 'title', 'price', 'description').
+  ///
+  /// The ID is also used by child parsers to reference this parser as a parent.
+  String id;
+
+  /// List of parent parser IDs that this parser depends on.
+  ///
+  /// This parser will only execute after all its parent parsers have completed.
+  /// Use `['_root']` for parsers that should execute first (root parsers).
+  ///
+  /// Examples:
+  /// - `['_root']` - executes first, no dependencies
+  /// - `['product']` - executes after the 'product' parser completes
+  /// - `['product', 'category']` - executes after both 'product' and 'category' parsers complete
+  List<String> parents;
+
+  /// Whether this parser's output should be kept private.
+  ///
+  /// If `true`, the parser's result will be used internally but not included
+  /// in the final output returned to the user. This is useful for parsers
+  /// that extract intermediate data needed by other parsers.
+  ///
+  /// Defaults to `false` (public).
+  bool isPrivate = false;
+
+  /// The type of parser that determines how data is extracted.
+  ///
+  /// Different parser types have different capabilities:
+  /// - [ParserType.element] - extracts HTML elements
+  /// - [ParserType.text] - extracts text content
+  /// - [ParserType.attribute] - extracts attribute values
+  /// - [ParserType.image] - extracts image URLs and metadata
+  /// - [ParserType.url] - extracts and processes URLs
+  /// - [ParserType.json] - extracts and parses JSON data
+  /// - [ParserType.http] - makes HTTP requests to extract data
+  /// - And many more specialized types...
+  ParserType type;
+
+  /// CSS selectors used to locate elements in the HTML.
+  ///
+  /// These selectors are used to find the specific elements that contain
+  /// the data you want to extract. Multiple selectors can be provided;
+  /// the parser will try each one until it finds a match.
+  ///
+  /// Examples:
+  /// - `['.product-title']` - finds elements with class 'product-title'
+  /// - `['h1', 'h2']` - tries h1 first, then h2 if h1 not found
+  /// - `['_self']` - uses the parent element directly
+  List<String> selectors;
+
+  /// Whether this parser can extract multiple results.
+  ///
+  /// If `true`, the parser will return a list of results (e.g., all products
+  /// on a page). If `false`, it will return a single result.
+  ///
+  /// When `true`, child parsers will be executed for each item in the list.
+  ///
+  /// Defaults to `false` (single result).
+  bool multiple = false;
+
+  /// Parser-specific configuration options that control how the parser behaves.
+  ///
+  /// These options configure the parser's behavior during data extraction,
+  /// such as HTTP request settings for HTTP parsers. This is separate from
+  /// data transformations that are applied after extraction.
+  ParserOptions? parserOptions;
+
+  /// Data transformation options to apply after extraction.
+  ///
+  /// These transformations can modify the extracted data before it's
+  /// returned or passed to child parsers. Examples include:
+  /// - Text cleaning and formatting
+  /// - Regular expression replacements
+  /// - String manipulation (trim, split, etc.)
+  /// - Data type conversions
+  TransformationOptions? transformationOptions;
+
+  /// Custom cleaning function to process extracted data.
+  ///
+  /// This function is called after transformations are applied. It can
+  /// perform any custom data processing, validation, or cleaning.
+  ///
+  /// The function receives the extracted data and debug flag, and should
+  /// return the cleaned data or null if cleaning fails.
+  CleanerFunction? cleaner;
+
+  /// Name of the registered cleaner function for serialization.
+  ///
+  /// When serializing parser configurations, cleaner functions cannot be
+  /// directly serialized. Instead, this name is used to look up the
+  /// function from the [CleanerRegistry] during deserialization.
+  String? cleanerName;
+
+  /// Creates a new Parser instance.
+  ///
+  /// Parameters:
+  /// - [id]: Unique identifier for the parser's output
+  /// - [parents]: List of parent parser IDs this parser depends on
+  /// - [type]: Type of parser (element, text, image, etc.)
+  /// - [selectors]: CSS selectors to locate elements (default: empty list)
+  /// - [isPrivate]: Whether output should be private (default: false)
+  /// - [multiple]: Whether to extract multiple results (default: false)
+  /// - [parserOptions]: Parser-specific configuration options (optional)
+  /// - [transformationOptions]: Data transformation configuration (optional)
+  /// - [cleaner]: Custom cleaning function (optional)
+  /// - [cleanerName]: Name of registered cleaner function (optional)
+  Parser({
+    required this.id,
+    required this.parents,
+    required this.type,
+    this.selectors = const [],
+    this.isPrivate = false,
+    this.multiple = false,
+    this.parserOptions,
+    this.transformationOptions,
+    this.cleaner,
+    this.cleanerName,
+  }) {
+    /// Resolve cleaner function from registry if cleanerName is provided
+    if (cleanerName != null) {
+      cleaner = CleanerRegistry.resolve(cleanerName);
+    }
+  }
+
+  /// Creates a Parser instance from a Map.
+  ///
+  /// This factory constructor is used for deserializing parser configurations
+  /// from JSON or other map-based formats.
+  ///
+  /// Parameters:
+  /// - [map]: Map containing parser configuration data
+  ///
+  /// Returns:
+  /// - New Parser instance with data from the map
+  factory Parser.fromMap(Map<String, dynamic> map) {
+    return Parser(
+      id: map['id'],
+      parents: List<String>.from(map['parent']),
+      type: ParserType.values.firstWhere((e) => e.toString() == 'ParserType.${map['type']}'),
+      selectors: map['selectors'] != null ? List<String>.from(map['selectors']) : const [],
+      isPrivate: map['isPrivate'] ?? false,
+      multiple: map['multiple'] ?? false,
+      parserOptions: map['parserOptions'] != null ? ParserOptions.fromMap(map['parserOptions']) : null,
+      transformationOptions: map['transformationOptions'] != null
+          ? TransformationOptions.fromMap(map['transformationOptions'])
+          : null,
+      cleanerName: map['cleanerName'],
+
+      /// Note: cleaner function will be resolved from registry using cleanerName
+    );
+  }
+
+  /// Converts the Parser instance to a Map.
+  ///
+  /// This method is used for serializing the parser configuration to JSON
+  /// or other map-based formats.
+  ///
+  /// Returns:
+  /// - Map containing all parser configuration data
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'parent': parents,
+      'type': type.toString().split('.').last,
+      'selectors': selectors,
+      'isPrivate': isPrivate,
+      'multiple': multiple,
+      'parserOptions': parserOptions?.toMap(),
+      'transformationOptions': transformationOptions?.toMap(),
+      'cleanerName': cleanerName,
+
+      /// Note: cleaner function is serialized via cleanerName reference
+    };
+  }
+
+  /// Creates a Parser instance from a JSON string.
+  ///
+  /// This factory constructor is used for deserializing parser configurations
+  /// from JSON strings.
+  ///
+  /// Parameters:
+  /// - [json]: JSON string containing parser configuration data
+  ///
+  /// Returns:
+  /// - New Parser instance with data from the JSON
+  factory Parser.fromJson(String json) {
+    return Parser.fromMap(jsonDecode(json));
+  }
+
+  /// Converts the Parser instance to a JSON string.
+  ///
+  /// This method is used for serializing the parser configuration to JSON.
+  ///
+  /// Returns:
+  /// - JSON string containing all parser configuration data
+  String toJson() {
+    return jsonEncode(toMap());
+  }
+}
+
+==== END: lib/dart_web_scraper/common/models/parser_model.dart ====
+
+================================================================
+==== FILE [20/340]: lib/dart_web_scraper/common/models/parser_options/http_parser_options.dart (4947 bytes)
+================================================================
+import 'dart:convert';
+
+import 'package:mahakka/dart_web_scraper/dart_web_scraper.dart';
+
+/// Configuration options for HTTP parser behavior.
+///
+/// This class contains all the configuration needed to make HTTP requests
+/// during data extraction, such as URL, method, headers, payload, etc.
+class HttpParserOptions {
+  /// The target URL for the HTTP request.
+  ///
+  /// This is the endpoint that will be called when making the HTTP request.
+  /// If null, the request will use parents extracted data as the URL.
+  final String? url;
+
+  /// The HTTP method to use for the request (GET, POST, PUT, etc.).
+  ///
+  /// Common values include HttpMethod.get, HttpMethod.post, HttpMethod.put, etc.
+  /// If null, defaults to GET method.
+  final HttpMethod? method;
+
+  /// Custom HTTP headers to include in the request.
+  ///
+  /// These headers will be sent along with the HTTP request.
+  /// Useful for authentication, content-type specification, or custom headers.
+  /// Example: {'Authorization': 'Bearer token', 'Content-Type': 'application/json'}
+  final Map<String, Object>? headers;
+
+  /// The user agent device type to simulate.
+  ///
+  /// This determines which user agent string will be used for the request.
+  /// Useful for mimicking different browsers or devices.
+  /// If null, uses the default user agent.
+  final UserAgentDevice? userAgent;
+
+  /// The expected response type from the HTTP request.
+  ///
+  /// Determines how the response should be parsed and handled.
+  /// Common types include HttpResponseType.text, HttpResponseType.json, etc.
+  final HttpResponseType? responseType;
+
+  /// The payload/data to send with the request.
+  ///
+  /// This is the body content for POST, PUT, or other methods that require data.
+  /// Can be a string, Map, or any serializable object.
+  final Object? payload;
+
+  /// The type of payload being sent.
+  ///
+  /// Specifies the format of the payload (e.g., HttpPayload.json, HttpPayload.form).
+  /// This helps determine how the payload should be serialized.
+  final HttpPayload? payloadType;
+
+  /// Whether to use a proxy for the HTTP request.
+  ///
+  /// When true, the request will be routed through a proxy server.
+  /// Useful for bypassing geo-restrictions or IP-based rate limiting.
+  final bool useProxy;
+
+  /// Whether to dump the full HTTP response for debugging.
+  ///
+  /// When true, the complete response (headers, body, status) will be logged.
+  /// Useful for debugging and understanding the server response.
+  final bool dumpResponse;
+
+  /// Creates a new HttpParserOptions instance.
+  ///
+  /// All parameters are optional and have sensible defaults.
+  ///
+  /// [url] - The target URL for the request
+  /// [method] - The HTTP method to use
+  /// [headers] - Custom headers to include
+  /// [userAgent] - User agent device to simulate
+  /// [responseType] - Expected response type
+  /// [payload] - Data to send with the request
+  /// [payloadType] - Format of the payload
+  /// [useProxy] - Whether to use a proxy (defaults to false)
+  /// [dumpResponse] - Whether to log the full response (defaults to false)
+  HttpParserOptions({
+    this.url,
+    this.method,
+    this.headers,
+    this.userAgent,
+    this.responseType,
+    this.payload,
+    this.payloadType,
+    this.useProxy = false,
+    this.dumpResponse = false,
+  });
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{
+      'url': url,
+      'method': method?.toString().split('.').last,
+      'headers': headers,
+      'userAgent': userAgent?.toString().split('.').last,
+      'responseType': responseType?.toString().split('.').last,
+      'payload': payload,
+      'payloadType': payloadType?.toString().split('.').last,
+      'useProxy': useProxy,
+      'dumpResponse': dumpResponse,
+    };
+  }
+
+  factory HttpParserOptions.fromMap(Map<String, dynamic> map) {
+    return HttpParserOptions(
+      url: map['url'] as String?,
+      method: map['method'] != null
+          ? HttpMethod.values.firstWhere((e) => e.toString() == 'HttpMethod.${map['method']}')
+          : null,
+      headers: map['headers'] != null ? Map<String, Object>.from(map['headers'] as Map) : null,
+      userAgent: map['userAgent'] != null
+          ? UserAgentDevice.values.firstWhere((e) => e.toString() == 'UserAgentDevice.${map['userAgent']}')
+          : null,
+      responseType: map['responseType'] != null
+          ? HttpResponseType.values.firstWhere((e) => e.toString() == 'HttpResponseType.${map['responseType']}')
+          : null,
+      payload: map['payload'],
+      payloadType: map['payloadType'] != null
+          ? HttpPayload.values.firstWhere((e) => e.toString() == 'HttpPayload.${map['payloadType']}')
+          : null,
+      useProxy: map['useProxy'] as bool,
+      dumpResponse: map['dumpResponse'] as bool,
+    );
+  }
+
+  String toJson() => json.encode(toMap());
+
+  factory HttpParserOptions.fromJson(String source) =>
+      HttpParserOptions.fromMap(json.decode(source) as Map<String, dynamic>);
+}
+
+==== END: lib/dart_web_scraper/common/models/parser_options/http_parser_options.dart ====
+
+================================================================
+==== FILE [21/340]: lib/dart_web_scraper/common/models/parser_options_model.dart (5023 bytes)
+================================================================
+import 'dart:convert';
+
+import 'package:mahakka/dart_web_scraper/dart_web_scraper.dart';
+
+/// Configuration options specific to individual parser types.
+///
+/// This class contains parser-specific configuration that controls how
+/// a parser behaves during data extraction, separate from data transformations
+/// that are applied after extraction.
+///
+/// Use the appropriate named constructor for the parser type you're configuring:
+/// - [ParserOptions.http] for HTTP parsers
+/// - [ParserOptions.table] for table and JSON table parsers
+/// - [ParserOptions.sibling] for sibling parsers
+/// - [ParserOptions.staticValue] for static value parsers
+/// - [ParserOptions.stringBetween] for string between parsers
+/// - [ParserOptions.urlParam] for url parameter parsers
+class ParserOptions {
+  /// HTTP request configuration options
+  HttpParserOptions? http;
+
+  /// Table processing configuration options
+  TableParserOptions? table;
+
+  /// Sibling element configuration options
+  SiblingParserOptions? sibling;
+
+  /// Static value configuration options
+  StaticValueParserOptions? staticValue;
+
+  /// String between configuration options
+  StringBetweenParserOptions? stringBetween;
+
+  /// URL parameter configuration options
+  UrlParamParserOptions? urlParam;
+
+  /// Creates ParserOptions for HTTP parser configuration
+  ParserOptions.http({required HttpParserOptions options})
+    : http = options,
+      table = null,
+      sibling = null,
+      staticValue = null,
+      stringBetween = null,
+      urlParam = null;
+
+  /// Creates ParserOptions for table parser configuration
+  ParserOptions.table({required TableParserOptions options})
+    : http = null,
+      table = options,
+      sibling = null,
+      staticValue = null,
+      stringBetween = null,
+      urlParam = null;
+
+  /// Creates ParserOptions for sibling parser configuration
+  ParserOptions.sibling({required SiblingParserOptions options})
+    : http = null,
+      table = null,
+      sibling = options,
+      staticValue = null,
+      stringBetween = null,
+      urlParam = null;
+
+  /// Creates ParserOptions for static value parser configuration
+  ParserOptions.staticValue({required StaticValueParserOptions options})
+    : http = null,
+      table = null,
+      sibling = null,
+      staticValue = options,
+      stringBetween = null,
+      urlParam = null;
+
+  /// Creates ParserOptions for string between parser configuration
+  ParserOptions.stringBetween({required StringBetweenParserOptions options})
+    : http = null,
+      table = null,
+      sibling = null,
+      staticValue = null,
+      stringBetween = options,
+      urlParam = null;
+
+  /// Creates ParserOptions for url parameter parser configuration
+  ParserOptions.urlParam({required UrlParamParserOptions options})
+    : http = null,
+      table = null,
+      sibling = null,
+      staticValue = null,
+      stringBetween = null,
+      urlParam = options;
+
+  /// Creates a ParserOptions instance from a Map.
+  ///
+  /// This factory constructor is used for deserializing parser options
+  /// from JSON or other map-based formats.
+  ///
+  /// Parameters:
+  /// - [map]: Map containing parser options configuration data
+  ///
+  /// Returns:
+  /// - New ParserOptions instance with data from the map
+  factory ParserOptions.fromMap(Map<String, dynamic> map) {
+    if (map['http'] != null) {
+      return ParserOptions.http(options: HttpParserOptions.fromMap(map['http']));
+    } else if (map['table'] != null) {
+      return ParserOptions.table(options: TableParserOptions.fromMap(map['table']));
+    } else if (map['sibling'] != null) {
+      return ParserOptions.sibling(options: SiblingParserOptions.fromMap(map['sibling']));
+    } else if (map['staticValue'] != null) {
+      return ParserOptions.staticValue(options: StaticValueParserOptions.fromMap(map['staticValue']));
+    } else if (map['stringBetween'] != null) {
+      return ParserOptions.stringBetween(options: StringBetweenParserOptions.fromMap(map['stringBetween']));
+    } else if (map['urlParam'] != null) {
+      return ParserOptions.urlParam(options: UrlParamParserOptions.fromMap(map['urlParam']));
+    } else {
+      throw ArgumentError('Invalid parser options map: no valid type found');
+    }
+  }
+
+  /// Converts the ParserOptions instance to a Map.
+  ///
+  /// This method is used for serializing the parser options configuration
+  /// to JSON or other map-based formats.
+  ///
+  /// Returns:
+  /// - Map containing all parser options configuration data
+  Map<String, dynamic> toMap() {
+    return {
+      'http': http?.toMap(),
+      'table': table?.toMap(),
+      'sibling': sibling?.toMap(),
+      'staticValue': staticValue?.toMap(),
+      'stringBetween': stringBetween?.toMap(),
+      'urlParam': urlParam?.toMap(),
+    };
+  }
+
+  /// Creates a ParserOptions instance from a JSON string.
+  factory ParserOptions.fromJson(String json) {
+    return ParserOptions.fromMap(jsonDecode(json));
+  }
+
+  /// Converts the ParserOptions instance to JSON string.
+  String toJson() {
+    return jsonEncode(toMap());
+  }
+}
+
+==== END: lib/dart_web_scraper/common/models/parser_options_model.dart ====
+
+================================================================
+==== FILE [22/340]: lib/dart_web_scraper/common/models/parser_options/sibling_parser_options.dart (2322 bytes)
+================================================================
+import 'dart:convert';
+
+import 'package:mahakka/dart_web_scraper/dart_web_scraper.dart';
+
+/// Configuration options for sibling parser behavior.
+///
+/// This class contains configuration for extracting sibling elements
+/// relative to the current element.
+class SiblingParserOptions {
+  /// Direction to look for sibling (previous or next)
+  ///
+  /// Specifies whether to search for the sibling element that comes
+  /// before (previous) or after (next) the current element in the DOM tree.
+  /// This is useful when you need to extract data from adjacent elements
+  /// that are related to the current context.
+  final SiblingDirection? direction;
+
+  /// Optional list of strings to check if sibling text contains
+  ///
+  /// When provided, this list acts as a filter to ensure the sibling element
+  /// contains at least one of the specified strings in its text content.
+  /// This is useful for targeting specific sibling elements that contain
+  /// particular keywords or identifiers, making the extraction more precise.
+  ///
+  /// Example: If set to ['price', 'cost'], only sibling elements containing
+  /// either "price" or "cost" in their text will be considered.
+  final List<String>? where;
+
+  /// Creates a new instance of [SiblingParserOptions].
+  ///
+  /// [direction] specifies the direction to search for sibling elements.
+  /// If null, the parser will use a default direction or search in both directions.
+  ///
+  /// [where] provides an optional filter list of strings that the sibling
+  /// element's text content must contain. If null, no text filtering is applied.
+  SiblingParserOptions({this.direction, this.where});
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{'direction': direction?.toString().split('.').last, 'where': where};
+  }
+
+  factory SiblingParserOptions.fromMap(Map<String, dynamic> map) {
+    return SiblingParserOptions(
+      direction: map['direction'] != null
+          ? SiblingDirection.values.firstWhere((e) => e.toString() == 'SiblingDirection.${map['direction']}')
+          : null,
+      where: map['where'] != null ? List<String>.from(map['where']) : null,
+    );
+  }
+
+  String toJson() => json.encode(toMap());
+
+  factory SiblingParserOptions.fromJson(String source) =>
+      SiblingParserOptions.fromMap(json.decode(source) as Map<String, dynamic>);
+}
+
+==== END: lib/dart_web_scraper/common/models/parser_options/sibling_parser_options.dart ====
+
+================================================================
+==== FILE [23/340]: lib/dart_web_scraper/common/models/parser_options/static_value_parser_options.dart (2410 bytes)
+================================================================
+import 'dart:convert';
+
+/// Configuration options for static value parser behavior.
+///
+/// This class contains configuration for returning static values
+/// without any data extraction. It's useful when you need to return
+/// predefined values instead of extracting data from web pages.
+///
+/// Example usage:
+/// ```dart
+/// // Return a static string
+/// StaticValueParserOptions(stringValue: "Hello World")
+///
+/// // Return a static map
+/// StaticValueParserOptions(mapValue: {"key": "value", "count": 42})
+/// ```
+class StaticValueParserOptions {
+  /// Static string value to return when parsing.
+  ///
+  /// When this field is set, the parser will return this string value
+  /// instead of extracting data from the web page. This is useful for
+  /// returning constant values or placeholders.
+  ///
+  /// If both [stringValue] and [mapValue] are provided, [stringValue] takes precedence.
+  final String? stringValue;
+
+  /// Static map value to return when parsing.
+  ///
+  /// When this field is set, the parser will return this map value
+  /// instead of extracting data from the web page. This is useful for
+  /// returning structured data or configuration objects.
+  ///
+  /// The map can contain any combination of string keys and object values.
+  /// If both [stringValue] and [mapValue] are provided, [stringValue] takes precedence.
+  final Map<String, Object>? mapValue;
+
+  /// Creates a new instance of [StaticValueParserOptions].
+  ///
+  /// At least one of [stringValue] or [mapValue] should be provided.
+  /// If both are provided, [stringValue] will be used and [mapValue] will be ignored.
+  ///
+  /// Parameters:
+  /// - [stringValue]: Optional static string to return
+  /// - [mapValue]: Optional static map to return
+  StaticValueParserOptions({this.stringValue, this.mapValue});
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{'stringValue': stringValue, 'mapValue': mapValue};
+  }
+
+  factory StaticValueParserOptions.fromMap(Map<String, dynamic> map) {
+    return StaticValueParserOptions(
+      stringValue: map['stringValue'] != null ? map['stringValue'] as String : null,
+      mapValue: map['mapValue'] != null ? Map<String, Object>.from(map['mapValue']) : null,
+    );
+  }
+
+  String toJson() => json.encode(toMap());
+
+  factory StaticValueParserOptions.fromJson(String source) =>
+      StaticValueParserOptions.fromMap(json.decode(source) as Map<String, dynamic>);
+}
+
+==== END: lib/dart_web_scraper/common/models/parser_options/static_value_parser_options.dart ====
+
+================================================================
+==== FILE [24/340]: lib/dart_web_scraper/common/models/parser_options/string_between_parser_options.dart (2461 bytes)
+================================================================
+import 'dart:convert';
+
+/// Configuration options for string between parser behavior.
+///
+/// This class contains configuration for extracting text between
+/// two specified strings.
+///
+/// The string between parser searches for content that appears between
+/// a specified start string and end string in the source text.
+/// This is useful for extracting specific sections of text from
+/// HTML, JSON, or any other text-based content.
+///
+/// Example usage:
+/// ```dart
+/// final options = StringBetweenParserOptions(
+///   start: '<title>',
+///   end: '</title>'
+/// );
+/// ```
+class StringBetweenParserOptions {
+  /// Starting string to look for
+  ///
+  /// This is the string that marks the beginning of the content
+  /// to be extracted. The parser will search for this string
+  /// in the source text and start extracting from the position
+  /// immediately after this string.
+  ///
+  /// Must not be null or empty.
+  final String start;
+
+  /// Ending string to look for
+  ///
+  /// This is the string that marks the end of the content
+  /// to be extracted. The parser will search for this string
+  /// starting from the position after the start string and
+  /// stop extracting at the position where this string begins.
+  ///
+  /// Must not be null or empty.
+  final String end;
+
+  /// Creates a new StringBetweenParserOptions instance.
+  ///
+  /// Both [start] and [end] parameters are required and must be
+  /// non-null strings. These strings will be used to delimit
+  /// the content that should be extracted from the source text.
+  ///
+  /// The parser will extract all content that appears between
+  /// the first occurrence of [start] and the first occurrence
+  /// of [end] that follows it.
+  ///
+  /// Throws an [ArgumentError] if either [start] or [end] is null
+  /// or empty.
+  StringBetweenParserOptions({required this.start, required this.end})
+    : assert(start.isNotEmpty, 'Start string cannot be empty'),
+      assert(end.isNotEmpty, 'End string cannot be empty');
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{'start': start, 'end': end};
+  }
+
+  factory StringBetweenParserOptions.fromMap(Map<String, dynamic> map) {
+    return StringBetweenParserOptions(start: map['start'] as String, end: map['end'] as String);
+  }
+
+  String toJson() => json.encode(toMap());
+
+  factory StringBetweenParserOptions.fromJson(String source) =>
+      StringBetweenParserOptions.fromMap(json.decode(source) as Map<String, dynamic>);
+}
+
+==== END: lib/dart_web_scraper/common/models/parser_options/string_between_parser_options.dart ====
+
+================================================================
+==== FILE [25/340]: lib/dart_web_scraper/common/models/parser_options/table_parser_options.dart (2259 bytes)
+================================================================
+import 'dart:convert';
+
+/// Configuration options for table parser behavior.
+///
+/// This class contains configuration for extracting data from HTML tables
+/// and JSON table structures.
+class TableParserOptions {
+  /// CSS selector for selecting keys row (for HTML tables)
+  /// JSON path selector for keys (for JSON tables)
+  ///
+  /// This field is required and specifies how to identify the keys/headers
+  /// in a table structure. For HTML tables, this would be a CSS selector
+  /// like "tr:first-child th" or "thead th". For JSON tables, this would
+  /// be a JSON path like "$.headers" or "$.columns".
+  final String keys;
+
+  /// CSS selector for selecting values row (for HTML tables)
+  /// JSON path selector for values (for JSON tables)
+  ///
+  /// This field is optional and specifies how to identify the data values
+  /// in a table structure. If not provided, the parser will use the keys
+  /// selector to determine the structure. For HTML tables, this might be
+  /// "tbody tr td". For JSON tables, this could be "$.data" or "$.rows".
+  final String? values;
+
+  /// Creates a new TableParserOptions instance.
+  ///
+  /// [keys] is required and must be a valid selector for identifying
+  /// table keys/headers. This can be a CSS selector for HTML tables
+  /// or a JSON path for JSON table structures.
+  ///
+  /// [values] is optional and specifies the selector for table data values.
+  /// If omitted, the parser will infer the values based on the keys selector.
+  ///
+  /// Example usage:
+  /// ```dart
+  /// // For HTML tables
+  /// TableParserOptions(
+  ///   keys: "tr th",
+  ///   values: "tr td",
+  /// )
+  ///
+  /// // For JSON tables
+  /// TableParserOptions(
+  ///   keys: "$.headers",
+  ///   values: "$.data",
+  /// )
+  /// ```
+  TableParserOptions({required this.keys, this.values});
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{'keys': keys, 'values': values};
+  }
+
+  factory TableParserOptions.fromMap(Map<String, dynamic> map) {
+    return TableParserOptions(keys: map['keys'] as String, values: map['values'] as String?);
+  }
+
+  String toJson() => json.encode(toMap());
+
+  factory TableParserOptions.fromJson(String source) =>
+      TableParserOptions.fromMap(json.decode(source) as Map<String, dynamic>);
+}
+
+==== END: lib/dart_web_scraper/common/models/parser_options/table_parser_options.dart ====
+
+================================================================
+==== FILE [26/340]: lib/dart_web_scraper/common/models/parser_options/url_param_parser_options.dart (1689 bytes)
+================================================================
+import 'dart:convert';
+
+/// Configuration options for urlParam parser behavior.
+///
+/// This class contains configuration for extracting data from URL parameters.
+/// It is used by the urlParam parser to specify which URL parameter to extract
+/// from the current page URL or from URLs found in the HTML content.
+class UrlParamParserOptions {
+  /// The name of the URL parameter to extract from the URL.
+  ///
+  /// This field specifies which query parameter should be extracted from the URL.
+  /// For example, if the URL is "https://example.com?page=2&id=123", setting
+  /// paramName to "id" would extract "123", while setting it to "page" would extract "2".
+  ///
+  /// If the paramName is a slot, the parser will extract the value of the slot from previously extracted data.
+  ///
+  /// The parameter name is case-sensitive and must match exactly with the parameter
+  /// in the URL query string.
+  final String paramName;
+
+  /// Creates a new UrlParamParserOptions instance.
+  ///
+  /// [paramName] - The name of the URL parameter to extract. This must be a non-empty
+  /// string that corresponds to a query parameter in the target URL.
+  ///
+  /// Throws an ArgumentError if paramName is null or empty.
+  UrlParamParserOptions({required this.paramName});
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{'paramName': paramName};
+  }
+
+  factory UrlParamParserOptions.fromMap(Map<String, dynamic> map) {
+    return UrlParamParserOptions(paramName: map['paramName'] as String);
+  }
+
+  String toJson() => json.encode(toMap());
+
+  factory UrlParamParserOptions.fromJson(String source) =>
+      UrlParamParserOptions.fromMap(json.decode(source) as Map<String, dynamic>);
+}
+
+==== END: lib/dart_web_scraper/common/models/parser_options/url_param_parser_options.dart ====
+
+================================================================
+==== FILE [27/340]: lib/dart_web_scraper/common/models/proxy_api_model.dart (2258 bytes)
+================================================================
+import 'dart:convert';
+
+/// Configuration for routing HTTP requests through a proxy API.
+///
+/// This class defines how to route web scraping requests through a proxy API.
+/// The proxy API acts as an intermediary that forwards requests to the target URL
+/// and returns the response, which can help bypass rate limiting, geo-restrictions,
+/// or other access controls.
+///
+/// Example usage:
+/// ```dart
+/// final proxyConfig = ProxyAPIConfig(
+///   apiUrl: 'https://api.proxyservice.com/scrape',
+///   targetUrlParameter: 'url',
+/// );
+///
+/// // This will make a request to:
+/// // https://api.proxyservice.com/scrape?url=https://example.com
+/// ```
+class ProxyAPIConfig {
+  /// The base URL of the proxy API that will handle the requests.
+  ///
+  /// This is the endpoint of your proxy API that accepts requests
+  /// and forwards them to the target URL.
+  ///
+  /// Example: `https://api.proxyservice.com/scrape`
+  final Uri apiUrl;
+
+  /// The query parameter name used by the proxy API to specify the target URL.
+  ///
+  /// When making a request to the proxy API, the target URL will be passed
+  /// as a query parameter with this name.
+  ///
+  /// Example: If this is `"url"`, then the request will be:
+  /// `https://api.proxyservice.com/scrape?url=https://target-site.com`
+  final String targetUrlParameter;
+
+  /// Creates a new proxy API configuration.
+  ///
+  /// Parameters:
+  /// - [apiUrl]: The base URL of the proxy API
+  /// - [targetUrlParameter]: The query parameter name for the target URL
+  const ProxyAPIConfig({required this.apiUrl, required this.targetUrlParameter});
+
+  /// Returns a new URL with the target URL parameter added.
+  Uri generateUrl(Uri url) {
+    return apiUrl.replace(queryParameters: {...apiUrl.queryParameters, targetUrlParameter: url.toString()});
+  }
+
+  factory ProxyAPIConfig.fromMap(Map<String, dynamic> map) {
+    return ProxyAPIConfig(apiUrl: Uri.parse(map['apiUrl']), targetUrlParameter: map['targetUrlParameter']);
+  }
+
+  Map<String, dynamic> toMap() {
+    return {'apiUrl': apiUrl.toString(), 'targetUrlParameter': targetUrlParameter};
+  }
+
+  factory ProxyAPIConfig.fromJson(String json) {
+    return ProxyAPIConfig.fromMap(jsonDecode(json));
+  }
+
+  String toJson() {
+    return jsonEncode(toMap());
+  }
+}
+
+==== END: lib/dart_web_scraper/common/models/proxy_api_model.dart ====
+
+================================================================
+==== FILE [28/340]: lib/dart_web_scraper/common/models/scraper_config_map_model.dart (1013 bytes)
+================================================================
+import 'dart:convert';
+
+import 'package:mahakka/dart_web_scraper/dart_web_scraper.dart';
+
+class ScraperConfigMap {
+  final Map<String, List<ScraperConfig>> configs;
+  final int? useNth;
+
+  ScraperConfigMap({required this.configs, this.useNth});
+
+  factory ScraperConfigMap.fromMap(Map<String, dynamic> map) {
+    final raw = map['configs'] as Map<String, dynamic>? ?? const {};
+    final parsed = raw.map<String, List<ScraperConfig>>((key, value) {
+      final list = (value as List<dynamic>).map((e) => ScraperConfig.fromMap(e as Map<String, dynamic>)).toList();
+      return MapEntry(key, list);
+    });
+
+    return ScraperConfigMap(configs: parsed, useNth: map['useNth'] as int?);
+  }
+
+  Map<String, dynamic> toMap() => {
+    'configs': configs.map((k, v) => MapEntry(k, v.map((c) => c.toMap()).toList())),
+    'useNth': useNth,
+  };
+
+  factory ScraperConfigMap.fromJson(String source) =>
+      ScraperConfigMap.fromMap(jsonDecode(source) as Map<String, dynamic>);
+
+  String toJson() => jsonEncode(toMap());
+}
+
+==== END: lib/dart_web_scraper/common/models/scraper_config_map_model.dart ====
+
+================================================================
+==== FILE [29/340]: lib/dart_web_scraper/common/models/scraper_config_model.dart (5684 bytes)
+================================================================
+import 'dart:convert';
+
+import 'package:mahakka/dart_web_scraper/dart_web_scraper.dart';
+
+/// Configuration for targeting and scraping specific types of URLs.
+///
+/// This class defines how to scrape a particular website or URL pattern.
+/// It contains all the necessary settings for:
+/// - URL pattern matching to determine when to use this configuration
+/// - Parser definitions for extracting data from the page
+/// - HTTP request settings (user agent, headers, etc.)
+/// - URL preprocessing and cleaning rules
+/// - HTML fetching behavior control
+///
+/// Multiple ScraperConfig instances can be used together to handle
+/// different pages on the same website or different websites entirely.
+class ScraperConfig {
+  /// List of URL path patterns that this configuration should handle.
+  ///
+  /// These patterns are used to match against the path portion of URLs.
+  /// When a URL's path matches any of these patterns, this configuration
+  /// will be used for scraping that URL.
+  ///
+  /// Examples:
+  /// - `['/products', '/items']` - matches URLs ending with /products or /items
+  /// - `['/category/*']` - matches any URL with /category/ followed by anything
+  /// - `['/']` - matches the root path of the domain
+  List<String> pathPatterns;
+
+  /// List of parsers that define how to extract data from the page.
+  ///
+  /// Each parser specifies what data to extract and how to extract it.
+  /// Parsers can be organized in a hierarchy where child parsers depend
+  /// on parent parsers' output.
+  List<Parser> parsers;
+
+  /// Whether HTML content needs to be fetched from the URL.
+  ///
+  /// If `true` (default), the scraper will fetch the HTML content from the URL.
+  /// If `false`, the scraper will skip HTML fetching and rely on pre-provided
+  /// HTML or URL-based data extraction only.
+  bool requiresHtml;
+
+  /// URL preprocessing and cleaning configuration.
+  ///
+  /// This defines rules for modifying the URL before making the HTTP request.
+  /// Useful for removing tracking parameters, normalizing URLs, or adding
+  /// required parameters.
+  UrlCleaner? urlCleaner;
+
+  /// Whether to force a fresh HTTP request even if HTML is provided.
+  ///
+  /// If `true`, the scraper will always fetch fresh HTML from the URL,
+  /// ignoring any pre-provided HTML content. This is useful when you want
+  /// to ensure you're getting the latest version of the page.
+  ///
+  /// Defaults to `false`.
+  bool forceRefresh;
+
+  /// User agent device type for HTTP requests.
+  ///
+  /// Determines whether to use a mobile or desktop user agent string
+  /// when making HTTP requests. This can affect how the website responds
+  /// and what content is returned.
+  ///
+  /// Defaults to [UserAgentDevice.mobile].
+  UserAgentDevice userAgent;
+
+  /// Creates a new ScraperConfig instance.
+  ///
+  /// Parameters:
+  /// - [pathPatterns]: URL path patterns to match
+  /// - [parsers]: List of parsers for data extraction
+  /// - [requiresHtml]: Whether HTML fetching is required (default: true)
+  /// - [urlCleaner]: URL preprocessing configuration (optional)
+  /// - [forceRefresh]: Force fresh HTTP requests (default: false)
+  /// - [userAgent]: User agent device type (default: mobile)
+  ScraperConfig({
+    this.pathPatterns = const [],
+    this.requiresHtml = true,
+    this.urlCleaner,
+    required this.parsers,
+    this.forceRefresh = false,
+    this.userAgent = UserAgentDevice.mobile,
+  });
+
+  /// Creates a ScraperConfig instance from a Map.
+  ///
+  /// This factory constructor is used for deserializing configuration
+  /// from JSON or other map-based formats.
+  ///
+  /// Parameters:
+  /// - [map]: Map containing configuration data
+  ///
+  /// Returns:
+  /// - New ScraperConfig instance with data from the map
+  factory ScraperConfig.fromMap(Map<String, dynamic> map) {
+    return ScraperConfig(
+      pathPatterns: List<String>.from(map['pathPatterns']),
+      requiresHtml: map['requiresHtml'] ?? true,
+      urlCleaner: map['urlCleaner'] != null ? UrlCleaner.fromMap(map['urlCleaner']) : null,
+      parsers: (map['parsers'] as List).map((parser) => Parser.fromMap(parser)).toList(),
+      forceRefresh: map['forceRefresh'] ?? false,
+      userAgent: map['userAgent'] != null
+          ? UserAgentDevice.values.firstWhere(
+              (e) => e.toString() == 'UserAgentDevice.${map['userAgent']}',
+              orElse: () => UserAgentDevice.mobile,
+            )
+          : UserAgentDevice.mobile,
+    );
+  }
+
+  /// Converts the ScraperConfig instance to a Map.
+  ///
+  /// This method is used for serializing the configuration to JSON
+  /// or other map-based formats.
+  ///
+  /// Returns:
+  /// - Map containing all configuration data
+  Map<String, dynamic> toMap() {
+    return {
+      'pathPatterns': pathPatterns,
+      'requiresHtml': requiresHtml,
+      'urlCleaner': urlCleaner?.toMap(),
+      'parsers': parsers.map((parser) => parser.toMap()).toList(),
+      'forceRefresh': forceRefresh,
+      'userAgent': userAgent.toString().split('.').last,
+    };
+  }
+
+  /// Creates a ScraperConfig instance from a JSON string.
+  ///
+  /// This factory constructor is used for deserializing configuration
+  /// from JSON strings.
+  ///
+  /// Parameters:
+  /// - [json]: JSON string containing configuration data
+  ///
+  /// Returns:
+  /// - New ScraperConfig instance with data from the JSON
+  factory ScraperConfig.fromJson(String json) {
+    return ScraperConfig.fromMap(jsonDecode(json));
+  }
+
+  /// Converts the ScraperConfig instance to a JSON string.
+  ///
+  /// This method is used for serializing the configuration to JSON.
+  ///
+  /// Returns:
+  /// - JSON string containing all configuration data
+  String toJson() {
+    return jsonEncode(toMap());
+  }
+}
+
+==== END: lib/dart_web_scraper/common/models/scraper_config_model.dart ====
+
+================================================================
+==== FILE [30/340]: lib/dart_web_scraper/common/models/transformation_options_model.dart (20008 bytes)
+================================================================
+import 'dart:convert';
+
+import 'package:mahakka/dart_web_scraper/common/models/transformations/crop_transformation.dart';
+import 'package:mahakka/dart_web_scraper/common/models/transformations/regex_replace_transformation.dart';
+import 'package:mahakka/dart_web_scraper/common/models/transformations/regex_transformation.dart';
+import 'package:mahakka/dart_web_scraper/common/models/transformations/replace_transformation.dart';
+
+import '../utils/webscraper_utils.dart';
+
+/// Types of transformations that can be applied to extracted data.
+///
+/// Each transformation type represents a different way to modify or process
+/// the data after it has been extracted by a parser.
+enum TransformationType {
+  /// Extract the nth item from a list
+  nth,
+
+  /// Split data by a delimiter
+  splitBy,
+
+  /// Decode URL-encoded strings
+  urldecode,
+
+  /// Convert map values to a list
+  mapToList,
+
+  /// Replace text or values
+  replace,
+
+  /// Replace text using regular expressions
+  regexReplace,
+
+  /// Extract text using regular expressions
+  regexMatch,
+
+  /// Remove characters from the start or end
+  crop,
+
+  /// Add text to the beginning
+  prepend,
+
+  /// Add text to the end
+  append,
+
+  /// Check if data matches any value in a list
+  match,
+}
+
+/// Configuration for applying multiple transformations to extracted data.
+///
+/// This class provides a comprehensive set of data transformation options
+/// that can be applied to parser results. Transformations are applied in
+/// a specific order to ensure consistent results.
+///
+/// Available transformations include:
+/// - Text manipulation (replace, regex, crop, prepend, append)
+/// - Data structure operations (nth, splitBy, urldecode, mapToList)
+/// - Content validation (match)
+/// - Specialized transformations (HTTP requests, table processing, etc.)
+class TransformationOptions {
+  /// Common transformation fields for basic operations
+  final String? prepend;
+  final String? append;
+  final List<Object>? match;
+  final int? nth;
+  final String? splitBy;
+  final bool? urldecode;
+  final bool? mapToList;
+
+  /// Dedicated transformation objects for complex operations
+  final RegexTransformationOptions? regexMatch;
+  final RegexReplaceTransformationOptions? regexReplace;
+  final ReplaceTransformationOptions? replace;
+  final CropTransformationOptions? crop;
+
+  /// The order in which transformations should be applied
+  ///
+  /// If not specified, transformations are applied in a logical order:
+  /// 1. nth (extract specific item)
+  /// 2. splitBy (split data)
+  /// 3. urldecode (decode URL-encoded strings)
+  /// 4. mapToList (convert map to list)
+  /// 5. replace (text replacement)
+  /// 6. regexReplace (regex-based replacement)
+  /// 7. regexMatch (regex extraction)
+  /// 8. crop (trimming)
+  /// 9. prepend/append (adding text)
+  /// 10. match (validation)
+  final List<TransformationType>? transformationOrder;
+
+  /// Precompiled RegExp patterns for performance optimization
+  RegExp? _regexPattern;
+  RegExp? _regexReplacePattern;
+
+  /// Creates a new TransformationOptions instance.
+  ///
+  /// Parameters:
+  /// - [prepend]: Text to add to the beginning
+  /// - [append]: Text to add to the end
+  /// - [match]: List of values to check for matches
+  /// - [nth]: Index to extract from a list (negative for reverse indexing)
+  /// - [splitBy]: Delimiter to split data by
+  /// - [urldecode]: Whether to decode URL-encoded strings
+  /// - [mapToList]: Whether to convert map values to a list
+  /// - [regexMatch]: Regular expression extraction options
+  /// - [regexReplace]: Regular expression replacement options
+  /// - [replace]: Text replacement options
+  /// - [crop]: Text cropping options (start/end)
+  /// - [transformationOrder]: Custom order for applying transformations
+  TransformationOptions({
+    this.prepend,
+    this.append,
+    this.match,
+    this.nth,
+    this.splitBy,
+    this.urldecode,
+    this.mapToList,
+    this.regexMatch,
+    this.regexReplace,
+    this.replace,
+    this.crop,
+    this.transformationOrder,
+  }) {
+    _compileRegex();
+  }
+
+  /// Compiles regular expression patterns for performance.
+  ///
+  /// This method precompiles regex patterns to avoid repeated compilation
+  /// during transformation application.
+  void _compileRegex() {
+    if (regexMatch != null) {
+      _regexPattern = RegExp(regexMatch!.regex);
+    }
+    if (regexReplace != null) {
+      _regexReplacePattern = RegExp(regexReplace!.regexReplace);
+    }
+  }
+
+  /// Applies all configured transformations to the input data.
+  ///
+  /// This method processes the data through all enabled transformations
+  /// in the specified order (or default order if not specified).
+  ///
+  /// Parameters:
+  /// - [data]: The data to transform (String, List, or other types)
+  /// - [debug]: Enable debug logging for transformation steps
+  ///
+  /// Returns:
+  /// - Transformed data, or null if any transformation fails
+  Object? applyTransformations(Object data, Map<String, Object> allData, bool debug) {
+    /// Determine the order of transformations to apply
+    final List<TransformationType> order =
+        transformationOrder ??
+        [
+          if (nth != null) TransformationType.nth,
+          if (splitBy != null) TransformationType.splitBy,
+          if (urldecode == true) TransformationType.urldecode,
+          if (mapToList == true) TransformationType.mapToList,
+          if (replace != null) TransformationType.replace,
+          if (regexReplace != null) TransformationType.regexReplace,
+          if (regexMatch != null) TransformationType.regexMatch,
+          if (crop != null) TransformationType.crop,
+          if (prepend != null) TransformationType.prepend,
+          if (append != null) TransformationType.append,
+          if (match != null) TransformationType.match,
+        ];
+
+    /// Apply each transformation in order
+    for (final TransformationType transformation in order) {
+      switch (transformation) {
+        case TransformationType.nth:
+          final result = _nth(data, debug);
+          if (result == null) return null;
+          data = result;
+          break;
+
+        case TransformationType.splitBy:
+          final result = _splitBy(data, allData, debug);
+          if (result == null) return null;
+          data = result;
+          break;
+
+        case TransformationType.urldecode:
+          final result = _urldecode(data, debug);
+          if (result == null) return null;
+          data = result;
+          break;
+
+        case TransformationType.mapToList:
+          final result = _mapToList(data, debug);
+          if (result == null) return null;
+          data = result;
+          break;
+
+        case TransformationType.replace:
+          final result = _replace(data, debug);
+          if (result == null) return null;
+          data = result;
+          break;
+
+        case TransformationType.regexReplace:
+          final result = _regexReplace(data, debug);
+          if (result == null) return null;
+          data = result;
+          break;
+
+        case TransformationType.regexMatch:
+          final result = _regexMatch(data, debug);
+          if (result == null) return null;
+          data = result;
+          break;
+
+        case TransformationType.crop:
+          final result = _crop(data, debug);
+          if (result == null) return null;
+          data = result;
+          break;
+
+        case TransformationType.prepend:
+          final result = _prepend(data, allData, debug);
+          if (result == null) return null;
+          data = result;
+          break;
+
+        case TransformationType.append:
+          final result = _append(data, allData, debug);
+          if (result == null) return null;
+          data = result;
+          break;
+
+        case TransformationType.match:
+          final result = _match(data, allData, debug);
+          if (result == null) return null;
+          data = result;
+          break;
+      }
+    }
+
+    return data;
+  }
+
+  /// Extracts the nth item from a list.
+  ///
+  /// Supports negative indexing (e.g., -1 for last item).
+  ///
+  /// Parameters:
+  /// - [data]: List data to extract from
+  /// - [debug]: Enable debug logging
+  ///
+  /// Returns:
+  /// - The nth item, or null if index is out of bounds
+  Object? _nth(Object data, bool debug) {
+    if (nth == null || data is! List) return null;
+
+    int index = nth!;
+    int len = data.length;
+    index = index < 0 ? len + index : index;
+
+    return (index >= 0 && index < len) ? data[index] : null;
+  }
+
+  /// Splits data by a delimiter.
+  ///
+  /// Parameters:
+  /// - [data]: String data to split
+  /// - [debug]: Enable debug logging
+  ///
+  /// Returns:
+  /// - List of split items, or null if delimiter not found
+  Object? _splitBy(Object data, Map<String, Object> allData, bool debug) {
+    if (splitBy == null || data is! String) return null;
+    final injectedsplitBy = _injectSlot(splitBy!, allData, debug);
+
+    if (!data.contains(injectedsplitBy)) return null;
+    return data.split(injectedsplitBy);
+  }
+
+  /// Decodes URL-encoded strings.
+  ///
+  /// Parameters:
+  /// - [data]: String data to decode
+  /// - [debug]: Enable debug logging
+  ///
+  /// Returns:
+  /// - Decoded string, or null if decoding fails
+  Object? _urldecode(Object data, bool debug) {
+    if (urldecode != true || data is! String) return null;
+
+    return Uri.decodeFull(data);
+  }
+
+  /// Converts map values to a list.
+  ///
+  /// Parameters:
+  /// - [data]: Map data to convert
+  /// - [debug]: Enable debug logging
+  ///
+  /// Returns:
+  /// - List of map values, or null if conversion fails
+  Object? _mapToList(Object data, bool debug) {
+    if (mapToList != true || data is! Map) return null;
+
+    return data.values.toList();
+  }
+
+  /// Replaces text or values in the data.
+  ///
+  /// Supports both string and list data types. Can perform first-only
+  /// or all-occurrence replacements.
+  ///
+  /// Parameters:
+  /// - [data]: Data to replace text in
+  /// - [debug]: Enable debug logging
+  ///
+  /// Returns:
+  /// - Data with replacements applied, or null if replacement fails
+  Object? _replace(Object data, bool debug) {
+    if (replace == null || (data is! String && data is! List)) {
+      return null;
+    }
+
+    if (data is String) {
+      return _replaceInString(data);
+    } else if (data is List) {
+      return _replaceInList(data);
+    }
+    return null;
+  }
+
+  /// Helper method for replacing text in strings.
+  ///
+  /// Applies nth and all-occurrence replacements.
+  ///
+  /// Parameters:4
+  /// - [data]: String to replace text in
+  ///
+  /// Returns:
+  /// - String with replacements applied
+  String _replaceInString(String data) {
+    String result = data;
+    if (replace!.replaceFirst != null) {
+      for (final entry in replace!.replaceFirst!.entries) {
+        result = result.replaceFirst(entry.key, entry.value);
+      }
+    }
+    if (replace!.replaceAll != null) {
+      for (final entry in replace!.replaceAll!.entries) {
+        result = result.replaceAll(entry.key, entry.value);
+      }
+    }
+    return result;
+  }
+
+  /// Helper method for replacing text in lists.
+  ///
+  /// Applies replacements to each item in the list.
+  ///
+  /// Parameters:
+  /// - [data]: List to replace text in
+  ///
+  /// Returns:
+  /// - List with replacements applied to each item
+  List<String> _replaceInList(List data) {
+    final List<String> result = [];
+    for (final item in data) {
+      String temp = item.toString();
+      if (replace!.replaceFirst != null) {
+        for (final entry in replace!.replaceFirst!.entries) {
+          temp = temp.replaceFirst(entry.key, entry.value);
+        }
+      }
+      if (replace!.replaceAll != null) {
+        for (final entry in replace!.replaceAll!.entries) {
+          temp = temp.replaceAll(entry.key, entry.value);
+        }
+      }
+      result.add(temp);
+    }
+    return result;
+  }
+
+  /// Replaces text using regular expressions.
+  ///
+  /// Uses a precompiled regex pattern for performance. Supports both
+  /// string and list data types.
+  ///
+  /// Parameters:
+  /// - [data]: Data to apply regex replacement to
+  /// - [debug]: Enable debug logging
+  ///
+  /// Returns:
+  /// - Data with regex replacements applied, or null if replacement fails
+  Object? _regexReplace(Object data, bool debug) {
+    if (_regexReplacePattern == null || regexReplace == null || (data is! String && data is! List)) {
+      return null;
+    }
+    final String replaceWith = regexReplace!.regexReplaceWith;
+
+    if (data is String) {
+      final String sanitized = data.replaceAll(_regexReplacePattern!, replaceWith).trim();
+      return sanitized.isNotEmpty ? sanitized : null;
+    } else if (data is List) {
+      final List<String> sanitizedList = [];
+      for (final item in data) {
+        final String sanitized = item.toString().replaceAll(_regexReplacePattern!, replaceWith).trim();
+        if (sanitized.isNotEmpty) {
+          sanitizedList.add(sanitized);
+        }
+      }
+      return sanitizedList.isNotEmpty ? sanitizedList : null;
+    }
+    return null;
+  }
+
+  /// Extracts text using regular expressions.
+  ///
+  /// Uses a precompiled regex pattern for performance. Can extract
+  /// specific capture groups from the regex match.
+  ///
+  /// Parameters:
+  /// - [data]: Data to extract regex matches from
+  /// - [debug]: Enable debug logging
+  ///
+  /// Returns:
+  /// - Extracted regex matches, or null if no matches found
+  Object? _regexMatch(Object data, bool debug) {
+    if (_regexPattern == null || regexMatch == null) return null;
+
+    String? extractMatch(String s) => _regexPattern!.firstMatch(s)?.group(regexMatch!.regexGroup ?? 0);
+
+    if (data is String) {
+      return extractMatch(data);
+    } else if (data is List) {
+      final results = <String?>[];
+      for (final item in data) {
+        final result = extractMatch(item.toString());
+        if (result != null) results.add(result);
+      }
+      return results;
+    }
+    return null;
+  }
+
+  /// Removes characters from the start of the data.
+  ///
+  /// Supports both string and list data types. For strings, removes
+  /// the specified number of characters from the beginning.
+  ///
+  /// Parameters:
+  /// - [data]: Data to crop from the start
+  /// - [debug]: Enable debug logging
+  ///
+  /// Returns:
+  /// - Cropped data, or null if cropping fails
+  Object? _crop(Object data, bool debug) {
+    if (crop?.cropStart == null && crop?.cropEnd == null) return null;
+
+    final cropStart = crop?.cropStart;
+    final cropEnd = crop?.cropEnd;
+
+    if (data is String) {
+      if (cropStart != null && cropStart <= data.length && cropStart > 0) {
+        return data.substring(cropStart).trim();
+      }
+      if (cropEnd != null && cropEnd <= data.length && cropEnd > 0) {
+        return data.substring(0, data.length - crop!.cropEnd!).trim();
+      }
+    } else if (data is List) {
+      if (cropStart != null && cropStart <= data.length && cropStart > 0) {
+        return data.sublist(cropStart);
+      }
+      if (cropEnd != null && cropEnd <= data.length && cropEnd > 0) {
+        return data.sublist(0, data.length - cropEnd);
+      }
+    }
+    return null;
+  }
+
+  /// Adds text to the beginning of the data.
+  ///
+  /// Supports both string and list data types. For lists, prepends
+  /// the text to each item in the list.
+  ///
+  /// Parameters:
+  /// - [data]: Data to prepend text to
+  /// - [debug]: Enable debug logging
+  ///
+  /// Returns:
+  /// - Data with text prepended, or null if prepending fails
+  Object? _prepend(Object data, Map<String, Object> allData, bool debug) {
+    if (prepend == null) return null;
+    final injectedPrepend = _injectSlot(prepend!, allData, debug);
+
+    if (data is String) {
+      return injectedPrepend + data;
+    } else if (data is List) {
+      return data.map((item) => injectedPrepend + item.toString()).toList();
+    }
+    return null;
+  }
+
+  /// Adds text to the end of the data.
+  ///
+  /// Supports both string and list data types. For lists, appends
+  /// the text to each item in the list.
+  ///
+  /// Parameters:
+  /// - [data]: Data to append text to
+  /// - [debug]: Enable debug logging
+  ///
+  /// Returns:
+  /// - Data with text appended, or null if appending fails
+  Object? _append(Object data, Map<String, Object> allData, bool debug) {
+    if (append == null) return null;
+    final injectedAppend = _injectSlot(append!, allData, debug);
+
+    if (data is String) {
+      return data + injectedAppend;
+    } else if (data is List) {
+      return data.map((item) => item.toString() + injectedAppend).toList();
+    }
+    return null;
+  }
+
+  /// Checks if the data matches any value in a list.
+  ///
+  /// Performs a case-insensitive substring match against each value
+  /// in the match list. Returns true if any match is found.
+  ///
+  /// Parameters:
+  /// - [data]: String data to check for matches
+  /// - [debug]: Enable debug logging
+  ///
+  /// Returns:
+  /// - True if a match is found, false otherwise, or null if checking fails
+  Object? _match(Object data, Map<String, Object> allData, bool debug) {
+    if (match == null || data is! String) return null;
+
+    for (final m in match!) {
+      final injectedMatch = _injectSlot(m.toString().trim(), allData, debug);
+      if (data.trim().contains(injectedMatch)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  String _injectSlot(String selector, Map<String, Object> allData, bool debug) {
+    if (selector.contains("<slot>")) {
+      selector = inject("slot", allData, selector);
+    } else {
+      selector = selector;
+    }
+    return selector;
+  }
+
+  /// Creates a TransformationOptions instance from a Map.
+  ///
+  /// This factory constructor is used for deserializing transformation
+  /// configurations from JSON or other map-based formats.
+  ///
+  /// Parameters:
+  /// - [map]: Map containing transformation configuration data
+  ///
+  /// Returns:
+  /// - New TransformationOptions instance with data from the map
+  factory TransformationOptions.fromMap(Map<String, dynamic> map) {
+    return TransformationOptions(
+      prepend: map['prepend'],
+      append: map['append'],
+      match: map['match'] != null ? List<Object>.from(map['match']) : null,
+      nth: map['nth'],
+      splitBy: map['splitBy'],
+      urldecode: map['urldecode'] == true,
+      mapToList: map['mapToList'] == true,
+      regexMatch: map['regexMatch'] != null ? RegexTransformationOptions.fromMap(map['regexMatch']) : null,
+      regexReplace: map['regexReplace'] != null ? RegexReplaceTransformationOptions.fromMap(map['regexReplace']) : null,
+      replace: map['replace'] != null ? ReplaceTransformationOptions.fromMap(map['replace']) : null,
+      crop: map['crop'] != null ? CropTransformationOptions.fromMap(map['crop']) : null,
+      transformationOrder: map['transformationOrder'] != null
+          ? (map['transformationOrder'] as List)
+                .map((e) => TransformationType.values.firstWhere((t) => t.toString() == 'TransformationType.$e'))
+                .toList()
+          : null,
+    );
+  }
+
+  /// Converts the TransformationOptions instance to a Map.
+  ///
+  /// This method is used for serializing the transformation configuration
+  /// to JSON or other map-based formats.
+  ///
+  /// Returns:
+  /// - Map containing all transformation configuration data
+  Map<String, dynamic> toMap() {
+    return {
+      'prepend': prepend,
+      'append': append,
+      'match': match,
+      'nth': nth,
+      'splitBy': splitBy,
+      'urldecode': urldecode,
+      'mapToList': mapToList,
+      'regexMatch': regexMatch?.toMap(),
+      'regexReplace': regexReplace?.toMap(),
+      'replace': replace?.toMap(),
+      'crop': crop?.toMap(),
+      'transformationOrder': transformationOrder?.map((e) => e.toString().split('.').last).toList(),
+    };
+  }
+
+  /// Creates a TransformationOptions instance from a JSON string.
+  factory TransformationOptions.fromJson(String json) {
+    return TransformationOptions.fromMap(jsonDecode(json));
+  }
+
+  /// Converts the TransformationOptions instance to JSON string.
+  String toJson() {
+    return jsonEncode(toMap());
+  }
+}
+
+==== END: lib/dart_web_scraper/common/models/transformation_options_model.dart ====
+
+================================================================
+==== FILE [31/340]: lib/dart_web_scraper/common/models/transformations/crop_transformation.dart (1294 bytes)
+================================================================
+import 'dart:convert';
+
+/// Configuration options for trimming data from the beginning or end.
+///
+/// Removes specified portions from strings, lists, or other sequential data.
+/// Similar to string trim but with configurable start/end positions.
+///
+/// Example usage:
+/// ```dart
+/// // Remove first 10 characters/items
+/// CropTransformationOptions(cropStart: 10)
+///
+/// // Remove last 20 characters/items
+/// CropTransformationOptions(cropEnd: 20)
+/// ```
+class CropTransformationOptions {
+  /// The starting position for cropping (0-based index).
+  final int? cropStart;
+
+  /// The ending position for cropping (0-based index).
+  final int? cropEnd;
+
+  CropTransformationOptions({this.cropStart, this.cropEnd});
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{'cropStart': cropStart, 'cropEnd': cropEnd};
+  }
+
+  factory CropTransformationOptions.fromMap(Map<String, dynamic> map) {
+    return CropTransformationOptions(
+      cropStart: map['cropStart'] != null ? map['cropStart'] as int : null,
+      cropEnd: map['cropEnd'] != null ? map['cropEnd'] as int : null,
+    );
+  }
+
+  String toJson() => json.encode(toMap());
+
+  factory CropTransformationOptions.fromJson(String source) =>
+      CropTransformationOptions.fromMap(json.decode(source) as Map<String, dynamic>);
+}
+
+==== END: lib/dart_web_scraper/common/models/transformations/crop_transformation.dart ====
+
+================================================================
+==== FILE [32/340]: lib/dart_web_scraper/common/models/transformations/regex_replace_transformation.dart (1796 bytes)
+================================================================
+import 'dart:convert';
+
+/// Configuration options for regex-based string replacement transformations.
+///
+/// This class provides the necessary parameters to perform regex-based
+/// find and replace operations on extracted data during web scraping.
+/// It allows users to define a regex pattern to match and a replacement string.
+class RegexReplaceTransformationOptions {
+  /// The regex pattern to search for in the extracted data.
+  ///
+  /// This should be a valid regular expression string that will be used
+  /// to find matches in the data that needs to be transformed.
+  final String regexReplace;
+
+  /// The replacement string to substitute for matched regex patterns.
+  ///
+  /// This string will replace all occurrences of the regex pattern
+  /// found in the extracted data. It can include regex capture groups
+  /// using $1, $2, etc. for backreferences.
+  final String regexReplaceWith;
+
+  /// Creates a new regex replacement transformation configuration.
+  ///
+  /// [regexReplace] - The regex pattern to search for
+  /// [regexReplaceWith] - The replacement string for matched patterns
+  RegexReplaceTransformationOptions({required this.regexReplace, required this.regexReplaceWith});
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{'regexReplace': regexReplace, 'regexReplaceWith': regexReplaceWith};
+  }
+
+  factory RegexReplaceTransformationOptions.fromMap(Map<String, dynamic> map) {
+    return RegexReplaceTransformationOptions(
+      regexReplace: map['regexReplace'] as String,
+      regexReplaceWith: map['regexReplaceWith'] as String,
+    );
+  }
+
+  String toJson() => json.encode(toMap());
+
+  factory RegexReplaceTransformationOptions.fromJson(String source) =>
+      RegexReplaceTransformationOptions.fromMap(json.decode(source) as Map<String, dynamic>);
+}
+
+==== END: lib/dart_web_scraper/common/models/transformations/regex_replace_transformation.dart ====
+
+================================================================
+==== FILE [33/340]: lib/dart_web_scraper/common/models/transformations/regex_transformation.dart (1643 bytes)
+================================================================
+import 'dart:convert';
+
+/// Configuration options for regex-based text transformations.
+///
+/// This class defines the parameters needed to apply regular expression
+/// transformations to extracted data, allowing for pattern matching
+/// and group extraction from text content.
+class RegexTransformationOptions {
+  /// The regular expression pattern to match against the input text.
+  ///
+  /// This should be a valid regex string that will be used to find
+  /// and extract or transform matching content.
+  final String regex;
+
+  /// The specific regex group to extract from the match.
+  ///
+  /// If provided, only the specified group will be returned.
+  /// If null, the entire match will be returned.
+  /// Group 0 represents the entire match, groups 1+ represent captured groups.
+  final int? regexGroup;
+
+  /// Creates a new RegexTransformationOptions instance.
+  ///
+  /// [regex] is required and must be a valid regular expression pattern.
+  /// [regexGroup] is optional and specifies which capture group to extract.
+  RegexTransformationOptions({required this.regex, this.regexGroup});
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{'regex': regex, 'regexGroup': regexGroup};
+  }
+
+  factory RegexTransformationOptions.fromMap(Map<String, dynamic> map) {
+    return RegexTransformationOptions(
+      regex: map['regex'] as String,
+      regexGroup: map['regexGroup'] != null ? map['regexGroup'] as int : null,
+    );
+  }
+
+  String toJson() => json.encode(toMap());
+
+  factory RegexTransformationOptions.fromJson(String source) =>
+      RegexTransformationOptions.fromMap(json.decode(source) as Map<String, dynamic>);
+}
+
+==== END: lib/dart_web_scraper/common/models/transformations/regex_transformation.dart ====
+
+================================================================
+==== FILE [34/340]: lib/dart_web_scraper/common/models/transformations/replace_transformation.dart (1845 bytes)
+================================================================
+import 'dart:convert';
+
+/// Configuration options for string replacement transformations.
+///
+/// This class provides options to perform string replacements on extracted data.
+/// It supports both single replacements (replaceFirst) and multiple replacements (replaceAll).
+class ReplaceTransformationOptions {
+  /// Map of string pairs for single replacements.
+  ///
+  /// Each key-value pair represents a single replacement operation where
+  /// the key is the string to find and the value is the string to replace it with.
+  /// Only the first occurrence of each key will be replaced.
+  final Map<String, String>? replaceFirst;
+
+  /// Map of string pairs for multiple replacements.
+  ///
+  /// Each key-value pair represents a replacement operation where
+  /// the key is the string to find and the value is the string to replace it with.
+  /// All occurrences of each key will be replaced.
+  final Map<String, String>? replaceAll;
+
+  /// Creates a new ReplaceTransformationOptions instance.
+  ///
+  /// [replaceFirst] - Optional map for single replacements
+  /// [replaceAll] - Optional map for multiple replacements
+  ReplaceTransformationOptions({this.replaceFirst, this.replaceAll});
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{'replaceFirst': replaceFirst, 'replaceAll': replaceAll};
+  }
+
+  factory ReplaceTransformationOptions.fromMap(Map<String, dynamic> map) {
+    return ReplaceTransformationOptions(
+      replaceFirst: map['replaceFirst'] != null ? Map<String, String>.from(map['replaceFirst']) : null,
+      replaceAll: map['replaceAll'] != null ? Map<String, String>.from(map['replaceAll']) : null,
+    );
+  }
+
+  String toJson() => json.encode(toMap());
+
+  factory ReplaceTransformationOptions.fromJson(String source) =>
+      ReplaceTransformationOptions.fromMap(json.decode(source) as Map<String, dynamic>);
+}
+
+==== END: lib/dart_web_scraper/common/models/transformations/replace_transformation.dart ====
+
+================================================================

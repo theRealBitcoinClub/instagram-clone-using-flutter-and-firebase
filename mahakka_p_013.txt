@@ -1,0 +1,2627 @@
+MAHAKKA SOURCE BUNDLE
+generated: 2026-12-27T12:43:04Z
+files: 340
+repo: /var/tmp/mahakka
+
+
+================================================================
+
+### PART 13 of 23 — files 176 through 196 of 340 ###
+==== FILE [176/340]: lib/memo/top_level_domains_media_extensions.dart (17473 bytes)
+================================================================
+class CommonTLDs {
+  static const Set<String> mostCommonTLDs = {
+    // Original generic TLDs (7)
+    'com', 'org', 'net', 'edu', 'gov', 'mil', 'int',
+
+    // Country code TLDs - Global coverage (150+)
+    'ac', 'ad', 'ae', 'af', 'ag', 'ai', 'al', 'am', 'ao', 'aq',
+    'ar', 'as', 'at', 'au', 'aw', 'ax', 'az', 'ba', 'bb', 'bd',
+    'be', 'bf', 'bg', 'bh', 'bi', 'bj', 'bm', 'bn', 'bo', 'br',
+    'bs', 'bt', 'bw', 'by', 'bz', 'ca', 'cc', 'cd', 'cf', 'cg',
+    'ch', 'ci', 'ck', 'cl', 'cm', 'cn', 'co', 'cr', 'cu', 'cv',
+    'cw', 'cx', 'cy', 'cz', 'de', 'dj', 'dk', 'dm', 'do', 'dz',
+    'ec', 'ee', 'eg', 'er', 'es', 'et', 'eu', 'fi', 'fj', 'fk',
+    'fm', 'fo', 'fr', 'ga', 'gb', 'gd', 'ge', 'gf', 'gg', 'gh',
+    'gi', 'gl', 'gm', 'gn', 'gp', 'gq', 'gr', 'gs', 'gt', 'gu',
+    'gw', 'gy', 'hk', 'hm', 'hn', 'hr', 'ht', 'hu', 'id', 'ie',
+    'il', 'im', 'in', 'io', 'iq', 'ir', 'is', 'it', 'je', 'jm',
+    'jo', 'jp', 'ke', 'kg', 'kh', 'ki', 'km', 'kn', 'kp', 'kr',
+    'kw', 'ky', 'kz', 'la', 'lb', 'lc', 'li', 'lk', 'lr', 'ls',
+    'lt', 'lu', 'lv', 'ly', 'ma', 'mc', 'md', 'me', 'mg', 'mh',
+    'mk', 'ml', 'mm', 'mn', 'mo', 'mp', 'mq', 'mr', 'ms', 'mt',
+    'mu', 'mv', 'mw', 'mx', 'my', 'mz', 'na', 'nc', 'ne', 'nf',
+    'ng', 'ni', 'nl', 'no', 'np', 'nr', 'nu', 'nz', 'om', 'pa',
+    'pe', 'pf', 'pg', 'ph', 'pk', 'pl', 'pm', 'pn', 'pr', 'ps',
+    'pt', 'pw', 'py', 'qa', 're', 'ro', 'rs', 'ru', 'rw', 'sa',
+    'sb', 'sc', 'sd', 'se', 'sg', 'sh', 'si', 'sk', 'sl', 'sm',
+    'sn', 'so', 'sr', 'ss', 'st', 'sv', 'sx', 'sy', 'sz', 'tc',
+    'td', 'tf', 'tg', 'th', 'tj', 'tk', 'tl', 'tm', 'tn', 'to',
+    'tr', 'tt', 'tv', 'tw', 'tz', 'ua', 'ug', 'uk', 'us', 'uy',
+    'uz', 'va', 'vc', 've', 'vg', 'vi', 'vn', 'vu', 'wf', 'ws',
+    'ye', 'yt', 'za', 'zm', 'zw',
+
+    // New generic TLDs - Extensive list (100+)
+    'aaa', 'aarp', 'abarth', 'abb', 'abbott', 'abbvie', 'abc', 'able', 'abogado', 'abudhabi',
+    'academy', 'accenture', 'accountant', 'accountants', 'aco', 'actor', 'adac', 'ads', 'adult', 'aeg',
+    'aetna', 'afl', 'africa', 'agakhan', 'agency', 'aig', 'airbus', 'airforce', 'airtel', 'akdn',
+    'alfaromeo', 'alibaba', 'alipay', 'allfinanz', 'allstate', 'ally', 'alsace', 'alstom', 'amazon', 'americanexpress',
+    'americanfamily', 'amex', 'amfam', 'amica', 'amsterdam', 'analytics', 'android', 'anquan', 'anz', 'aol',
+    'apartments', 'app', 'apple', 'aquarelle', 'arab', 'aramco', 'archi', 'army', 'art', 'arte',
+    'asda', 'associates', 'athleta', 'attorney', 'auction', 'audi', 'audible', 'audio', 'auspost', 'author',
+    'auto', 'autos', 'avianca', 'aws', 'axa', 'azure', 'baby', 'baidu', 'banamex', 'bananarepublic',
+    'band', 'bank', 'bar', 'barcelona', 'barclaycard', 'barclays', 'barefoot', 'bargains', 'baseball', 'basketball',
+    'bauhaus', 'bayern', 'bbc', 'bbt', 'bbva', 'bcg', 'bcn', 'beats', 'beauty', 'beer',
+    'bentley', 'berlin', 'best', 'bestbuy', 'bet', 'bharti', 'bible', 'bid', 'bike', 'bing',
+    'bingo', 'bio', 'black', 'blackfriday', 'blockbuster', 'blog', 'bloomberg', 'blue', 'bms', 'bmw',
+    'bnl', 'bnpparibas', 'boats', 'boehringer', 'bofa', 'bom', 'bond', 'boo', 'book', 'booking',
+    'bosch', 'bostik', 'boston', 'bot', 'boutique', 'box', 'bradesco', 'bridgestone', 'broadway', 'broker',
+    'brother', 'brussels', 'budapest', 'bugatti', 'build', 'builders', 'business', 'buy', 'buzz', 'bzh',
+    'cab', 'cafe', 'cal', 'call', 'calvinklein', 'cam', 'camera', 'camp', 'cancerresearch', 'canon',
+    'capetown', 'capital', 'capitalone', 'car', 'caravan', 'cards', 'care', 'career', 'careers', 'cars',
+    'cartier', 'casa', 'case', 'caseih', 'cash', 'casino', 'catering', 'catholic', 'cba', 'cbn',
+    'cbre', 'cbs', 'ceb', 'center', 'ceo', 'cern', 'cfa', 'cfd', 'chanel', 'channel',
+    'charity', 'chase', 'chat', 'cheap', 'chintai', 'christmas', 'chrome', 'chrysler', 'church', 'cipriani',
+    'circle', 'cisco', 'citadel', 'citi', 'citic', 'city', 'cityeats', 'claims', 'cleaning', 'click',
+    'clinic', 'clinique', 'clothing', 'cloud', 'club', 'clubmed', 'coach', 'codes', 'coffee', 'college',
+    'cologne', 'comcast', 'commbank', 'community', 'company', 'compare', 'computer', 'comsec', 'condos', 'construction',
+    'consulting', 'contact', 'contractors', 'cooking', 'cookingchannel', 'cool', 'corsica', 'country', 'coupon', 'coupons',
+    'courses', 'cpa', 'credit', 'creditcard', 'creditunion', 'cricket', 'crown', 'crs', 'cruise', 'cruises',
+    'csc', 'cuisinella', 'cymru', 'cyou', 'dabur', 'dad', 'dance', 'data', 'date', 'dating',
+    'datsun', 'day', 'dclk', 'dds', 'deal', 'dealer', 'deals', 'degree', 'delivery', 'dell',
+    'deloitte', 'delta', 'democrat', 'dental', 'dentist', 'desi', 'design', 'dev', 'dhl', 'diamonds',
+    'diet', 'digital', 'direct', 'directory', 'discount', 'discover', 'dish', 'diy', 'dnp', 'docs',
+    'doctor', 'dodge', 'dog', 'domains', 'dot', 'download', 'drive', 'dtv', 'dubai', 'duck',
+    'dunlop', 'dupont', 'durban', 'dvag', 'dvr', 'earth', 'eat', 'eco', 'edeka', 'education',
+    'email', 'emerck', 'energy', 'engineer', 'engineering', 'enterprises', 'epson', 'equipment', 'ericsson', 'erni',
+    'esq', 'estate', 'esurance', 'etisalat', 'eurovision', 'eus', 'events', 'everbank', 'exchange', 'expert',
+    'exposed', 'express', 'extraspace', 'fage', 'fail', 'fairwinds', 'faith', 'family', 'fan', 'fans',
+    'farm', 'farmers', 'fashion', 'fast', 'fedex', 'feedback', 'ferrari', 'ferrero', 'fiat', 'fidelity',
+    'fido', 'film', 'final', 'finance', 'financial', 'fire', 'firestone', 'firmdale', 'fish', 'fishing',
+    'fit', 'fitness', 'flickr', 'flights', 'flir', 'florist', 'flowers', 'fly', 'foo', 'food',
+    'foodnetwork', 'football', 'ford', 'forex', 'forsale', 'forum', 'foundation', 'fox', 'free', 'fresenius',
+    'frl', 'frogans', 'frontdoor', 'frontier', 'ftr', 'fujitsu', 'fujixerox', 'fun', 'fund', 'furniture',
+    'futbol', 'fyi', 'gal', 'gallery', 'gallo', 'gallup', 'game', 'games', 'gap', 'garden',
+    'gay', 'gbiz', 'gdn', 'gea', 'gent', 'genting', 'george', 'ggee', 'gift', 'gifts',
+    'gives', 'giving', 'glade', 'glass', 'gle', 'global', 'globo', 'gmail', 'gmbh', 'gmo',
+    'gmx', 'godaddy', 'gold', 'goldpoint', 'golf', 'goo', 'goodyear', 'goog', 'google', 'gop',
+    'got', 'grainger', 'graphics', 'gratis', 'green', 'gripe', 'grocery', 'group', 'guardian', 'gucci',
+    'guge', 'guide', 'guitars', 'guru', 'hair', 'hamburg', 'hangout', 'haus', 'hbo', 'hdfc',
+    'hdfcbank', 'health', 'healthcare', 'help', 'helsinki', 'here', 'hermes', 'hgtv', 'hiphop', 'hisamitsu',
+    'hitachi', 'hiv', 'hkt', 'hockey', 'holdings', 'holiday', 'homedepot', 'homegoods', 'homes', 'homesense',
+    'honda', 'honeywell', 'horse', 'hospital', 'host', 'hosting', 'hot', 'hoteles', 'hotels', 'hotmail',
+    'house', 'how', 'hsbc', 'hughes', 'hyatt', 'hyundai', 'ibm', 'icbc', 'ice', 'icu',
+    'ieee', 'ifm', 'ikano', 'imamat', 'imdb', 'immo', 'immobilien', 'inc', 'industries', 'infiniti',
+    'ing', 'ink', 'institute', 'insurance', 'insure', 'intel', 'international', 'intuit', 'investments', 'ipiranga',
+    'irish', 'ismaili', 'ist', 'istanbul', 'itau', 'itv', 'iveco', 'jaguar', 'java', 'jcb',
+    'jcp', 'jeep', 'jetzt', 'jewelry', 'jio', 'jll', 'jmp', 'jnj', 'joburg', 'jot',
+    'joy', 'jpmorgan', 'jprs', 'juegos', 'juniper', 'kaufen', 'kddi', 'kerryhotels', 'kerrylogistics', 'kerryproperties',
+    'kfh', 'kia', 'kim', 'kinder', 'kindle', 'kitchen', 'kiwi', 'koeln', 'komatsu', 'kosher',
+    'kpmg', 'kpn', 'krd', 'kred', 'kuokgroup', 'kyoto', 'lacaixa', 'lamborghini', 'lamer', 'lancaster',
+    'lancia', 'lancome', 'land', 'landrover', 'lanxess', 'lasalle', 'lat', 'latino', 'latrobe', 'law',
+    'lawyer', 'lds', 'lease', 'leclerc', 'lefrak', 'legal', 'lego', 'lexus', 'lgbt', 'liaison',
+    'lidl', 'life', 'lifeinsurance', 'lifestyle', 'lighting', 'like', 'lilly', 'limited', 'limo', 'lincoln',
+    'linde', 'link', 'lipsy', 'live', 'living', 'lixil', 'llc', 'loan', 'loans', 'locker',
+    'locus', 'loft', 'lol', 'london', 'lotte', 'lotto', 'love', 'lpl', 'lplfinancial', 'ltd',
+    'ltda', 'lundbeck', 'lupin', 'luxe', 'luxury', 'macys', 'madrid', 'maif', 'maison', 'makeup',
+    'man', 'management', 'mango', 'map', 'market', 'marketing', 'markets', 'marriott', 'marshalls', 'maserati',
+    'mattel', 'mba', 'mcd', 'mcdonalds', 'mckinsey', 'med', 'media', 'meet', 'melbourne', 'meme',
+    'memorial', 'men', 'menu', 'merckmsd', 'metlife', 'miami', 'microsoft', 'mini', 'mint', 'mit',
+    'mitsubishi', 'mlb', 'mls', 'mma', 'mobile', 'moda', 'moe', 'moi', 'mom', 'monash',
+    'money', 'monster', 'mopar', 'mormon', 'mortgage', 'moscow', 'moto', 'motorcycles', 'mov', 'movie',
+    'movistar', 'msd', 'mtn', 'mtpc', 'mtr', 'mutual', 'nab', 'nadex', 'nagoya', 'nationwide',
+    'natura', 'navy', 'nba', 'nec', 'netbank', 'netflix', 'network', 'neustar', 'new', 'newholland',
+    'news', 'next', 'nextdirect', 'nexus', 'nfl', 'ngo', 'nhk', 'nico', 'nike', 'nikon',
+    'ninja', 'nissan', 'nissay', 'nokia', 'northwesternmutual', 'norton', 'now', 'nowruz', 'nowtv', 'nra',
+    'nrw', 'ntt', 'nyc', 'obi', 'observer', 'off', 'office', 'okinawa', 'olayan', 'olayangroup',
+    'oldnavy', 'ollo', 'omega', 'one', 'ong', 'onl', 'online', 'onyourside', 'ooo', 'open',
+    'oracle', 'orange', 'organic', 'origins', 'osaka', 'otsuka', 'ott', 'ovh', 'page', 'panasonic',
+    'paris', 'pars', 'partners', 'parts', 'party', 'passagens', 'pay', 'pccw', 'pet', 'pfizer',
+    'pharmacy', 'phd', 'philips', 'phone', 'photo', 'photography', 'photos', 'physio', 'piaget', 'pics',
+    'pictet', 'pictures', 'pid', 'pin', 'ping', 'pink', 'pioneer', 'pizza', 'place', 'play',
+    'playstation', 'plumbing', 'plus', 'pnc', 'pohl', 'poker', 'politie', 'porn', 'pramerica', 'praxi',
+    'press', 'prime', 'prod', 'productions', 'prof', 'progressive', 'promo', 'properties', 'property', 'protection',
+    'pru', 'prudential', 'pub', 'pwc', 'qpon', 'quebec', 'quest', 'qvc', 'racing', 'radio',
+    'raid', 'read', 'realestate', 'realtor', 'realty', 'recipes', 'red', 'redstone', 'redumbrella', 'rehab',
+    'reise', 'reisen', 'reit', 'reliance', 'ren', 'rent', 'rentals', 'repair', 'report', 'republican',
+    'rest', 'restaurant', 'review', 'reviews', 'rexroth', 'rich', 'richardli', 'ricoh', 'rightathome', 'ril',
+    'rio', 'rip', 'rmit', 'rocher', 'rocks', 'rodeo', 'rogers', 'room', 'rsvp', 'rugby',
+    'ruhr', 'run', 'rwe', 'ryukyu', 'saarland', 'safe', 'safety', 'sakura', 'sale', 'salon',
+    'samsclub', 'samsung', 'sandvik', 'sandvikcoromant', 'sanofi', 'sap', 'sarl', 'sas', 'save', 'saxo',
+    'sbi', 'sbs', 'sca', 'scb', 'schaeffler', 'schmidt', 'scholarships', 'school', 'schule', 'schwarz',
+    'science', 'scjohnson', 'scor', 'scot', 'search', 'seat', 'secure', 'security', 'seek', 'select',
+    'sener', 'services', 'ses', 'seven', 'sew', 'sex', 'sexy', 'sfr', 'shangrila', 'sharp',
+    'shaw', 'shell', 'shia', 'shiksha', 'shoes', 'shop', 'shopping', 'shouji', 'show', 'showtime',
+    'shriram', 'silk', 'sina', 'singles', 'site', 'ski', 'skin', 'sky', 'skype', 'sling',
+    'smart', 'smile', 'sncf', 'soccer', 'social', 'softbank', 'software', 'sohu', 'solar', 'solutions',
+    'song', 'sony', 'soy', 'space', 'spiegel', 'sport', 'spot', 'spreadbetting', 'srl', 'srt',
+    'stada', 'staples', 'star', 'starhub', 'statebank', 'statefarm', 'stc', 'stcgroup', 'stockholm', 'storage',
+    'store', 'stream', 'studio', 'study', 'style', 'sucks', 'supplies', 'supply', 'support', 'surf',
+    'surgery', 'suzuki', 'swatch', 'swiftcover', 'swiss', 'sydney', 'symantec', 'systems', 'tab', 'taipei',
+    'talk', 'taobao', 'target', 'tatamotors', 'tatar', 'tattoo', 'tax', 'taxi', 'tci', 'tdk',
+    'team', 'tech', 'technology', 'telecity', 'telefonica', 'temasek', 'tennis', 'teva', 'thd', 'theater',
+    'theatre', 'tiaa', 'tickets', 'tienda', 'tiffany', 'tips', 'tires', 'tirol', 'tjmaxx', 'tjx',
+    'tkmaxx', 'tmall', 'today', 'tokyo', 'tools', 'top', 'toray', 'toshiba', 'total', 'tours',
+    'town', 'toyota', 'toys', 'trade', 'trading', 'training', 'travel', 'travelchannel', 'travelers', 'travelersinsurance',
+    'trust', 'trv', 'tube', 'tui', 'tunes', 'tushu', 'tvs', 'ubank', 'ubs', 'uconnect',
+    'unicom', 'university', 'uno', 'uol', 'ups', 'vacations', 'vana', 'vanguard', 'vegas', 'ventures',
+    'verisign', 'versicherung', 'vet', 'viajes', 'video', 'vig', 'viking', 'villas', 'vin', 'vip',
+    'virgin', 'visa', 'vision', 'vista', 'vistaprint', 'viva', 'vivo', 'vlaanderen', 'vodka', 'volkswagen',
+    'volvo', 'vote', 'voting', 'voto', 'voyage', 'vuelos', 'wales', 'walmart', 'walter', 'wang',
+    'wanggou', 'watch', 'watches', 'weather', 'weatherchannel', 'webcam', 'weber', 'website', 'wed', 'wedding',
+    'weibo', 'weir', 'whoswho', 'wien', 'wiki', 'williamhill', 'win', 'windows', 'wine', 'winners',
+    'wme', 'wolterskluwer', 'woodside', 'work', 'works', 'world', 'wow', 'wtc', 'wtf', 'xbox',
+    'xerox', 'xfinity', 'xihuan', 'xin', 'कॉम', 'セール', '佛山', '慈善', '集团', '在线',
+    '点看', 'คอม', '八卦', 'موقع', '公益', '公司', '香格里拉', '网站', '移动', '我爱你',
+    'москва', 'католик', 'онлайн', 'сайт', '联通', 'קום', '时尚', '微博', '淡马锡', 'ファッション',
+    'орг', 'नेट', 'ストア', 'アマゾン', '삼성', '商标', '商店', '商城', 'дети', 'ポイント',
+    '新闻', '家電', 'كوم', '中文网', '中信', '中国', '中國', '娱乐', '谷歌', 'భారత్',
+    'ලංකා', '電訊盈科', '购物', 'クラウド', '通販', 'भारत', '网店', 'संगठन', '餐厅', '网络',
+    'ком', '亚马逊', '诺基亚', '食品', '飞利浦', '手机', 'ارامكو', 'العليان', 'بازار', 'ابوظبي',
+    'كاثوليك', 'همراه', '닷컴', '政府', 'شبكة', 'بيتك', 'عرب', '机构', '组织机构', '健康',
+    '招聘', 'рус', '大拿', 'みんな', 'グーグル', '世界', '書籍', '网址', '닷넷', 'コム',
+    '天主教', '游戏', 'vermögensberater', 'vermögensberatung', '企业', '信息', '嘉里大酒店', '嘉里', '广东', '政务',
+    'xyz', 'yachts', 'yahoo', 'yamaxun', 'yandex', 'yodobashi', 'yoga', 'yokohama', 'you', 'youtube',
+    'yun', 'zappos', 'zara', 'zero', 'zip', 'zone', 'zuerich',
+  };
+
+  // 100 Image Types
+  static const Set<String> imageExtensionsExtended = {
+    'jpg',
+    'jpeg',
+    'png',
+    'gif',
+    'bmp',
+    'webp',
+    'svg',
+    'ico',
+    'avif',
+    'heic',
+    'heif',
+    'tiff',
+    'tif',
+    'psd',
+    'ai',
+    'eps',
+    'raw',
+    'cr2',
+    'nef',
+    'arw',
+    'dng',
+    'orf',
+    'sr2',
+    'pef',
+    'x3f',
+    'raf',
+    'rw2',
+    'srf',
+    'mrw',
+    'dcr',
+    'kdc',
+    'erf',
+    'mef',
+    'iiq',
+    'cs1',
+    'bay',
+    'crw',
+    'cap',
+    'fff',
+    'mos',
+    '3fr',
+    'cine',
+    'ari',
+    'srw',
+    'nrw',
+    'ptx',
+    'r3d',
+    'rwz',
+    'rwl',
+    'xmp',
+    'dib',
+    'exif',
+    'jfif',
+    'jpe',
+    'jif',
+    'jpx',
+    'jp2',
+    'j2k',
+    'jpc',
+    'pgf',
+    'pbm',
+    'pgm',
+    'ppm',
+    'pam',
+    'pnm',
+    'hdp',
+    'wdp',
+    'jxr',
+    'cur',
+    'ani',
+    'icns',
+    'tga',
+    'icb',
+    'vda',
+    'vst',
+    'fax',
+    'fits',
+    'fit',
+    'fts',
+    'drw',
+    'ecw',
+    'iff',
+    'lbm',
+    'ilbm',
+    'img',
+    'cdr',
+    'cmx',
+    'cpt',
+    'pat',
+    'pcd',
+    'pcx',
+    'pd',
+    'pdd',
+    'pxr',
+    'sct',
+    'wmf',
+    'emf',
+    'xbm',
+    'xpm',
+    'xwd',
+    'yuv',
+    'rgb',
+    'rgba',
+    'bw',
+    'cin',
+    'dcm',
+    'dicom',
+    'hdr',
+    'rgbe',
+    'xyze',
+    'pfm',
+    'pict',
+    'pct',
+    'pic',
+    'qtif',
+    'qti',
+    'ras',
+    'sun',
+    'xcf',
+  };
+
+  // 100 Video Types
+  static const Set<String> videoExtensionsExtended = {
+    'mp4',
+    'avi',
+    'mov',
+    'wmv',
+    'flv',
+    'webm',
+    'mkv',
+    'm4v',
+    '3gp',
+    '3g2',
+    'mpeg',
+    'mpg',
+    'mpe',
+    'm1v',
+    'm2v',
+    'mp2',
+    'mpv',
+    'm2p',
+    'ts',
+    'mts',
+    'm2ts',
+    'tod',
+    'vob',
+    'ogv',
+    'ogg',
+    'dv',
+    'dvr-ms',
+    'f4v',
+    'f4p',
+    'f4a',
+    'f4b',
+    'mod',
+    'mxf',
+    'nsv',
+    'roq',
+    'yuv',
+    'rm',
+    'rmvb',
+    'rv',
+    'smk',
+    'bik',
+    'bk2',
+    'h265',
+    'bix',
+    'str',
+    'trp',
+    'tp',
+    'm2t',
+    'rec',
+    'avs',
+    'swf',
+    'dcr',
+    'dir',
+    'dxr',
+    'asf',
+    'asx',
+    'wm',
+    'wmp',
+    'wmx',
+    'wvx',
+    'ivf',
+    'vp6',
+    'vp7',
+    'vp8',
+    'vp9',
+    'h263',
+    'h264',
+    'hevc',
+    'av1',
+    'divx',
+    'xvid',
+    'msvideo',
+    'cvid',
+    'rle',
+    'vfw',
+    'qt',
+    'smil',
+    'smi',
+    'sml',
+    'ifo',
+    'dat',
+    'vcd',
+    'svcd',
+    'm4p',
+    'm4b',
+    'm4r',
+    'aac',
+    'ac3',
+    'dts',
+    'eac3',
+    'thd',
+    'truehd',
+    'dtshd',
+    'mlp',
+    'aiff',
+    'aif',
+    'aifc',
+    'au',
+    'snd',
+    'amr',
+    'awb',
+    'aw',
+    'dss',
+    'dvf',
+    'gsm',
+    'mka',
+    'm3u',
+    'm3u8',
+    'pls',
+    'wpl',
+    'zpl',
+    'xspf',
+    'wax',
+    'ram',
+    'ra',
+    'rmm',
+    'rpm',
+    'rt',
+    'sdp',
+    'viv',
+    'vivo',
+  };
+
+  // Combined pattern for regex (TLDs + image + video extensions)
+  static String get allPattern => mostCommonTLDs.union(imageExtensionsExtended).union(videoExtensionsExtended).join('|');
+  static String get tldPattern => mostCommonTLDs.join('|');
+  static List<String> get mediaExtensions => [...imageExtensionsExtended, ...videoExtensionsExtended];
+}
+
+==== END: lib/memo/top_level_domains_media_extensions.dart ====
+
+================================================================
+==== FILE [177/340]: lib/odysee/example.dart (1793 bytes)
+================================================================
+// // main.dart
+// import 'package:flutter/material.dart';
+// import 'package:flutter_riverpod/flutter_riverpod.dart';
+// import 'package:mahakka/odysee/video_providers.dart';
+// import 'package:mahakka/widgets/unified_video_player.dart';
+//
+// import 'odysee_video_player.dart';
+//
+// void main() {
+//   runApp(const ProviderScope(child: MyApp()));
+// }
+//
+// class MyApp extends StatelessWidget {
+//   const MyApp({super.key});
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return MaterialApp(title: 'Odysee Video Player', theme: ThemeData.dark(), home: const VideoExamplePage());
+//   }
+// }
+//
+// class VideoExamplePage extends ConsumerWidget {
+//   const VideoExamplePage({super.key});
+//
+//   @override
+//   Widget build(BuildContext context, WidgetRef ref) {
+//     return Scaffold(
+//       appBar: AppBar(
+//         title: const Text('Odysee Video Player'),
+//         actions: [
+//           IconButton(
+//             icon: const Icon(Icons.refresh),
+//             onPressed: () {
+//               // Refresh the video
+//               ref.invalidate(streamUrlProvider);
+//             },
+//           ),
+//         ],
+//       ),
+//       body: const Column(
+//         children: [
+//           Expanded(
+//             child: UnifiedVideoPlayer(
+//               autoPlay: true,
+//               aspectRatio: 16 / 9,
+//               loadingWidget: Center(child: CircularProgressIndicator()),
+//               errorWidget: Center(child: Text('Failed to load video')),
+//             ),
+//           ),
+//           Padding(
+//             padding: EdgeInsets.all(16.0),
+//             child: Text('Hijacking Bitcoin - BitcoinMap', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+// }
+
+==== END: lib/odysee/example.dart ====
+
+================================================================
+==== FILE [178/340]: lib/odysee/odysee_service.dart (1138 bytes)
+================================================================
+// // services/odysee_service.dart
+// import 'dart:convert';
+//
+// import 'package:html/parser.dart' as parser;
+// import 'package:http/http.dart' as http;
+//
+// class OdyseeService {
+//   final String baseUrl = 'https://api.odysee.com';
+//   final http.Client client;
+//
+//   OdyseeService({required this.client});
+//
+//   Future<String> getVideoStreamUrl(String odyseeUrl) async {
+//     try {
+//       final response = await http.get(Uri.parse(odyseeUrl));
+//       if (response.statusCode == 200) {
+//         final document = parser.parse(response.body);
+//         final scriptTag = document.querySelector('script[type="application/ld+json"]');
+//
+//         if (scriptTag != null) {
+//           final jsonText = scriptTag.text;
+//           final jsonData = jsonDecode(jsonText);
+//
+//           // Return the contentUrl which is the direct link
+//           var contentUrl = jsonData['contentUrl'];
+//           return contentUrl;
+//         }
+//       }
+//     } catch (e) {
+//       print("Error getting Odysee stream URL: $e");
+//     }
+//     return "null";
+//   }
+//
+//   void dispose() {
+//     client.close();
+//   }
+// }
+
+==== END: lib/odysee/odysee_service.dart ====
+
+================================================================
+==== FILE [179/340]: lib/odysee/odysee_video_player.dart (7968 bytes)
+================================================================
+// import 'package:chewie/chewie.dart';
+// import 'package:flutter/material.dart';
+// import 'package:flutter_riverpod/flutter_riverpod.dart';
+// import 'package:mahakka/odysee/video_providers.dart';
+//
+// class OdyseeVideoPlayer extends ConsumerStatefulWidget {
+//   final double? aspectRatio;
+//   final bool autoPlay;
+//   final Widget? loadingWidget;
+//   final Widget? errorWidget;
+//   final String? videoUrl;
+//
+//   const OdyseeVideoPlayer({super.key, this.aspectRatio, this.autoPlay = true, this.loadingWidget, this.errorWidget, this.videoUrl});
+//
+//   @override
+//   ConsumerState<OdyseeVideoPlayer> createState() => _OdyseeVideoPlayerState();
+// }
+//
+// class _OdyseeVideoPlayerState extends ConsumerState<OdyseeVideoPlayer> {
+//   // Default aspect ratio for most videos (16:9)
+//   static const double defaultAspectRatio = 16 / 9;
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return LayoutBuilder(
+//       builder: (context, constraints) {
+//         // Calculate fixed height based on available width and aspect ratio
+//         final expectedAspectRatio = widget.aspectRatio ?? defaultAspectRatio;
+//         final fixedHeight = constraints.maxWidth / expectedAspectRatio;
+//
+//         return SizedBox(height: fixedHeight, child: _buildVideoContent(fixedHeight));
+//       },
+//     );
+//   }
+//
+//   Widget _buildVideoContent(double fixedHeight) {
+//     // If videoUrl is provided directly, use it instead of watching the provider
+//     if (widget.videoUrl != null && widget.videoUrl!.isNotEmpty) {
+//       return _buildVideoFromUrl(widget.videoUrl!, fixedHeight);
+//     }
+//
+//     // Fall back to provider-based approach
+//     final streamUrlAsync = ref.watch(streamUrlProvider);
+//
+//     return streamUrlAsync.when(
+//       loading: () => widget.loadingWidget ?? _buildLoading(fixedHeight),
+//       error: (error, stack) => widget.errorWidget ?? _buildError(error.toString(), fixedHeight),
+//       data: (streamUrl) {
+//         return _VideoPlayerContent(streamUrl: streamUrl, aspectRatio: widget.aspectRatio, autoPlay: widget.autoPlay, fixedHeight: fixedHeight);
+//       },
+//     );
+//   }
+//
+//   // Build video player from direct URL using Chewie
+//   Widget _buildVideoFromUrl(String videoUrl, double fixedHeight) {
+//     final chewieControllerAsync = ref.watch(chewieControllerProvider((streamUrl: videoUrl, autoPlay: widget.autoPlay, context: context)));
+//
+//     return chewieControllerAsync.when(
+//       loading: () => widget.loadingWidget ?? _buildLoading(fixedHeight),
+//       error: (error, stack) => widget.errorWidget ?? _buildError(error.toString(), fixedHeight),
+//       data: (chewieController) {
+//         return _buildVideoPlayer(chewieController, fixedHeight);
+//       },
+//     );
+//   }
+//
+//   Widget _buildVideoPlayer(ChewieController chewieController, double fixedHeight) {
+//     final actualAspectRatio = chewieController.videoPlayerController.value.aspectRatio;
+//     final effectiveAspectRatio = actualAspectRatio > 0 ? actualAspectRatio : (widget.aspectRatio ?? defaultAspectRatio);
+//
+//     return SizedBox(
+//       height: fixedHeight,
+//       child: AspectRatio(
+//         aspectRatio: effectiveAspectRatio,
+//         child: Chewie(controller: chewieController),
+//       ),
+//     );
+//   }
+//
+//   Widget _buildLoading(double height) {
+//     return Container(
+//       height: height,
+//       color: Colors.black,
+//       child: const Center(child: CircularProgressIndicator(color: Colors.white)),
+//     );
+//   }
+//
+//   Widget _buildError(String error, double height) {
+//     return Container(
+//       height: height,
+//       color: Colors.black,
+//       child: Center(
+//         child: SingleChildScrollView(
+//           child: Padding(
+//             padding: const EdgeInsets.all(16.0),
+//             child: Column(
+//               mainAxisAlignment: MainAxisAlignment.center,
+//               children: [
+//                 const Icon(Icons.error_outline, color: Colors.white, size: 48),
+//                 const SizedBox(height: 16),
+//                 Text(
+//                   'Failed to load video',
+//                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+//                   textAlign: TextAlign.center,
+//                 ),
+//                 const SizedBox(height: 8),
+//                 Text(
+//                   error,
+//                   style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white70),
+//                   textAlign: TextAlign.center,
+//                   maxLines: 3,
+//                   overflow: TextOverflow.ellipsis,
+//                 ),
+//               ],
+//             ),
+//           ),
+//         ),
+//       ),
+//     );
+//   }
+// }
+//
+// class _VideoPlayerContent extends ConsumerStatefulWidget {
+//   final String streamUrl;
+//   final double? aspectRatio;
+//   final bool autoPlay;
+//   final double fixedHeight;
+//
+//   const _VideoPlayerContent({required this.streamUrl, required this.fixedHeight, this.aspectRatio, this.autoPlay = true});
+//
+//   @override
+//   ConsumerState<_VideoPlayerContent> createState() => _VideoPlayerContentState();
+// }
+//
+// class _VideoPlayerContentState extends ConsumerState<_VideoPlayerContent> {
+//   // Default aspect ratio for most videos (16:9)
+//   static const double defaultAspectRatio = 16 / 9;
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     final chewieControllerAsync = ref.watch(
+//       chewieControllerProvider((streamUrl: widget.streamUrl, autoPlay: widget.autoPlay, context: context)),
+//     );
+//
+//     return chewieControllerAsync.when(
+//       loading: () => _buildLoading(widget.fixedHeight),
+//       error: (error, stack) => _buildError(error.toString(), widget.fixedHeight),
+//       data: (chewieController) {
+//         return _buildVideoPlayer(chewieController, widget.fixedHeight);
+//       },
+//     );
+//   }
+//
+//   Widget _buildVideoPlayer(ChewieController chewieController, double fixedHeight) {
+//     final actualAspectRatio = chewieController.videoPlayerController.value.aspectRatio;
+//     final effectiveAspectRatio = actualAspectRatio > 0 ? actualAspectRatio : (widget.aspectRatio ?? defaultAspectRatio);
+//
+//     return SizedBox(
+//       height: fixedHeight,
+//       child: AspectRatio(
+//         aspectRatio: effectiveAspectRatio,
+//         child: Chewie(controller: chewieController),
+//       ),
+//     );
+//   }
+//
+//   Widget _buildLoading(double height) {
+//     return Container(
+//       height: height,
+//       color: Colors.black,
+//       child: const Center(child: CircularProgressIndicator(color: Colors.white)),
+//     );
+//   }
+//
+//   Widget _buildError(String error, double height) {
+//     return Container(
+//       height: height,
+//       color: Colors.black,
+//       child: Center(
+//         child: SingleChildScrollView(
+//           child: Padding(
+//             padding: const EdgeInsets.all(16.0),
+//             child: Column(
+//               mainAxisAlignment: MainAxisAlignment.center,
+//               children: [
+//                 const Icon(Icons.error_outline, color: Colors.white, size: 48),
+//                 const SizedBox(height: 16),
+//                 Text(
+//                   'Failed to load video',
+//                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+//                   textAlign: TextAlign.center,
+//                 ),
+//                 const SizedBox(height: 8),
+//                 Text(
+//                   error,
+//                   style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white70),
+//                   textAlign: TextAlign.center,
+//                   maxLines: 3,
+//                   overflow: TextOverflow.ellipsis,
+//                 ),
+//               ],
+//             ),
+//           ),
+//         ),
+//       ),
+//     );
+//   }
+// }
+
+==== END: lib/odysee/odysee_video_player.dart ====
+
+================================================================
+==== FILE [180/340]: lib/odysee/video_providers.dart (7227 bytes)
+================================================================
+// import 'dart:io';
+//
+// import 'package:chewie/chewie.dart';
+// import 'package:flutter/material.dart';
+// import 'package:flutter_riverpod/flutter_riverpod.dart';
+// import 'package:http/http.dart' as http;
+// import 'package:mahakka/memo/memo_reg_exp.dart';
+// import 'package:mahakka/screens/add/add_post_providers.dart';
+// import 'package:video_player/video_player.dart';
+//
+// import 'odysee_service.dart';
+//
+// // Provider for HTTP client
+// final httpClientProvider = Provider<http.Client>((ref) => http.Client());
+//
+// // Provider for OdyseeService
+// final odyseeServiceProvider = Provider<OdyseeService>((ref) {
+//   final client = ref.watch(httpClientProvider);
+//   return OdyseeService(client: client);
+// });
+//
+// // Provider for stream URL
+// final streamUrlProvider = FutureProvider<String>((ref) async {
+//   final odyseeService = ref.watch(odyseeServiceProvider);
+//   final videoUrl = ref.watch(odyseeUrlProvider);
+//   return await odyseeService.getVideoStreamUrl(videoUrl);
+// });
+//
+// // Provider for VideoPlayerController (auto-dispose)
+// final videoPlayerControllerProvider = FutureProvider.autoDispose.family<VideoPlayerController, String>((ref, streamUrl) async {
+//   if (MemoRegExp(streamUrl).hasOdyseeUrl()) //TODO CHECK HOW TO USE EXISTING FUNCTIONALITY TO AUTO TRANSLATE WITH STREAM URL PROVIDER
+//     streamUrl = await ref.read(odyseeServiceProvider).getVideoStreamUrl(streamUrl);
+//
+//   final controller = VideoPlayerController.networkUrl(Uri.parse(streamUrl));
+//   // final controller = VideoPlayerController.networkUrl(
+//   //   Uri.parse(
+//   //     "https://player.odycdn.com/api/v3/streams/free/Smurf---Rescue-in-Gargamel's-Castle---Atar/78b2edb9122b46552833dcf852a71d85591f31b4/9c90e4.mp4",
+//   //   ),
+//   // );
+//   await controller.initialize();
+//   await controller.setLooping(true);
+//
+//   ref.onDispose(() {
+//     controller.dispose();
+//   });
+//
+//   return controller;
+// });
+//
+// // Provider for theme-aware ChewieController (auto-dispose)
+// final chewieControllerProvider = FutureProvider.autoDispose
+//     .family<
+//       ChewieController,
+//       ({
+//         String streamUrl,
+//         bool autoPlay,
+//         BuildContext context, // Add context for theme access
+//       })
+//     >((ref, params) async {
+//       // Get the current theme
+//       final theme = Theme.of(params.context);
+//       final colorScheme = Theme.of(params.context).colorScheme;
+//       final isDark = theme.brightness == Brightness.dark;
+//
+//       // Get the VideoPlayerController first
+//       final videoController = await ref.watch(videoPlayerControllerProvider(params.streamUrl).future);
+//
+//       // Define theme-aware colors
+//       final primaryColor = colorScheme.primary;
+//       // final secondaryColor = colorScheme.secondary;
+//       final surfaceColor = colorScheme.surface;
+//       final onSurfaceColor = colorScheme.onSurface;
+//       // final backgroundColor = isDark ? Colors.black : Colors.white;
+//       final progressBackgroundColor = isDark ? Colors.white30 : Colors.black26;
+//
+//       // Create ChewieController with theme-aware colors
+//       final chewieController = ChewieController(
+//         videoPlayerController: videoController,
+//         autoPlay: params.autoPlay,
+//         looping: true,
+//         progressIndicatorDelay: Platform.isAndroid ? const Duration(days: 1) : null,
+//
+//         // Theme-aware progress colors
+//         materialProgressColors: ChewieProgressColors(
+//           playedColor: primaryColor,
+//           handleColor: primaryColor,
+//           backgroundColor: progressBackgroundColor,
+//           bufferedColor: isDark ? Colors.white54 : Colors.black54,
+//         ),
+//
+//         // Theme-aware controls
+//         // materialProgressBarTheme: ChewieProgressBarTheme(padding: EdgeInsets.only(bottom: 2), barCap: StrokeCap.round),
+//
+//         // Theme-aware placeholder
+//         placeholder: Container(
+//           color: surfaceColor,
+//           child: Center(child: Icon(Icons.play_circle_filled, color: onSurfaceColor.withOpacity(0.5), size: 48)),
+//         ),
+//
+//         // Theme-aware overlay
+//         overlay: Container(
+//           decoration: BoxDecoration(
+//             gradient: LinearGradient(
+//               begin: Alignment.topCenter,
+//               end: Alignment.bottomCenter,
+//               colors: [Colors.black.withOpacity(0.5), Colors.transparent, Colors.transparent, Colors.black.withOpacity(0.5)],
+//             ),
+//           ),
+//         ),
+//
+//         // Theme-aware settings
+//         autoInitialize: true,
+//         showControls: true,
+//         showControlsOnInitialize: false,
+//         allowFullScreen: true,
+//         allowMuting: true,
+//         allowPlaybackSpeedChanging: true,
+//
+//         // Theme-aware control icons
+//         customControls: const CupertinoControls(
+//           backgroundColor: Color.fromRGBO(41, 41, 41, 0.7),
+//           iconColor: Color.fromARGB(255, 200, 200, 200),
+//         ),
+//
+//         // Theme-aware error widget
+//         errorBuilder: (context, errorMessage) {
+//           return Container(
+//             color: surfaceColor,
+//             child: Center(
+//               child: Column(
+//                 mainAxisAlignment: MainAxisAlignment.center,
+//                 children: [
+//                   Icon(Icons.error_outline, color: colorScheme.error, size: 48),
+//                   const SizedBox(height: 16),
+//                   Text('Failed to load video', style: theme.textTheme.bodyLarge?.copyWith(color: onSurfaceColor)),
+//                   const SizedBox(height: 8),
+//                   Text(
+//                     errorMessage,
+//                     style: theme.textTheme.bodySmall?.copyWith(color: onSurfaceColor.withOpacity(0.7)),
+//                     textAlign: TextAlign.center,
+//                   ),
+//                 ],
+//               ),
+//             ),
+//           );
+//         },
+//
+//         // Theme-aware options
+//         // additionalOptions: (context) => [
+//         //   OptionItem(iconData: Icons.info, title: 'Video Info', onTap: (BuildContext context) { showSnackBar(content, context) }),
+//         //   OptionItem(onTap: () => debugPrint('Option 2 selected'), iconData: Icons.share, title: 'Share'),
+//         // ],
+//
+//         // Theme-aware options translation
+//         optionsTranslation: OptionsTranslation(
+//           playbackSpeedButtonText: 'Playback Speed',
+//           subtitlesButtonText: 'Subtitles',
+//           cancelButtonText: 'Cancel',
+//         ),
+//
+//         // Theme-aware device options
+//         // deviceOrientationsOnEnterFullScreen: [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight],
+//         // deviceOrientationsAfterFullScreen: [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown],
+//       );
+//
+//       ref.onDispose(() {
+//         chewieController.dispose();
+//       });
+//
+//       return chewieController;
+//     });
+//
+// // Helper provider to get theme context (if needed elsewhere)
+// final themeContextProvider = Provider<BuildContext>((ref) {
+//   throw UnimplementedError('Context should be provided through family parameters');
+// });
+
+==== END: lib/odysee/video_providers.dart ====
+
+================================================================
+==== FILE [181/340]: lib/permission_helper.dart (4693 bytes)
+================================================================
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/provider/translation_service.dart';
+import 'package:onesignal_flutter/onesignal_flutter.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:sentry/sentry.dart';
+
+class PermissionHelper {
+  static void requestNotificationPermission(BuildContext context) async {
+    try {
+      // For Android 13+ (API 33+), we need to use the permission handler
+      if (Platform.isAndroid) {
+        final status = await Permission.notification.status;
+        if (status.isGranted) {
+          initializeOneSignal();
+          return;
+        }
+        // Show custom explanation dialog
+        final shouldRequest = await _showPermissionDialog(context);
+        if (shouldRequest) {
+          final result = await Permission.notification.request();
+          if (result == PermissionStatus.granted) {
+            initializeOneSignal();
+            _print('Notification permission granted');
+          } else {
+            _print('Notification permission not granted');
+          }
+        } else {
+          _print('Notification permission later');
+        }
+      }
+    } catch (e) {
+      _print('Permission request error: $e');
+    }
+  }
+
+  static void initializeOneSignal() {
+    try {
+      OneSignal.Debug.setLogLevel(OSLogLevel.error);
+      OneSignal.Debug.setAlertLevel(OSLogLevel.none);
+      OneSignal.consentRequired(false);
+      OneSignal.initialize(dotenv.env['ONE_SIGNAL']!);
+
+      // Set up notification handlers
+      setupNotificationHandlers();
+
+      // Clear any existing notifications
+      OneSignal.Notifications.clearAll();
+
+      _print('OneSignal initialized successfully');
+    } catch (e) {
+      Sentry.captureException(e);
+      _print('OneSignal initialization failed: $e');
+    }
+  }
+
+  static const String title = 'Notifications';
+  static const String content =
+      'A few times per year, Mahakka would like to receive notifications, to keep you updated on important news & free token lotteries.';
+  static const String notNow = 'Later';
+  static const String allow = 'Allow';
+
+  static Future<bool> _showPermissionDialog(BuildContext context) async {
+    try {
+      final translations = await _loadDialogTranslations(context);
+
+      return await showDialog<bool>(
+            context: context,
+            barrierDismissible: false,
+            builder: (context) => AlertDialog(
+              title: Text(translations['title'] ?? title),
+              content: Text(translations['content'] ?? content),
+              actions: [
+                TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(translations['notNow'] ?? notNow)),
+                ElevatedButton(onPressed: () => Navigator.of(context).pop(true), child: Text(translations['allow'] ?? allow)),
+              ],
+            ),
+          ) ??
+          false;
+    } catch (e) {
+      Sentry.captureException(e);
+      return true;
+    }
+  }
+
+  static Future<Map<String, String>> _loadDialogTranslations(BuildContext context) async {
+    try {
+      final ref = ProviderScope.containerOf(context, listen: false);
+
+      final titleFuture = ref.read(autoTranslationTextProvider(title).future);
+      final contentFuture = ref.read(autoTranslationTextProvider(content).future);
+      final notNowFuture = ref.read(autoTranslationTextProvider(notNow).future);
+      final allowFuture = ref.read(autoTranslationTextProvider(allow).future);
+
+      final results = await Future.wait([titleFuture, contentFuture, notNowFuture, allowFuture]);
+
+      return {'title': results[0], 'content': results[1], 'notNow': results[2], 'allow': results[3]};
+    } catch (e) {
+      Sentry.captureException(e);
+      return {};
+    }
+  }
+
+  static void setupNotificationHandlers() {
+    try {
+      // Handle notification clicks
+      OneSignal.Notifications.addClickListener((event) {
+        _print('Notification clicked: ${event.notification}');
+        // Handle navigation based on notification data
+      });
+
+      // Handle foreground notifications
+      OneSignal.Notifications.addForegroundWillDisplayListener((event) {
+        _print('Foreground notification: ${event.notification}');
+        // You can customize how notifications appear in foreground
+      });
+
+      // Handle permission changes
+      OneSignal.Notifications.addPermissionObserver((state) {
+        _print('Permission changed: $state');
+      });
+    } catch (e) {
+      Sentry.captureException(e);
+    }
+  }
+
+  static void _print(String s) {
+    Sentry.logger.info("NOTIFICATIONS: $s");
+  }
+}
+
+==== END: lib/permission_helper.dart ====
+
+================================================================
+==== FILE [182/340]: lib/provider/active_video_player_notifier.dart (636 bytes)
+================================================================
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Tracks the single currently-active video player so that only one
+/// platform view (decoder/texture) is alive at a time.
+class ActiveVideoPlayerNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  /// Marks [id] as the active player.
+  void activate(String id) {
+    if (state == id) return;
+    state = id;
+  }
+
+  void deactivate(String id) {
+    if (state == id) state = null;
+  }
+
+  bool isActive(String id) => state == id;
+}
+
+final activeVideoPlayerProvider =
+NotifierProvider<ActiveVideoPlayerNotifier, String?>(ActiveVideoPlayerNotifier.new);
+==== END: lib/provider/active_video_player_notifier.dart ====
+
+================================================================
+==== FILE [183/340]: lib/provider/balance_watcher_provider.dart (1531 bytes)
+================================================================
+// // providers/balance_watcher_provider.dart
+// import 'dart:async';
+//
+// import 'package:flutter_riverpod/flutter_riverpod.dart';
+//
+// import '../memo/base/debounced_balance_service.dart';
+// import 'electrum_provider.dart';
+//
+// final balanceWatcherProvider = StreamProvider.autoDispose.family<Map<String, int>, String>((ref, String address) async* {
+//   final electrumService = await ref.watch(electrumServiceProvider.future);
+//   var previousBalance = <String, int>{'bch': -1, 'token': -1}; // Initialize with invalid values
+//
+//   // Create a periodic stream that checks balances every 10 seconds
+//   final timer = Timer.periodic(const Duration(seconds: 10), (_) {});
+//   ref.onDispose(() => timer.cancel());
+//
+//   while (true) {
+//     try {
+//       DebouncedBalanceService debouncedBalanceService = DebouncedBalanceService(electrumService);
+//       final balance = await debouncedBalanceService.getBalances(address);
+//
+//       // Check if balance has changed
+//       if (balance.bch != previousBalance['bch'] || balance.token != previousBalance['token']) {
+//         previousBalance = {'bch': balance.bch, 'token': balance.token};
+//         yield previousBalance; // Emit new balance
+//       }
+//
+//       // Wait before next check
+//       await Future.delayed(const Duration(seconds: 10));
+//     } catch (e) {
+//       print('Error watching balance for address $address: $e');
+//       // Wait before retrying on error
+//       await Future.delayed(const Duration(seconds: 10));
+//     }
+//   }
+// });
+
+==== END: lib/provider/balance_watcher_provider.dart ====
+
+================================================================
+==== FILE [184/340]: lib/provider/bch_burner_balance_provider.dart (1183 bytes)
+================================================================
+// bch_burner_balance_provider.dart
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/memo/base/memo_bitcoin_base.dart';
+
+import 'electrum_provider.dart';
+
+final bchBurnerBalanceProvider = StreamProvider<Balance>((ref) {
+  final streamController = StreamController<Balance>();
+  Timer? timer;
+
+  // Initial load
+  _fetchBalance(ref).then((balance) {
+    streamController.add(balance);
+  });
+
+  timer = Timer.periodic(const Duration(seconds: kDebugMode ? 300 : 10), (_) async {
+    try {
+      final balance = await _fetchBalance(ref);
+      // print('Update burner balance: $balance');
+      streamController.add(balance);
+    } catch (error) {
+      // Handle error, optionally add error state to stream
+      // print('Error fetching burner balance: $error');
+    }
+  });
+
+  ref.onDispose(() {
+    timer?.cancel();
+    streamController.close();
+  });
+
+  return streamController.stream;
+});
+
+Future<Balance> _fetchBalance(Ref ref) async {
+  final MemoBitcoinBase base = await ref.read(electrumServiceProvider.future);
+  return await base.getBalances(MemoBitcoinBase.bchBurnerAddress);
+}
+
+==== END: lib/provider/bch_burner_balance_provider.dart ====
+
+================================================================
+==== FILE [185/340]: lib/provider/creator_service_provider.dart (310 bytes)
+================================================================
+// providers/creator_service_provider.dart
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/memo/firebase/creator_service.dart';
+
+// Provides a singleton instance of CreatorService.
+final creatorServiceProvider = Provider<CreatorService>((ref) {
+  return CreatorService();
+});
+
+==== END: lib/provider/creator_service_provider.dart ====
+
+================================================================
+==== FILE [186/340]: lib/provider/draft_post_provider.dart (230 bytes)
+================================================================
+// // draft_post_provider.dart
+// import 'package:flutter_riverpod/flutter_riverpod.dart';
+// import 'package:mahakka/memo/model/memo_model_post.dart';
+//
+// final draftPostProvider = StateProvider<MemoModelPost?>((ref) => null);
+
+==== END: lib/provider/draft_post_provider.dart ====
+
+================================================================
+==== FILE [187/340]: lib/provider/electrum_provider.dart (3923 bytes)
+================================================================
+// providers/electrum_provider.dart
+
+import 'dart:async';
+
+import 'package:bitcoin_base/bitcoin_base.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../memo/base/memo_bitcoin_base.dart';
+
+final electrumServiceProvider = AsyncNotifierProvider<ElectrumServiceNotifier, MemoBitcoinBase>(() {
+  return ElectrumServiceNotifier();
+});
+
+class ElectrumServiceNotifier extends AsyncNotifier<MemoBitcoinBase> {
+  Timer? _healthCheckTimer;
+  bool _isReconnecting = false;
+  int _reconnectAttempts = 0;
+  static const int _maxReconnectAttempts = 10;
+  static const Duration _reconnectDelay = Duration(seconds: 3);
+  static const Duration _healthCheckInterval = Duration(seconds: kDebugMode ? 100 : 10);
+
+  @override
+  Future<MemoBitcoinBase> build() async {
+    final bitcoinBase = await _createServiceWithRetry();
+
+    // Start health monitoring
+    _startHealthMonitoring(bitcoinBase);
+
+    // Register the onDispose hook.
+    ref.onDispose(() {
+      _healthCheckTimer?.cancel();
+      bitcoinBase.service?.discounnect();
+    });
+
+    return bitcoinBase;
+  }
+
+  Future<MemoBitcoinBase> _createServiceWithRetry() async {
+    for (int attempt = 1; attempt <= _maxReconnectAttempts; attempt++) {
+      try {
+        final bitcoinBase = await MemoBitcoinBase.create(ref);
+        print("Successfully connected to Electrum server");
+        _reconnectAttempts = 0;
+        return bitcoinBase;
+      } catch (e) {
+        print("Connection attempt $attempt failed: $e");
+        if (attempt == _maxReconnectAttempts) {
+          rethrow;
+        }
+        await Future.delayed(_reconnectDelay * attempt); // Exponential backoff
+      }
+    }
+    throw Exception("Failed to connect after $_maxReconnectAttempts attempts");
+  }
+
+  void _startHealthMonitoring(MemoBitcoinBase service) {
+    _healthCheckTimer?.cancel();
+    _healthCheckTimer = Timer.periodic(_healthCheckInterval, (_) async {
+      await _performHealthCheck(service);
+    });
+  }
+
+  Future<void> _performHealthCheck(MemoBitcoinBase service) async {
+    if (_isReconnecting) return;
+
+    try {
+      // Simple health check - try a small request
+      await service.provider!.request(ElectrumRequestServerFeatures(), timeout: _reconnectDelay);
+      print("Electrum connection health check passed");
+    } catch (e) {
+      print("Electrum connection health check failed: $e");
+      await _reconnect();
+    }
+  }
+
+  Future<void> _reconnect() async {
+    if (_isReconnecting) return;
+
+    _isReconnecting = true;
+    _reconnectAttempts++;
+
+    if (_reconnectAttempts > _maxReconnectAttempts) {
+      print("Max reconnect attempts reached. Giving up.");
+      _isReconnecting = false;
+      return;
+    }
+
+    print("Attempting to reconnect (attempt $_reconnectAttempts/$_maxReconnectAttempts)...");
+
+    // Clean up old connection
+    try {
+      final oldService = state.value;
+      oldService?.service?.discounnect();
+    } catch (e) {
+      print("Error disconnecting old service: $e");
+    }
+
+    // Wait before reconnecting
+    await Future.delayed(_reconnectDelay * _reconnectAttempts);
+
+    try {
+      final newService = await _createServiceWithRetry();
+
+      // Update the state with the new service
+      state = AsyncData(newService);
+
+      // Restart health monitoring with the new service
+      _startHealthMonitoring(newService);
+
+      print("Reconnection successful!");
+    } catch (e) {
+      print("Reconnection failed: $e");
+      // Update state to reflect the error
+      state = AsyncError(e, StackTrace.current);
+    } finally {
+      _isReconnecting = false;
+    }
+  }
+
+  // Public method to manually trigger reconnection if needed
+  Future<void> reconnect() async {
+    await _reconnect();
+  }
+
+  // Helper method to check connection status
+  bool get isConnected {
+    final currentService = state.value;
+    return currentService != null && currentService.service != null;
+  }
+}
+
+==== END: lib/provider/electrum_provider.dart ====
+
+================================================================
+==== FILE [188/340]: lib/provider/feed_posts_provider.dart (15137 bytes)
+================================================================
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
+import 'package:mahakka/memo/model/memo_model_post.dart';
+import 'package:mahakka/providers/token_limits_provider.dart';
+
+import '../main.dart';
+import '../memo/firebase/post_service_feed.dart';
+import '../memo/isar/isar_shared_preferences.dart';
+import '../repositories/feed_post_cache.dart';
+import '../repositories/post_repository.dart';
+import 'mute_creator_provider.dart';
+
+// --- State for the Feed ---
+class FeedState {
+  final Ref ref;
+  final List<MemoModelPost> posts;
+  final bool isLoadingInitialAtTop;
+  final bool isLoadingMorePostsAtBottom;
+  final String? errorMessage;
+  final int totalPostCountInFirebase;
+  final bool isRefreshingByUserRequest;
+  final bool hasReachedCacheEnd;
+  final bool forceFetchFirebase;
+  final int feedLimitForThisTier;
+  // final bool isMaxFreeLimitReached;
+
+  // List<MemoModelPost> get uniquePosts {
+  //   final seenIds = <String>{};
+  //   return posts.where((post) {
+  //     if (seenIds.contains(post.id)) return false; // Remove duplicate
+  //     seenIds.add(post.id!);
+  //     return true;
+  //   }).toList();
+  // }
+
+  List<MemoModelPost> _removeDuplicates(List<MemoModelPost> posts) {
+    final seenIds = <String>{};
+    return posts.where((post) {
+      if (post.id == null) return true;
+      if (seenIds.contains(post.id)) return false;
+      seenIds.add(post.id!);
+      return true;
+    }).toList();
+  }
+
+  FeedState(
+    this.ref, {
+    this.posts = const [],
+    this.isLoadingInitialAtTop = true,
+    this.isLoadingMorePostsAtBottom = false,
+    this.errorMessage,
+    this.totalPostCountInFirebase = 0,
+    this.isRefreshingByUserRequest = false,
+    this.hasReachedCacheEnd = false,
+    this.forceFetchFirebase = false,
+    required this.feedLimitForThisTier,
+    // this.isMaxFreeLimitReached = false,
+  });
+
+  FeedState copyWith({
+    List<MemoModelPost>? posts,
+    bool? isLoadingInitial,
+    bool? isLoadingMore,
+    String? errorMessage,
+    bool clearErrorMessage = false,
+    int? totalPostCount,
+    bool? isRefreshing,
+    bool? hasReachedCacheEnd,
+    bool? forceFetchFirebase,
+    int? feedLimitForThisTier,
+    // bool? isMaxFreeLimitReached,
+  }) {
+    final uniquePosts = posts != null ? _removeDuplicates(posts) : null;
+    print('FPPR:🔄 FeedState.copyWith called - clearErrorMessage: $clearErrorMessage');
+    print('FPPR:   Current posts: ${this.posts.length}, new posts: ${posts?.length}');
+    return FeedState(
+      ref,
+      posts: uniquePosts ?? this.posts,
+      isLoadingInitialAtTop: isLoadingInitial ?? this.isLoadingInitialAtTop,
+      isLoadingMorePostsAtBottom: isLoadingMore ?? this.isLoadingMorePostsAtBottom,
+      errorMessage: clearErrorMessage ? null : errorMessage ?? this.errorMessage,
+      isRefreshingByUserRequest: isRefreshing ?? this.isRefreshingByUserRequest,
+      totalPostCountInFirebase: totalPostCount ?? this.totalPostCountInFirebase,
+      hasReachedCacheEnd: hasReachedCacheEnd ?? this.hasReachedCacheEnd,
+      forceFetchFirebase: forceFetchFirebase ?? this.forceFetchFirebase,
+      feedLimitForThisTier: feedLimitForThisTier ?? this.feedLimitForThisTier,
+      // isMaxFreeLimitReached: isMaxFreeLimitReached ?? this.isMaxFreeLimitReached,
+    );
+  }
+
+  bool get isMaxFreeLimit {
+    return posts.length >= feedLimitForThisTier;
+  }
+
+  bool get hasMorePosts {
+    final hasMore = posts.length < totalPostCountInFirebase;
+    // print('FPPR:📊 FeedState.hasMorePosts: $hasMore (posts: ${posts.length}, total: $totalPostCountInFirebase)');
+    return hasMore;
+  }
+}
+
+// --- StateNotifier ---
+class FeedPostsNotifier extends StateNotifier<FeedState> {
+  final PostServiceFeed _postService;
+  final FeedPostCache _cacheRepository;
+  final Ref _ref; // Add Ref here
+  int _currentFeedLimit = 0;
+
+  // static const String _lastTotalCountKey = 'last_total_post_count';
+  IsarSharedPreferences? _prefs;
+
+  FeedPostsNotifier(this._ref, this._postService, this._cacheRepository)
+    : _currentFeedLimit = _ref.read(feedLimitProvider),
+      super(FeedState(_ref, feedLimitForThisTier: _ref.read(feedLimitProvider))) {
+    print('FPPR:🚀 FeedPostsNotifier constructor called');
+
+    _ref.listen<int>(feedLimitProvider, (previous, next) {
+      _currentFeedLimit = next;
+      state = state.copyWith(feedLimitForThisTier: _currentFeedLimit);
+      print('FPPR:📊 Feed limit updated: $next');
+
+      bool forceFetchAfterUpgrade = false;
+      if (previous != null && previous < next) forceFetchAfterUpgrade = true;
+      // Optionally trigger a refresh when limit changes
+      fetchInitialPosts(forceFetchFire: forceFetchAfterUpgrade);
+    });
+
+    Future.microtask(() async {
+      print('FPPR:🚀 FeedPostsNotifier constructor called _initSharedPreferences');
+      await _initSharedPreferences();
+      print('FPPR:🚀 FeedPostsNotifier constructor called _initSharedPreferences FINISHED');
+      fetchInitialPosts();
+      print('FPPR:🚀 FeedPostsNotifier constructor called fetchInitialPosts FINISHED');
+    });
+  }
+
+  Future<void> _initSharedPreferences() async {
+    try {
+      _prefs = _ref.read(sharedPreferencesProvider);
+      print('FPPR:💾 SharedPreferences initialized');
+    } catch (e, s) {
+      print('FPPR:❌ SharedPreferences initialization ERROR: $e');
+      _logFeedError("Failed to initialize SharedPreferences", e, s);
+    }
+  }
+
+  @override
+  void dispose() {
+    print('FPPR:♻️ FeedPostsNotifier dispose called');
+    super.dispose();
+  }
+
+  Future<void> fetchInitialPosts({bool forceFetchFire = false}) async {
+    print('FPPR:🔄 fetchInitialPosts called');
+    state = FeedState(
+      feedLimitForThisTier: _currentFeedLimit,
+      _ref,
+      isLoadingInitialAtTop: true,
+      isLoadingMorePostsAtBottom: false,
+      posts: [],
+    ).copyWith(forceFetchFirebase: forceFetchFire);
+    print('FPPR:✅ State reset for initial fetch');
+    try {
+      _cacheRepository.resetLoadedItems();
+      await _fetchData();
+    } catch (e, s) {
+      _handleError("FPPR:❌ _loadInitialData", "Error loading initial data", e, s);
+      try {
+        await _loadFromCache();
+      } catch (ex, st) {
+        _handleError("Fallback", "Failed to load feed please restart the app or check your connection:", ex, st, setState: true);
+      }
+    } finally {
+      state = state.copyWith(isLoadingInitial: false);
+    }
+  }
+
+  Future<void> fetchMorePosts() async {
+    print('FPPR:📥 fetchMorePosts called - isLoadingMore: ${state.isLoadingMorePostsAtBottom}, hasMorePosts: ${state.hasMorePosts}');
+
+    if (state.isLoadingMorePostsAtBottom || !state.hasMorePosts) {
+      print('FPPR:⏸️ fetchMorePosts skipped - condition not met');
+      return;
+    }
+
+    state = resetTemporaryStates().copyWith(isLoadingMore: true, isLoadingInitial: false);
+    print('FPPR:✅ State updated for loading more posts');
+
+    if (hasReachedMaxPostsOfThisLimit()) {
+      return;
+    }
+
+    try {
+      if (state.hasReachedCacheEnd) {
+        await _fetchFromNetwork();
+      } else {
+        await _loadFromCache();
+      }
+    } catch (e, s) {
+      _handleError("fetchMorePosts", "Failed to load more posts:", e, s, setState: true);
+    } finally {
+      state = state.copyWith(isLoadingMore: false);
+    }
+  }
+
+  FeedState resetTemporaryStates() {
+    state = state.copyWith(clearErrorMessage: true, isRefreshing: false);
+    return state;
+  }
+
+  // bool _isFreeLimitReached() {
+  //   final bool reached = state.posts.length >= _ref.read(feedLimitProvider);
+  //   if (reached) {
+  //     print('FPPR:💰 Free plan limit reached: ${state.posts.length}/${_ref.read(feedLimitProvider)}');
+  //     // state = state.copyWith(isMaxFreeLimitReached: true);
+  //   }
+  //   return reached;
+  // }
+
+  Future<void> refreshFeed() async {
+    print('FPPR:🔄 refreshFeed called');
+
+    try {
+      state = resetTemporaryStates().copyWith(isRefreshing: true, isLoadingInitial: true, isLoadingMore: false);
+      await _fetchData();
+      print('FPPR:✅ Refresh completed');
+    } catch (e, s) {
+      _handleError("refreshFeed", "Error during refresh", e, s, setState: true);
+    } finally {
+      state = state.copyWith(isRefreshing: false, isLoadingInitial: false);
+    }
+  }
+
+  void _handleError(String methodName, String description, dynamic error, StackTrace? stackTrace, {bool setState = true}) {
+    print('FPPR:❌ $methodName ERROR: $error');
+    _logFeedError(description, error, stackTrace);
+    if (setState) {
+      state = state.copyWith(errorMessage: "$description: $error");
+    }
+  }
+
+  Future<void> _fetchData() async {
+    // Get current total count from Firebase
+    final int currentTotalCount = await _postService.getTotalPostCount();
+    print('FPPR:📊 Current total post count: $currentTotalCount');
+
+    if (currentTotalCount == -1) {
+      throw Exception('Failed to get total post count');
+    }
+
+    String lastTotalCountKey = 'last_total_post_count$_currentFeedLimit';
+    // Get previous total count from SharedPreferences
+    final int previousTotalCount = _prefs?.getInt(lastTotalCountKey) ?? 0;
+    print('FPPR:📊 Previous total post count: $previousTotalCount');
+
+    // Update stored total count
+    await _prefs?.setInt(lastTotalCountKey, currentTotalCount);
+
+    state = state.copyWith(totalPostCount: currentTotalCount);
+
+    if (state.isRefreshingByUserRequest || state.forceFetchFirebase || state.hasReachedCacheEnd || currentTotalCount > previousTotalCount) {
+      // New posts available - fetch and cache them
+      await _fetchAndCacheNewPosts(previousTotalCount, currentTotalCount, _currentFeedLimit);
+    } else {
+      // No new posts - load from cache
+      await _loadFromCache();
+    }
+  }
+
+  Future<void> _loadFromCache() async {
+    print('FPPR:💾 _loadFromCache');
+
+    // try {
+    // Determine if this is initial load or loading more based on current state
+    final bool isTopLoad = state.isLoadingInitialAtTop || state.isRefreshingByUserRequest;
+
+    // final pageNumber = isTopLoad ? 1 : (state.posts.length ~/ pageSize) + 1;
+    print('FPPR:📄 Loading page from cache (isTopLoad: $isTopLoad)');
+
+    final cachedPosts = await _cacheRepository.getFeedPage(1, _currentFeedLimit);
+    // final cachedPosts = await _cacheRepository.getFeedPage(pageNumber);
+    print('FPPR:💾 Cache result - posts: ${cachedPosts?.length}');
+
+    if (cachedPosts != null && cachedPosts.isNotEmpty) {
+      // Successfully loaded from cache
+      final newPosts = isTopLoad ? cachedPosts : [...state.posts, ...cachedPosts];
+
+      state = state.copyWith(
+        posts: newPosts,
+        isLoadingInitial: false,
+        // hasReachedCacheEnd: cachedPosts.length < pageSize,
+        clearErrorMessage: true,
+      );
+
+      print('FPPR:✅ Loaded ${cachedPosts.length} posts from cache - total: ${state.posts.length}');
+
+      // // If we got less than a full page from cache, we've reached cache end
+      // if (cachedPosts.length < pageSize && state.hasMorePosts) {
+      //   print('FPPR:🏁 Reached end of cache, next load will use network');
+      //   // if (state.posts.length < pageSize) fetchInitialPosts();
+      // }
+    } else {
+      // No posts in cache
+      if (isTopLoad) {
+        print('FPPR:🌐 No cache available, fetching from network');
+        state = state.copyWith(isLoadingInitial: true, clearErrorMessage: true, totalPostCount: 0);
+        await _fetchFromNetwork();
+      } else {
+        // Loading more but cache is empty
+        state = state.copyWith(hasReachedCacheEnd: true);
+        print('FPPR:🏁 No more posts in cache');
+      }
+    }
+  }
+
+  Future<List<MemoModelPost>?> _fetchPostsFromNetworkToFeedTheCache({required int limit, String? postId}) async {
+    print('FPPR:🌐 _fetchPostsFromNetwork - limit: $limit, postId: ${postId != null}');
+    if (hasReachedMaxPostsOfThisLimit() && !state.isRefreshingByUserRequest) {
+      print('FPPR:🌐 _fetchPostsFromNetwork - state.totalPostCount >= maxLoadItems: ${state.posts.length} >= ${_currentFeedLimit}');
+      return null;
+    }
+
+    state = state.copyWith(isRefreshing: false);
+
+    try {
+      final newPosts = await _postService
+          .getPostsPaginated(limit: limit == 0 ? 20 : limit, postId: postId, mutedCreators: _ref.read(muteCreatorProvider))
+          .timeout(Duration(seconds: 15));
+
+      print('FPPR:🌐 Network fetch completed - posts: ${newPosts.length}');
+
+      if (newPosts.isNotEmpty) {
+        await _cacheRepository.saveFeedPosts(newPosts);
+        print('FPPR:💾 Cached ${newPosts.length} posts from network');
+      }
+
+      return newPosts;
+    } catch (e, s) {
+      _handleError("_fetchPostsFromNetwork", "Error fetching posts from network", e, s);
+      rethrow;
+    }
+  }
+
+  bool hasReachedMaxPostsOfThisLimit() => state.posts.length >= _currentFeedLimit;
+
+  Future<void> _fetchAndCacheNewPosts(int previousCount, int currentCount, int limit) async {
+    print('FPPR:🔄 _fetchAndCacheNewPosts - previous: $previousCount, current: $currentCount');
+
+    final int newPostsCount = currentCount - previousCount;
+    print('FPPR:📥 Fetching $newPostsCount new posts from Firebase');
+    print('FPPR:📥 Fetching as has reached end of cache ${state.hasReachedCacheEnd}');
+
+    try {
+      final newPosts = await _fetchPostsFromNetworkToFeedTheCache(
+        limit: (previousCount == 0 || state.hasReachedCacheEnd || state.forceFetchFirebase) ? limit * 2 : newPostsCount,
+        postId: null,
+      );
+      print('FPPR:🌐 New posts fetched: ${newPosts?.length ?? 0}');
+      await _loadFromCache();
+    } catch (e, s) {
+      _handleError("_fetchAndCacheNewPosts", "Error fetching and caching new posts", e, s, setState: false);
+      throw e;
+    }
+  }
+
+  Future<void> _fetchFromNetwork() async {
+    print('FPPR:🌐 _fetchFromNetwork - isLoadingInitial: ${state.isLoadingInitialAtTop}');
+
+    try {
+      String? lastPostId;
+      if (!state.isLoadingInitialAtTop && state.posts.isNotEmpty) {
+        final lastPost = state.posts.last;
+        if (lastPost.id != null) {
+          print('FPPR:📄 Using last post ID as cursor: ${lastPost.id}');
+          lastPostId = lastPost.id!;
+        }
+      }
+
+      final newPosts = await _fetchPostsFromNetworkToFeedTheCache(limit: _currentFeedLimit * 2, postId: lastPostId);
+
+      if (newPosts != null && newPosts.isNotEmpty) {
+        await _loadFromCache();
+      } else {
+        state = state.copyWith(hasReachedCacheEnd: true);
+        print('FPPR:🏁 No more posts available from network');
+      }
+    } catch (e, s) {
+      _handleError("_fetchFromNetwork", "Error fetching from network", e, s, setState: true);
+    }
+  }
+}
+
+// --- Provider Definition ---
+final feedPostsProvider = StateNotifierProvider<FeedPostsNotifier, FeedState>((ref) {
+  print('FPPR:🏭 feedPostsProvider creating FeedPostsNotifier');
+  return FeedPostsNotifier(
+    ref, // Pass ref here
+    ref.read(postServiceFeedProvider),
+    ref.read(feedPostCacheProvider),
+  );
+});
+
+// Helper for logging
+void _logFeedError(String message, [dynamic error, StackTrace? stackTrace]) {
+  print('FPPR: $message ${error != null ? '- $error' : ''}${stackTrace != null ? '\n$stackTrace' : ''}');
+}
+
+==== END: lib/provider/feed_posts_provider.dart ====
+
+================================================================
+==== FILE [189/340]: lib/provider/isar_provider.dart (4124 bytes)
+================================================================
+// import 'package:flutter_riverpod/flutter_riverpod.dart';
+// import 'package:isar_community/isar.dart';
+// import 'package:mahakka/memo/isar/memo_model_creator_db.dart';
+// import 'package:path_provider/path_provider.dart';
+//
+// import '../memo/isar/cached_translation_db.dart';
+// import '../memo/isar/isar_shared_preferences_model.dart';
+// import '../memo/isar/memo_model_post_db.dart';
+//
+// final _isarInstanceProvider = Provider<Future<Isar>>((ref) async {
+//   final dir = await getApplicationDocumentsDirectory();
+//   return Isar.open(
+//     [MemoModelCreatorDbSchema, MemoModelPostDbSchema, CachedTranslationDbSchema, IsarPreferenceSchema],
+//     directory: dir.path,
+//     name: 'mahakka_mka',
+//     maxSizeMiB: 144,
+//   );
+// });
+//
+// final unifiedIsarProvider = FutureProvider<Isar>((ref) async {
+//   return ref.read(_isarInstanceProvider);
+// });
+//
+// // // Updated isar_provider.dart with optimized settings
+// // final unifiedIsarProvider = FutureProvider<Isar>((ref) async {
+// //   final dir = await getApplicationDocumentsDirectory();
+// //   return await Isar.open(
+// //     [MemoModelCreatorDbSchema, MemoModelPostDbSchema, CachedTranslationDbSchema, IsarPreferenceSchema],
+// //     directory: dir.path,
+// //     name: 'mahakka_mka',
+// //     maxSizeMiB: 144, // 256MB per database
+// //     // compactOnLaunch: const CompactCondition(
+// //     //   minFileSize: 50 * 1024 * 1024, // 50MB minimum file size
+// //     //   minBytes: 10 * 1024 * 1024, // Free at least 10MB
+// //     //   minRatio: 1.5, // Compact if we can reduce size by 33%
+// //     // ),
+// //   );
+// // });
+//
+// // // Updated isar_provider.dart with optimized settings
+// // final creatorIsarProvider = FutureProvider<Isar>((ref) async {
+// //   final dir = await getApplicationDocumentsDirectory();
+// //   return await Isar.open(
+// //     [MemoModelCreatorDbSchema],
+// //     directory: dir.path,
+// //     name: 'creators',
+// //     maxSizeMiB: 18, // 256MB per database
+// //     // compactOnLaunch: const CompactCondition(
+// //     //   minFileSize: 50 * 1024 * 1024, // 50MB minimum file size
+// //     //   minBytes: 10 * 1024 * 1024, // Free at least 10MB
+// //     //   minRatio: 1.5, // Compact if we can reduce size by 33%
+// //     // ),
+// //   );
+// // });
+// //
+// // final translationIsarProvider = FutureProvider<Isar>((ref) async {
+// //   final dir = await getApplicationDocumentsDirectory();
+// //   return await Isar.open(
+// //     [CachedTranslationDbSchema],
+// //     directory: dir.path,
+// //     name: 'translations',
+// //     maxSizeMiB: 9, // Smaller since translations are smaller
+// //     // compactOnLaunch: const CompactCondition(
+// //     //   minFileSize: 20 * 1024 * 1024, // 20MB minimum file size
+// //     //   minBytes: 5 * 1024 * 1024, // Free at least 5MB
+// //     //   minRatio: 2.0, // Compact if we can halve the size
+// //     // ),
+// //   );
+// // });
+// //
+// // final feedPostsIsarProvider = FutureProvider<Isar>((ref) async {
+// //   final dir = await getApplicationDocumentsDirectory();
+// //   return await Isar.open(
+// //     [MemoModelPostDbSchema],
+// //     directory: dir.path,
+// //     name: 'feed_posts',
+// //     maxSizeMiB: 36, // Larger for feed posts
+// //     // compactOnLaunch: const CompactCondition(
+// //     //   minFileSize: 100 * 1024 * 1024, // 100MB minimum file size
+// //     //   minBytes: 25 * 1024 * 1024, // Free at least 25MB
+// //     //   minRatio: 1.8, // Compact if we can reduce by 45%
+// //     // ),
+// //   );
+// // });
+// //
+// // final profilePostsIsarProvider = FutureProvider<Isar>((ref) async {
+// //   final dir = await getApplicationDocumentsDirectory();
+// //   return await Isar.open(
+// //     [MemoModelPostDbSchema],
+// //     directory: dir.path,
+// //     name: 'profile_posts',
+// //     maxSizeMiB: 36,
+// //     // compactOnLaunch: const CompactCondition(
+// //     //   minFileSize: 50 * 1024 * 1024, // 50MB minimum file size
+// //     //   minBytes: 10 * 1024 * 1024, // Free at least 10MB
+// //     //   minRatio: 1.7, // Compact if we can reduce by 41%
+// //     // ),
+// //   );
+// // });
+
+==== END: lib/provider/isar_provider.dart ====
+
+================================================================
+==== FILE [190/340]: lib/provider/media_selection_notifier.dart (699 bytes)
+================================================================
+// media_selection_notifier.dart
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
+
+import '../widgets/media_type_selector.dart';
+import 'media_selection_state.dart';
+
+class MediaSelectionNotifier extends StateNotifier<MediaSelectionState> {
+  MediaSelectionNotifier() : super(const MediaSelectionState());
+
+  void selectMediaType(MediaType mediaType) {
+    state = state.copyWith(lastSelectedMediaType: mediaType);
+  }
+
+  void clearSelection() {
+    state = state.copyWith(lastSelectedMediaType: null);
+  }
+}
+
+final mediaSelectionProvider = StateNotifierProvider<MediaSelectionNotifier, MediaSelectionState>((ref) => MediaSelectionNotifier());
+
+==== END: lib/provider/media_selection_notifier.dart ====
+
+================================================================
+==== FILE [191/340]: lib/provider/media_selection_state.dart (391 bytes)
+================================================================
+// media_selection_state.dart
+import '../widgets/media_type_selector.dart';
+
+class MediaSelectionState {
+  final MediaType? lastSelectedMediaType;
+
+  const MediaSelectionState({this.lastSelectedMediaType});
+
+  MediaSelectionState copyWith({MediaType? lastSelectedMediaType}) {
+    return MediaSelectionState(lastSelectedMediaType: lastSelectedMediaType ?? this.lastSelectedMediaType);
+  }
+}
+
+==== END: lib/provider/media_selection_state.dart ====
+
+================================================================
+==== FILE [192/340]: lib/provider/mute_creator_provider.dart (5316 bytes)
+================================================================
+// mute_creator_provider.dart
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
+import 'package:mahakka/memo/isar/isar_shared_preferences.dart';
+import 'package:mahakka/provider/user_provider.dart';
+import 'package:mahakka/providers/token_limits_provider.dart';
+import 'package:mahakka/utils/snackbar.dart';
+
+import '../main.dart';
+import '../memo/model/memo_model_creator.dart';
+import '../repositories/creator_repository.dart';
+import 'feed_posts_provider.dart';
+
+final muteCreatorProvider = StateNotifierProvider<MuteCreatorNotifier, List<String>>((ref) {
+  return MuteCreatorNotifier(ref);
+});
+// Add this provider
+final muteCreatorInitializerProvider = FutureProvider<void>((ref) async {
+  final user = ref.watch(userProvider);
+  final prefs = ref.read(sharedPreferencesProvider);
+
+  if (user != null) {
+    Future.microtask(() {
+      ref.read(muteCreatorProvider.notifier).initialize(prefs, user.id);
+    });
+  }
+});
+// New async provider that loads creator objects
+final mutedCreatorsWithDetailsProvider = FutureProvider<List<MemoModelCreator>>((ref) async {
+  final mutedCreatorIds = ref.watch(muteCreatorProvider);
+  final creatorRepository = ref.read(creatorRepositoryProvider);
+
+  final List<MemoModelCreator> creators = [];
+
+  for (final creatorId in mutedCreatorIds) {
+    try {
+      final creator = await creatorRepository.getCreator(creatorId);
+      if (creator != null) {
+        creators.add(creator);
+      }
+    } catch (e) {
+      print('❌ Failed to load creator $creatorId: $e');
+      // Continue with other creators even if one fails
+    }
+  }
+
+  return creators;
+});
+
+class MuteCreatorNotifier extends StateNotifier<List<String>> {
+  MuteCreatorNotifier(this.ref) : super(["fakeId"]);
+  static const String _mutedCreatorsKey = 'muted_creators';
+  bool _isInitialized = false;
+  Ref ref;
+
+  // Call this during app initialization - must be called before using the provider
+  Future<void> initialize(IsarSharedPreferences prefs, String userId) async {
+    if (_isInitialized) {
+      print('ℹ️ MuteCreator: Already initialized');
+      return;
+    }
+
+    try {
+      final mutedCreators = prefs.getStringList(_mutedCreatorsKey + userId) ?? [];
+      state = mutedCreators;
+      _isInitialized = true;
+      print('✅ MuteCreator: Initialized with ${mutedCreators.length} muted creators');
+    } catch (e) {
+      print('❌ MuteCreator: Failed to initialize muted creators: $e');
+      state = [];
+      _isInitialized = true; // Mark as initialized even on error to prevent repeated attempts
+    }
+  }
+
+  // Mute a creator
+  Future<void> muteCreator(String creatorId, {Function()? onMuteSuccess, Function()? onMuteLimitReached}) async {
+    if (state.contains(creatorId)) {
+      return; // Already muted
+    }
+    String userId = ref.read(userProvider)!.id;
+
+    try {
+      final newMutedCreators = [...state, creatorId];
+
+      TokenLimitEnum tokenLimitEnum = ref.read(currentTokenLimitEnumProvider);
+      if (tokenLimitEnum.muteLimit < newMutedCreators.length) {
+        ref.read(snackbarServiceProvider).showTranslatedSnackBar(tokenLimitEnum.muteLimitText, type: SnackbarType.error);
+        onMuteLimitReached?.call();
+        return;
+      }
+
+      final prefs = ref.read(sharedPreferencesProvider);
+      await prefs.setStringList(_mutedCreatorsKey + userId, newMutedCreators);
+
+      state = newMutedCreators;
+      ref.read(feedPostsProvider.notifier).fetchInitialPosts();
+      ref.read(snackbarServiceProvider).showTranslatedSnackBar("Feed updated, mute filter applied", type: SnackbarType.success);
+      onMuteSuccess?.call();
+      print('✅ MuteCreator: Muted creator: $creatorId');
+    } catch (e) {
+      print('❌ MuteCreator: Failed to mute creator: $e');
+      throw Exception('Failed to mute creator');
+    }
+  }
+
+  // Debounce timer for unmute operations
+  Timer? _unmuteDebounceTimer;
+
+  // Unmute a creator
+  Future<void> unmuteCreator(String creatorId) async {
+    if (!state.contains(creatorId)) {
+      return; // Not muted
+    }
+    String userId = ref.read(userProvider)!.id;
+
+    try {
+      final newMutedCreators = state.where((id) => id != creatorId).toList();
+      final prefs = ref.read(sharedPreferencesProvider);
+      await prefs.setStringList(_mutedCreatorsKey + userId, newMutedCreators);
+      state = newMutedCreators;
+
+      _unmuteDebounceTimer?.cancel();
+      _unmuteDebounceTimer = Timer(const Duration(seconds: 6), () {
+        ref.read(feedPostsProvider.notifier).fetchInitialPosts(forceFetchFire: true);
+        ref.read(snackbarServiceProvider).showTranslatedSnackBar("Updating feed, applieng mute filter", type: SnackbarType.success);
+        print('🔄 MuteCreator: Debounced feed refresh triggered after unmute');
+      });
+
+      print('✅ MuteCreator: Unmuted creator: $creatorId (feed refresh scheduled in 6 seconds)');
+    } catch (e) {
+      print('❌ MuteCreator: Failed to unmute creator: $e');
+      throw Exception('Failed to unmute creator');
+    }
+  }
+
+  // Check if a creator is muted
+  bool isCreatorMuted(String creatorId) {
+    return state.contains(creatorId);
+  }
+
+  // Get all muted creators
+  List<String> get mutedCreators => state;
+
+  // Check if provider has been initialized
+  bool get isInitialized => _isInitialized;
+}
+
+==== END: lib/provider/mute_creator_provider.dart ====
+
+================================================================
+==== FILE [193/340]: lib/provider/popularity_score_cache.dart (5769 bytes)
+================================================================
+// Add this to post_cache_repository.dart
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:isar_community/isar.dart';
+import 'package:mahakka/provider/post_update_provider.dart';
+import 'package:mahakka/provider/user_provider.dart';
+
+import '../main.dart';
+import '../memo/isar/memo_model_post_db.dart';
+import '../memo/model/memo_model_post.dart';
+import '../memo/model/memo_model_user.dart';
+
+final popularityScoreCacheProvider = Provider((ref) => PopularityScoreCache(ref));
+
+class PopularityScoreCache {
+  final Ref ref;
+
+  PopularityScoreCache(this.ref) {
+    print('🔄 PSC: PopularityScoreCache constructor called');
+  }
+
+  final scoreCache = <String, int>{};
+  final _lastUpdateTimes = <String, DateTime>{};
+  static const Duration _maxCacheAge = Duration(minutes: 15);
+
+  int? getFromPopularityCache(String postId) {
+    final lastUpdate = _lastUpdateTimes[postId];
+    if (lastUpdate == null || DateTime.now().difference(lastUpdate) > _maxCacheAge) {
+      scoreCache.remove(postId);
+      _lastUpdateTimes.remove(postId);
+      return null;
+    }
+    return scoreCache[postId];
+  }
+
+  void putInPopularityCache(String postId, int score) {
+    scoreCache[postId] = score;
+    _lastUpdateTimes[postId] = DateTime.now();
+  }
+
+  Future<void> updatePopularityScore(String postId, {int tipAmount = 0, MemoModelPost? scrapedPost, bool saveToFirebase = false}) async {
+    print('📊 PSC: updatePopularityScore called for post: $postId');
+
+    // Get ALL cached posts with this postId (both feed and profile)
+    final posts = await _getAllPostsById(postId);
+    if (posts.isEmpty) {
+      print('❌ PSC: Post not found for popularity update: $postId');
+      return;
+    }
+
+    final TipReceiver receiver = ref.read(userProvider)!.tipReceiver;
+    if (receiver == TipReceiver.app) {
+      print('ℹ️ PSC: Receiver is app, skipping popularity update');
+      return;
+    }
+
+    final (int burnAmount, int creatorAmount) = receiver.calculateAmounts(tipAmount);
+    final int creatorTipAmount = creatorAmount;
+
+    // Update all found posts (both feed and profile instances)
+    for (final post in posts) {
+      int newScore;
+      if (scrapedPost == null) {
+        print("⚠️ PSC: UPDATE POPULARITY FETCH UP TO DATE SCORE FAILED");
+        newScore = post.popularityScore + creatorTipAmount;
+      } else {
+        newScore = scrapedPost.popularityScore + creatorTipAmount;
+      }
+
+      print('📊 PSC: Updating popularity score from ${post.popularityScore} to $newScore for postType: ${post.postType}');
+
+      putInPopularityCache(postId, newScore);
+
+      final updatedPost = post.copyWith(popularityScore: newScore);
+      await _updatePostInDatabase(updatedPost);
+
+      ref.read(postPopularityProvider.notifier).updatePopularityScore(postId, newScore);
+    }
+    print('✅ PSC: Popularity score update completed for post: $postId');
+  }
+
+  // --- Optimized Post Retrieval with Composite Index ---
+
+  /// Get ALL posts with the given postId (both feed and profile types)
+  /// Uses composite index for efficient lookup
+  Future<List<MemoModelPost>> _getAllPostsById(String postId) async {
+    print('🔍 PSC: _getAllPostsById called for: $postId');
+
+    final isar = ref.read(isarProvider);
+
+    // This query uses the composite index for postId lookup
+    // Returns both feed and profile posts with the same postId
+    final postsDb = await isar.memoModelPostDbs
+        .where()
+        .postIdEqualToAnyPostType(postId) // Uses composite index, returns both types
+        .findAll();
+
+    if (postsDb.isNotEmpty) {
+      print('💾 PSC: Found ${postsDb.length} posts in disk cache: $postId');
+      return postsDb.map((db) => _enhancePostWithLatestPopularity(db.toAppModel())).toList();
+    }
+
+    print('❌ PSC: Post not found in cache: $postId');
+    return [];
+  }
+
+  /// Update a specific post in the database using composite key
+  Future<void> _updatePostInDatabase(MemoModelPost post) async {
+    if (post.id == null) {
+      print('❌ PSC: Cannot update post with null ID');
+      return;
+    }
+
+    if (post.postType == null) {
+      print('🚨 PSC: CRITICAL - postType is null for post ${post.id}. This should never happen!');
+      throw StateError('Post type must be set for database operations. Post: ${post.id}');
+    }
+
+    final isar = ref.read(isarProvider);
+
+    try {
+      await isar.writeTxn(() async {
+        // Find the exact post using composite lookup (postId + postType)
+        final existingPost = await isar.memoModelPostDbs.where().postIdPostTypeEqualTo(post.id!, post.postType!).findFirst();
+
+        if (existingPost != null) {
+          final updatedDb = MemoModelPostDb.fromAppModel(
+            post,
+            postType: PostTypes.fromId(post.postType!), // Guaranteed to be non-null
+          )..id = existingPost.id; // CRITICAL: Preserve the database ID;
+
+          await isar.memoModelPostDbs.put(updatedDb);
+          print('💾 PSC: Updated post in database: ${post.id} (type: ${post.postType})');
+        } else {
+          print('⚠️ PSC: Post not found for update: ${post.id} (type: ${post.postType})');
+        }
+      });
+    } catch (e) {
+      print('❌ PSC: Failed to update post in database: $e');
+      rethrow; // Let the error propagate for proper error handling
+    }
+  }
+
+  /// Enhance post with latest popularity score from memory cache
+  MemoModelPost _enhancePostWithLatestPopularity(MemoModelPost post) {
+    if (post.id == null) return post;
+
+    final latestScore = getFromPopularityCache(post.id!);
+    if (latestScore != null && latestScore != post.popularityScore) {
+      print('📊 PSC: Enhancing post ${post.id} with latest popularity: $latestScore');
+      return post.copyWith(popularityScore: latestScore);
+    }
+    return post;
+  }
+}
+
+==== END: lib/provider/popularity_score_cache.dart ====
+
+================================================================
+==== FILE [194/340]: lib/provider/post_update_provider.dart (1557 bytes)
+================================================================
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
+import 'package:mahakka/memo/scraper/memo_post_scraper.dart';
+import 'package:mahakka/provider/popularity_score_cache.dart';
+
+// Provider to track popularity score updates for individual posts
+final postPopularityProvider = StateNotifierProvider<PostPopularityNotifier, Map<String, int>>((ref) {
+  return PostPopularityNotifier(ref);
+});
+
+class PostPopularityNotifier extends StateNotifier<Map<String, int>> {
+  final Ref ref;
+
+  PostPopularityNotifier(this.ref) : super({});
+
+  Future<void> fetchPopularityScore(String postId) async {
+    var popularityCache = ref.read(popularityScoreCacheProvider);
+    // Check cache first
+    final cachedScore = popularityCache.getFromPopularityCache(postId);
+    if (cachedScore != null) {
+      state = {...state, postId: cachedScore};
+      return;
+    }
+
+    try {
+      final scrapedPost = await MemoPostScraper().fetchAndParsePost(postId, filterOn: false);
+      if (scrapedPost != null) {
+        popularityCache.putInPopularityCache(postId, scrapedPost.popularityScore);
+        state = {...state, postId: scrapedPost.popularityScore};
+      }
+    } catch (error) {
+      print('Error fetching popularity score for post $postId: $error');
+    }
+  }
+
+  void updatePopularityScore(String postId, int newScore) {
+    var popularityCache = ref.read(popularityScoreCacheProvider);
+    popularityCache.putInPopularityCache(postId, newScore);
+    state = {...state, postId: newScore};
+  }
+}
+
+==== END: lib/provider/post_update_provider.dart ====
+
+================================================================
+==== FILE [195/340]: lib/provider/profile_balance_provider.dart (12419 bytes)
+================================================================
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/memo/model/memo_model_creator.dart';
+import 'package:mahakka/provider/profile_data_model_provider.dart';
+import 'package:mahakka/repositories/creator_repository.dart';
+
+import '../providers/token_limits_provider.dart';
+
+final profileBalanceProvider =
+NotifierProvider<ProfileBalanceProvider, void>(ProfileBalanceProvider.new);
+
+class ProfileBalanceProvider extends Notifier<void> {
+  // Balance-related timers only
+  Timer? _balanceRefreshTimer;
+  Timer? _qrDialogRefreshTimer;
+  final Duration _refreshBalanceInterval = Duration(seconds: kDebugMode ? 60 : 6);
+  final Duration _qrRefreshInterval = Duration(seconds: kDebugMode ? 30 : 3);
+  bool _isQrDialogOpen = false;
+  bool _isQrCashtokenMode = false;
+
+  // Debug mode
+  final bool _debugMode = kDebugMode;
+
+  @override
+  void build() {
+    _print('🔄 PBP: 🏗️ ProfileBalanceProvider build() called');
+    ref.onDispose(() {
+      _print('🗑️ PBP: ♻️ ProfileBalanceProvider disposed - stopping timers');
+      stopBalanceTimers();
+    });
+    // NOTE: do NOT call startAutoRefreshBalanceProfile() here.
+    // Starting a periodic timer inside build() creates a circular dependency
+    // with profileDataNotifier (timer → refreshBalances → profileDataNotifier
+    // → ... → profileBalanceProvider). Timers are started from the widget
+    // that needs them instead. See startAutoRefreshBalanceProfile() below.
+  }
+
+  // Encapsulated print method
+  void _print(String message) {
+    if (_debugMode) {
+      print(message);
+    }
+  }
+
+  // Balance-related methods only
+  void stopBalanceTimers() {
+    _print('⏹️ PBP: ⏰ Stopping all balance timers');
+    _print(
+      '📊 PBP: 📈 Timer states before stop - Balance: ${_balanceRefreshTimer != null ? "RUNNING" : "STOPPED"}, QR: ${_qrDialogRefreshTimer != null ? "RUNNING" : "STOPPED"}',
+    );
+
+    _stopProfileRefreshTimer();
+    _stopQrDialogTimer();
+
+    _print('✅ PBP: ⏰ All timers stopped successfully');
+  }
+
+  Future<void> refreshBalances() async {
+    _print('🔄 PBP: 💰 refreshBalances() called');
+    _print('🌳 PBP: 📍 Execution path: refreshBalances() → getCreator() → refreshBalances() → notifyStateUpdateCreator()');
+
+    final profileId = ref.read(currentProfileIdProvider);
+    _print('👤 PBP: 🔍 Current profile ID: ${profileId ?? "NULL"}');
+
+    if (profileId != null && profileId.isNotEmpty) {
+      _print('✅ PBP: 👤 Valid profile ID found, proceeding with balance refresh');
+      var creatorRepository = ref.read(creatorRepositoryProvider);
+      _print('🔧 PBP: 🛠️ Creator repository obtained');
+
+      final creator = await creatorRepository.getCreator(profileId, saveToFirebase: false);
+      _print('👤 PBP: 🔍 Creator fetched: ${creator != null ? "SUCCESS" : "FAILED"}');
+
+      if (creator != null) {
+        _print('🔄 PBP: 💾 Starting balance refresh for creator: ${creator.id}');
+        await creator.refreshBalances(ref, creatorRepository);
+        _print('✅ PBP: 💰 Balance refresh completed for creator: ${creator.id}');
+      } else {
+        _print('❌ PBP: 👤 Creator is null, skipping balance refresh');
+      }
+
+      _print('📢 PBP: 🔄 Notifying state update for creator');
+      ref.read(profileDataNotifier.notifier).notifyStateUpdateCreator(c: creator);
+      _print('📢 PBP: 🔄 Notifying creator repository of update');
+      ref.read(creatorRepositoryProvider).notifyCreatorUpdated(profileId, creator);
+      _print('📢 PBP: 🔄 Invalidating creator repository');
+      ref.invalidate(creatorRepositoryProvider);
+
+      _print('📢 PBP: 🔄 Handling token limits update');
+      ref.read(tokenLimitsProvider.notifier).handleCreatorUpdateOnlyIfOwnCreator(creator);
+      _print('✅ PBP: 📢 All notifications sent');
+    } else {
+      _print('❌ PBP: 👤 No valid profile ID, skipping balance refresh');
+    }
+
+    _print('✅ PBP: 💰 refreshBalances() completed');
+  }
+
+  Future<MemoModelCreator?> refreshMahakkaBalance(String profileId) async {
+    _print('🔄 PBP: 🪙 refreshMahakkaBalance() called for profile: $profileId');
+    _print('🌳 PBP: 📍 Execution path: refreshMahakkaBalance() → getCreator() → refreshBalanceMahakka()');
+
+    final creator = await ref.read(creatorRepositoryProvider).getCreator(profileId, saveToFirebase: false);
+    _print('👤 PBP: 🔍 Creator fetched for Mahakka balance: ${creator != null ? "SUCCESS" : "FAILED"}');
+
+    if (creator != null && creator.hasRegisteredAsUserFixed) {
+      _print('✅ PBP: 👤 Creator is registered user, refreshing Mahakka balance');
+      await creator.refreshBalanceMahakka(ref);
+      _print('✅ PBP: 🪙 Mahakka balance refresh completed');
+      return creator;
+    } else {
+      if (creator == null) {
+        _print('❌ PBP: 👤 Creator is null, cannot refresh Mahakka balance');
+      } else {
+        _print(
+          '❌ PBP: 👤 Creator not registered as user (hasRegisteredAsUserFixed: ${creator.hasRegisteredAsUserFixed}), skipping Mahakka balance refresh',
+        );
+      }
+      return null;
+    }
+  }
+
+  Future<MemoModelCreator?> refreshMemoBalance(String profileId) async {
+    _print('🔄 PBP: 📝 refreshMemoBalance() called for profile: $profileId');
+    _print('🌳 PBP: 📍 Execution path: refreshMemoBalance() → getCreator() → refreshBalanceMemo()');
+
+    final creator = await ref.read(creatorRepositoryProvider).getCreator(profileId, saveToFirebase: false);
+    _print('👤 PBP: 🔍 Creator fetched for Memo balance: ${creator != null ? "SUCCESS" : "FAILED"}');
+
+    if (creator != null) {
+      _print('✅ PBP: 👤 Creator found, refreshing Memo balance');
+      await creator.refreshBalanceMemo(ref);
+      _print('✅ PBP: 📝 Memo balance refresh completed');
+      return creator;
+    } else {
+      _print('❌ PBP: 👤 Creator is null, cannot refresh Memo balance');
+      return null;
+    }
+  }
+
+  void startQrDialogRefresh(bool isCashtokenMode, String profileId) {
+    _print('🔄 PBP: 📱 startQrDialogRefresh() called');
+    _print('⚙️ PBP: 🔧 Parameters - isCashtokenMode: $isCashtokenMode, profileId: $profileId');
+    _print('🌳 PBP: 📍 Execution path: startQrDialogRefresh() → _stopQrDialogTimer() → Timer.periodic() → _refreshQrDialogBalance()');
+
+    _isQrDialogOpen = true;
+    _isQrCashtokenMode = isCashtokenMode;
+    _print('📱 PBP: 🎯 QR Dialog state - Open: $_isQrDialogOpen, CashtokenMode: $_isQrCashtokenMode');
+
+    _stopQrDialogTimer();
+    _print('⏹️ PBP: ⏰ Previous QR timer stopped');
+
+    _qrDialogRefreshTimer = Timer.periodic(_qrRefreshInterval, (_) {
+      _print('🔄 PBP: 🔄 QR Dialog timer tick - Open: $_isQrDialogOpen');
+      if (_isQrDialogOpen) {
+        _print('✅ PBP: 🎯 Conditions met, refreshing QR dialog balance');
+        _refreshQrDialogBalance(profileId);
+      } else {
+        _print('❌ PBP: 🚫 Conditions not met - QR dialog closed or context unmounted');
+      }
+    });
+
+    _print('✅ PBP: ⏰ QR Dialog refresh timer started with interval: ${_qrRefreshInterval.inSeconds}s');
+    _refreshQrDialogBalance(profileId);
+    _print('✅ PBP: 📱 startQrDialogRefresh() completed');
+  }
+
+  void stopQrDialogRefresh() {
+    _print('🔄 PBP: 📱 stopQrDialogRefresh() called');
+    _print('🌳 PBP: 📍 Execution path: stopQrDialogRefresh() → _stopQrDialogTimer()');
+
+    _isQrDialogOpen = false;
+    _print('📱 PBP: 🎯 QR Dialog state set to closed');
+
+    _stopQrDialogTimer();
+    _print('✅ PBP: 📱 stopQrDialogRefresh() completed');
+  }
+
+  void setQrDialogMode(bool isCashtokenMode, String profileId) {
+    _print('🔄 PBP: ⚙️ setQrDialogMode() called');
+    _print('⚙️ PBP: 🔧 New mode - isCashtokenMode: $isCashtokenMode, profileId: $profileId');
+    _print('🌳 PBP: 📍 Execution path: setQrDialogMode() → _refreshQrDialogBalance()');
+
+    _isQrCashtokenMode = isCashtokenMode;
+    _print('📱 PBP: 🎯 QR Dialog mode updated to CashtokenMode: $_isQrCashtokenMode');
+
+    _refreshQrDialogBalance(profileId);
+    _print('✅ PBP: ⚙️ setQrDialogMode() completed');
+  }
+
+  void _refreshQrDialogBalance(String profileId) async {
+    _print('🔄 PBP: 📱 _refreshQrDialogBalance() called');
+    _print('📱 PBP: 🎯 Current state - QR Dialog Open: $_isQrDialogOpen');
+
+    if (!_isQrDialogOpen) {
+      _print('❌ PBP: 🚫 Conditions not met for QR dialog refresh');
+      return;
+    }
+
+    _print('✅ PBP: 🎯 Conditions met, proceeding with QR balance refresh');
+    MemoModelCreator? creator;
+
+    if (_isQrCashtokenMode) {
+      _print('🔄 PBP: 🪙 Refreshing Mahakka balance for QR dialog');
+      creator = await refreshMahakkaBalance(profileId);
+    } else {
+      _print('🔄 PBP: 📝 Refreshing Memo balance for QR dialog');
+      creator = await refreshMemoBalance(profileId);
+    }
+
+    _print('👤 PBP: 🔍 QR Dialog balance refresh result - Creator: ${creator != null ? "SUCCESS" : "NULL"}');
+
+    _print('📢 PBP: 🔄 Invalidating creator repository');
+    ref.invalidate(creatorRepositoryProvider);
+
+    _print('📢 PBP: 🔄 Notifying profile data state update');
+    ref.read(profileDataNotifier.notifier).notifyStateUpdateCreator();
+
+    _print('📢 PBP: 🔄 Notifying creator repository of update');
+    ref.read(creatorRepositoryProvider).notifyCreatorUpdated(profileId, creator);
+
+    _print('📢 PBP: 🔄 Handling token limits update');
+    ref.read(tokenLimitsProvider.notifier).handleCreatorUpdateOnlyIfOwnCreator(creator);
+
+    _print('✅ PBP: 📱 _refreshQrDialogBalance() completed');
+  }
+
+  void _stopQrDialogTimer() {
+    _print('🔄 PBP: ⏰ _stopQrDialogTimer() called');
+    _print('📊 PBP: 📈 QR Timer state before stop: ${_qrDialogRefreshTimer != null ? "RUNNING" : "STOPPED"}');
+
+    _qrDialogRefreshTimer?.cancel();
+    _qrDialogRefreshTimer = null;
+
+    _print('✅ PBP: ⏰ QR Dialog timer stopped');
+  }
+
+  void startAutoRefreshBalanceProfile() {
+    _print('🔄 PBP: ▶️ startAutoRefreshBalanceProfile() called');
+    _print('🌳 PBP: 📍 Execution path: startAutoRefreshBalanceProfile() → _stopProfileRefreshTimer() → _startBalanceRefreshTimerProfile()');
+
+    _stopProfileRefreshTimer();
+    _startBalanceRefreshTimerProfile();
+    _print('✅ PBP: ▶️ startAutoRefreshBalanceProfile() completed');
+  }
+
+  void _startBalanceRefreshTimerProfile() {
+    _print('🔄 PBP: ⏰ _startBalanceRefreshTimerProfile() called');
+    _print('📊 PBP: 📈 Balance Timer state before start: ${_balanceRefreshTimer != null ? "RUNNING" : "STOPPED"}');
+
+    _balanceRefreshTimer?.cancel();
+    _balanceRefreshTimer = Timer.periodic(_refreshBalanceInterval, (_) async {
+      _print('🔄 PBP: 🔄 Profile balance timer tick');
+      await _refreshBalancesPeriodicallyOnProfile();
+    });
+
+    _print('✅ PBP: ⏰ Profile balance refresh timer started with interval: ${_refreshBalanceInterval.inSeconds}s');
+  }
+
+  void _stopProfileRefreshTimer() {
+    _print('🔄 PBP: ⏰ _stopProfileRefreshTimer() called');
+    _print('📊 PBP: 📈 Profile Timer state before stop: ${_balanceRefreshTimer != null ? "RUNNING" : "STOPPED"}');
+
+    _balanceRefreshTimer?.cancel();
+    _balanceRefreshTimer = null;
+
+    _print('✅ PBP: ⏰ Profile refresh timer stopped');
+  }
+
+  Future<void> _refreshBalancesPeriodicallyOnProfile() async {
+    _print('🔄 PBP: 🔄 _refreshBalancesPeriodicallyOnProfile() called');
+    _print('🌳 PBP: 📍 Execution path: _refreshBalancesPeriodicallyOnProfile() → refreshBalances()');
+
+    final profileId = ref.read(currentProfileIdProvider);
+    _print('👤 PBP: 🔍 Current profile ID for periodic refresh: ${profileId ?? "NULL"}');
+
+    if (profileId == null || profileId.isEmpty) {
+      _print('❌ PBP: 👤 No profile ID available for periodic refresh');
+      return;
+    }
+
+    try {
+      _print('✅ PBP: 👤 Valid creator found, scheduling balance refresh');
+      Future.microtask(() async {
+        _print('🔄 PBP: 🔄 Microtask executing balance refresh');
+        await refreshBalances();
+        _print('✅ PBP: 🔄 Microtask balance refresh completed');
+      });
+    } catch (e) {
+      _print('❌ PBP: 🚨 Periodic balance refresh failed: $e');
+    }
+
+    _print('✅ PBP: 🔄 _refreshBalancesPeriodicallyOnProfile() completed');
+  }
+}
+==== END: lib/provider/profile_balance_provider.dart ====
+
+================================================================
+==== FILE [196/340]: lib/provider/profile_data_model_provider.dart (1779 bytes)
+================================================================
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/memo/model/memo_model_creator.dart';
+import 'package:mahakka/memo/model/memo_model_post.dart';
+import 'package:mahakka/provider/profile_data_notifier.dart';
+import 'package:mahakka/provider/user_provider.dart';
+import 'package:mahakka/widgets/profile/posts_categorizer.dart';
+
+import '../providers/navigation_providers.dart';
+
+final currentProfileIdProvider = Provider<String?>((ref) {
+  final loggedInUser = ref.watch(userProvider);
+  var watch = ref.watch(profileTargetIdProvider);
+  return watch.isEmpty ? loggedInUser?.profileIdMemoBch : watch;
+});
+
+final profileDataNotifier = AsyncNotifierProvider<ProfileDataNotifier, ProfileData>(() => ProfileDataNotifier());
+
+class ProfileData {
+  final MemoModelCreator? creator;
+  final List<MemoModelPost> posts;
+  final PostsCategorizer categorizer;
+  final bool fromCache;
+  final bool postsLoaded;
+
+  ProfileData({required this.creator, required this.posts, required this.categorizer, this.fromCache = false, this.postsLoaded = false});
+
+  factory ProfileData.empty() {
+    return ProfileData(creator: null, posts: [], categorizer: PostsCategorizer.empty(), fromCache: false, postsLoaded: false);
+  }
+
+  bool get isLoading => creator == null || !postsLoaded;
+  bool get hasData => creator != null && postsLoaded;
+
+  ProfileData copyWith({
+    MemoModelCreator? creator,
+    List<MemoModelPost>? posts,
+    PostsCategorizer? categorizer,
+    bool? fromCache,
+    bool? postsLoaded,
+  }) {
+    return ProfileData(
+      creator: creator ?? this.creator,
+      posts: posts ?? this.posts,
+      categorizer: categorizer ?? this.categorizer,
+      fromCache: fromCache ?? this.fromCache,
+      postsLoaded: postsLoaded ?? this.postsLoaded,
+    );
+  }
+}
+
+==== END: lib/provider/profile_data_model_provider.dart ====
+
+================================================================

@@ -1,0 +1,194 @@
+Stage 2 migration — Graph.cash ingest, reconcile, subscriptions
+
+This document describes what stage 2 adds on top of stage 1, what to delete,
+how to run the manual reconcile, and what you still need to configure in
+Firebase.
+
+WHAT STAGE 2 ADDS
+
+Ingest pipeline:
+
+- lib/memo/ingest/post_filter.dart — pure filter. A post is persisted iff its
+  text has a #hashtag OR an @topic, OR Post.room.name != null.
+- lib/memo/ingest/topic_resolver.dart — pure topic/tag/text resolver. Room
+  wins over first @topic; later @topic mentions stay in the text; tags keep
+  the # and original case.
+- lib/memo/ingest/post_firestore_writer.dart — upsert to Firestore by
+  tx_hash with merge: true. Retries 3x with backoff on any Firestore
+  exception; wraps the last failure in GraphCashIngestException.
+- lib/memo/ingest/post_ingest_service.dart — the single pipeline for both
+  HTTP and WS paths. Returns IngestResult (never throws for one post).
+
+Sync (manual):
+
+- lib/memo/sync/reconcile_checkpoint.dart — JSON file on disk
+  (default tool/.sync_checkpoint.json). Atomic save via temp+rename.
+- lib/memo/sync/reconcile_job.dart — walks posts_newest backward from the
+  checkpoint. On transport error the checkpoint is NOT advanced. On per-post
+  writer failure the checkpoint IS advanced (retrying the whole page for one
+  poisoned post would stall the backfill forever); the failed tx_hashes are
+  printed so you can re-ingest them.
+- bin/manual_sync.dart — CLI entry point. Run with:
+  dart run bin/manual_sync.dart --firebase-options <path>
+
+Subscriptions (in-app):
+
+- lib/memo/subscriptions/subscription_manager.dart — opens posts(hashes: []),
+  feeds each frame through PostIngestService, restarts after error/close
+  with backoff, caps at maxRestarts = 5.
+
+Providers:
+
+- lib/memo/providers/graph_cash_providers.dart — the two transports
+  (httpGraphCashTransportProvider, wsGraphCashTransportProvider) and the two
+  facades (graphCashClientProvider, graphCashSubscriptionsProvider). Both are
+  Provider singletons so the WS socket is shared across subscribers.
+- lib/memo/providers/ingest_providers.dart — firebaseFirestoreProvider,
+  postFirestoreWriterProvider, postIngestServiceProvider,
+  subscriptionManagerProvider.
+
+WIRE THE SUBSCRIPTION MANAGER INTO THE APP
+
+In lib/screens/home.dart, _HomeSceenState.initState is the authenticated
+shell. Add near the existing ref.read(backgroundScraperManagerProvider) call:
+
+    context.afterBuild(refreshUI: false, () {
+      ref.read(subscriptionManagerProvider).start();
+    });
+
+Add the import at the top of the file:
+
+    import 'package:mahakka/memo/providers/ingest_providers.dart';
+
+subscriptionManagerProvider registers ref.onDispose(m.stop) so leaving the
+authenticated shell (logout) cleanly tears down the subscription.
+
+WIRE THE MANUAL SYNC CLI
+
+Prerequisites on the machine you run it from:
+
+1. Dart SDK on PATH (same version as the app).
+2. A Firebase client-options JSON. Grab the values from
+   lib/firebase_options.dart (android or web) or from the Firebase console
+   (Project settings -> General -> Your apps).
+
+Create tool/firebase_options.json with:
+
+    {
+      "apiKey": "...",
+      "appId": "...",
+      "messagingSenderId": "...",
+      "projectId": "bolicash",
+      "databaseURL": "https://bolicash.firebaseio.com",
+      "storageBucket": "bolicash.firebasestorage.app"
+    }
+
+Then:
+
+    dart pub get
+    dart run bin/manual_sync.dart --firebase-options tool/firebase_options.json
+
+Options:
+  --page-size <n>        posts_newest page size (default 100)
+  --max-pages <n>        stop after N pages (omit to run to completion)
+  --checkpoint <path>    checkpoint file (default tool/.sync_checkpoint.json)
+  --reset-checkpoint     delete the checkpoint before running (fresh backfill)
+  -v                     verbose log output
+
+The checkpoint file is a plain JSON file. Keep it on your sync machine only
+— it is machine-local state, NOT shared with the app.
+
+FIRESTORE RULES
+
+The firestore.rules file was not in the uploaded bundle. You MUST verify two
+things:
+
+1. The app can write _______posts/{txHash} via set(..., merge: true) from an
+   authenticated user. If your rules say "only the creator can write", every
+   SubscriptionManager ingest will get permission-denied and the writer will
+   throw GraphCashIngestException after 3 retries.
+2. The manual-sync machine must also be allowed. The CLI uses the client SDK
+   (because it reuses FirebaseOptions), so your rules must allow writes from
+   the client, OR you must run the CLI with a service account (not
+   implemented here — see "Future work").
+
+Simplest rule that works for both paths:
+
+    match /_______posts/{txHash} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+If you are not comfortable with that (any authenticated user can write any
+post doc), the alternative is a Cloud Function as the single writer, or an
+Admin-SDK variant of bin/manual_sync.dart. Out of scope here.
+
+WRITE AMPLIFICATION
+
+Every running app writes every new post to Firestore as the subscription
+fires. With N active apps and P posts/sec you get N*P Firestore writes per
+second. That is the cost of "subscriptions shall work on every app" without
+a coordinator.
+
+Mitigations, in increasing order of effort:
+
+1. Leave it. Firestore writes are cheap (~0.18 USD per 100k). If you have 100
+   active apps and 1 post/sec, that is 8.6M writes/day ~ 15 USD/day. The same
+   doc is written N times; Firestore dedups the content but still bills each
+   write.
+2. Leader election in the app: only one app holds a lock and writes.
+   Complicated because every app needs Firestore transactions to elect a
+   leader.
+3. Cloud Function as the single writer: apps call a callable function with
+   the post; the function writes to Firestore. Reads are from Firestore
+   directly. Standard answer if write amplification matters.
+
+Ship (1) first and revisit only if the bill is noticeable.
+
+FILES YOU CAN NOW DELETE
+
+The scraper-based ingestion path is fully superseded by stage 1 + stage 2:
+
+- lib/memo/scraper/memo_post_scraper.dart
+- lib/memo/scraper/memo_scraper_tag.dart
+- lib/memo/scraper/memo_scraper_topics.dart
+- lib/memo/scraper/memo_scraper_utils.dart
+- lib/memo/scraper/brave_scraper_utils.dart
+- lib/memo/scraper/old/*
+- lib/memo/api/memo_model_post_api.dart (beta-api DTO)
+- lib/memo/firebase/post_scraper_firebase_service.dart
+- lib/provider/scraper_provider.dart (background scraper)
+- lib/memo/firebase/tag_service.dart and topic_service.dart — these are the
+  ones that call the scraper. Note: the app's tag/topic search UI still reads
+  from _______tags and _______topics documents, which are written by your
+  existing admin/manual flows. If those flows also used the scraper, you need
+  a replacement; nothing in stage 2 covers tag/topic catalog ingestion.
+- test/integration/graph_cash_test.dart — superseded by stage-1
+  test/memo/api/graph_cash/integration/live_endpoint_test.dart
+
+Do NOT delete:
+
+- lib/memo/memo_reg_exp.dart (filter + resolver use it).
+- lib/memo/model/* (models still used).
+- lib/memo/isar/* (local cache still used by the UI).
+- lib/memo/firebase/post_service_feed.dart, post_service_profile.dart,
+  creator_service.dart, user_service.dart (UI reads from them).
+- test/memo_regexp_unit_test.dart (MemoRegExp is unchanged).
+
+TESTS TO RUN
+
+    flutter test test/memo/ingest
+    flutter test test/memo/sync
+    flutter test test/memo/subscriptions
+
+These use FakeTransport (stage 1) and fake_cloud_firestore (already in
+dev_dependencies), so no live network is needed.
+
+FUTURE WORK (not in this script)
+
+- A retry mode for bin/manual_sync.dart that takes a list of tx_hashes from a
+  previous run's "FAILED tx_hashes" output and re-ingests them without
+  touching the checkpoint.
+- An Admin-SDK variant of bin/manual_sync.dart if Firestore rules forbid
+  client writes on your setup.
+- A Cloud Function writer if write amplification becomes a problem.

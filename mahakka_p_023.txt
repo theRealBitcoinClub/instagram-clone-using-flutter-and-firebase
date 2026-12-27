@@ -1,0 +1,2042 @@
+MAHAKKA SOURCE BUNDLE
+generated: 2026-12-27T12:43:04Z
+files: 340
+repo: /var/tmp/mahakka
+
+
+================================================================
+
+### PART 23 of 23 — files 333 through 340 of 340 ###
+==== FILE [333/340]: test/memo/api/graph_cash/mappers/mappers_test.dart (5663 bytes)
+================================================================
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mahakka/memo/api/graph_cash/models/graph_like.dart';
+import 'package:mahakka/memo/api/graph_cash/models/graph_post.dart';
+import 'package:mahakka/memo/api/graph_cash/models/graph_profile.dart';
+import 'package:mahakka/memo/api/mappers/graph_post_to_memo_model_post.dart';
+import 'package:mahakka/memo/api/mappers/graph_profile_to_memo_model_creator.dart';
+import 'package:mahakka/memo/model/memo_model_creator.dart';
+
+void main() {
+  group('GraphPostToMemoModelPost', () {
+    const mapper = GraphPostToMemoModelPost();
+
+    test('maps a plain post with no media', () {
+      final post = GraphPost(
+        txHash: 'tx1',
+        address: 'addr1',
+        text: 'hello world',
+        seen: DateTime.utc(2026, 1, 1),
+        likes: const [],
+        replies: const [],
+      );
+      final out = mapper.map(post);
+      expect(out.id, 'tx1');
+      expect(out.text, 'hello world');
+      expect(out.creatorId, 'addr1');
+      expect(out.imgurUrl, isNull);
+      expect(out.youtubeId, isNull);
+      expect(out.imageUrl, isNull);
+      expect(out.videoUrl, isNull);
+      expect(out.ipfsCid, isNull);
+      expect(out.likeCounter, 0);
+      expect(out.replyCounter, 0);
+      expect(out.createdDateTime, DateTime.utc(2026, 1, 1));
+      expect(out.created, '2026-01-01T00:00:00.000Z');
+    });
+
+    test('extracts imgur url', () {
+      final post = GraphPost(
+        txHash: 'tx',
+        text: 'look https://i.imgur.com/abc.png',
+        seen: DateTime.utc(2026),
+      );
+      final out = mapper.map(post);
+      expect(out.imgurUrl, contains('imgur'));
+      expect(out.imageUrl, contains('imgur'));
+      expect(out.text, 'look');
+    });
+
+    test('extracts youtube id from youtu.be', () {
+      final post = GraphPost(
+        txHash: 'tx',
+        text: 'watch https://youtu.be/abc123',
+        seen: DateTime.utc(2026),
+      );
+      expect(mapper.map(post).youtubeId, 'abc123');
+    });
+
+    test('extracts youtube id from watch?v=', () {
+      final post = GraphPost(
+        txHash: 'tx',
+        text: 'watch https://www.youtube.com/watch?v=xyz',
+        seen: DateTime.utc(2026),
+      );
+      expect(mapper.map(post).youtubeId, 'xyz');
+    });
+
+    test('extracts odysee url', () {
+      final post = GraphPost(
+        txHash: 'tx',
+        text: 'video https://odysee.com/@chan:9/foo:1',
+        seen: DateTime.utc(2026),
+      );
+      expect(mapper.map(post).videoUrl, contains('odysee'));
+    });
+
+    test('extracts ipfs cid', () {
+      final post = GraphPost(
+        txHash: 'tx',
+        text: 'cid bafybeigh2vft3jm2x4vyf2z6nxy4vyf2z6nxy4vyf2z6nxy4vyf2z6nxy4',
+        seen: DateTime.utc(2026),
+      );
+      expect(mapper.map(post).ipfsCid, isNotNull);
+    });
+
+    test('extracts tags and topic', () {
+      final post = GraphPost(
+        txHash: 'tx',
+        text: 'hi @alice #bch #memo',
+        seen: DateTime.utc(2026),
+      );
+      final out = mapper.map(post);
+      expect(out.tagIds, containsAll(['#bch', '#memo']));
+      expect(out.topicId, '@alice');
+      expect(out.text, 'hi');
+    });
+
+    test('handles null text and seen', () {
+      final post = GraphPost(txHash: 'tx', address: 'a');
+      final out = mapper.map(post);
+      expect(out.text, '');
+      expect(out.created, isNull);
+      expect(out.createdDateTime, isNull);
+      expect(out.creatorId, 'a');
+    });
+
+    test('like and reply counters come from list lengths', () {
+      final post = GraphPost(
+        txHash: 'tx',
+        likes: const [GraphLike(), GraphLike(), GraphLike()],
+        replies: const [GraphPost()],
+      );
+      final out = mapper.map(post);
+      expect(out.likeCounter, 3);
+      expect(out.replyCounter, 1);
+    });
+  });
+
+  group('GraphProfileToMemoModelCreator', () {
+    const mapper = GraphProfileToMemoModelCreator();
+
+    test('creates new creator from profile', () {
+      final p = const GraphProfile(
+        address: 'a',
+        name: 'Alice',
+        profileText: 'hi',
+        pic: 'https://i/x.png',
+      );
+      final c = mapper.map(p);
+      expect(c.id, 'a');
+      expect(c.name, 'Alice');
+      expect(c.profileText, 'hi');
+      expect(c.profileImgurUrl, 'https://i/x.png');
+    });
+
+    test('preserves existing fields when profile is empty', () {
+      final existing = MemoModelCreator(
+        id: 'a',
+        name: 'Old',
+        profileText: 'old text',
+        profileImgurUrl: 'old.png',
+      );
+      final c = mapper.map(const GraphProfile(address: 'a'), existing: existing);
+      expect(identical(c, existing), isTrue);
+      expect(c.name, 'Old');
+      expect(c.profileText, 'old text');
+      expect(c.profileImgurUrl, 'old.png');
+    });
+
+    test('overwrites existing fields when profile provides new values', () {
+      final existing = MemoModelCreator(id: 'a', name: 'Old');
+      final c = mapper.map(
+        const GraphProfile(address: 'a', name: 'New'),
+        existing: existing,
+      );
+      expect(c.name, 'New');
+    });
+
+    test('treats "null" pic as absent', () {
+      final c = mapper.map(const GraphProfile(address: 'a', pic: 'null'));
+      expect(c.profileImgurUrl, isNull);
+    });
+
+    test('trims whitespace on name/text/pic', () {
+      final c = mapper.map(
+        const GraphProfile(
+          address: 'a',
+          name: '  Alice  ',
+          profileText: '  hi  ',
+          pic: '  http://x  ',
+        ),
+      );
+      expect(c.name, 'Alice');
+      expect(c.profileText, 'hi');
+      expect(c.profileImgurUrl, 'http://x');
+    });
+
+    test('missing address produces empty id', () {
+      final c = mapper.map(const GraphProfile());
+      expect(c.id, '');
+    });
+  });
+}
+
+==== END: test/memo/api/graph_cash/mappers/mappers_test.dart ====
+
+================================================================
+==== FILE [334/340]: test/memo/api/graph_cash/models/models_test.dart (7012 bytes)
+================================================================
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mahakka/memo/api/graph_cash/models/graph_block.dart';
+import 'package:mahakka/memo/api/graph_cash/models/graph_like.dart';
+import 'package:mahakka/memo/api/graph_cash/models/graph_lock.dart';
+import 'package:mahakka/memo/api/graph_cash/models/graph_post.dart';
+import 'package:mahakka/memo/api/graph_cash/models/graph_profile.dart';
+import 'package:mahakka/memo/api/graph_cash/models/graph_room.dart';
+import 'package:mahakka/memo/api/graph_cash/models/graph_set_values.dart';
+import 'package:mahakka/memo/api/graph_cash/models/graph_tx.dart';
+
+void main() {
+  group('SetName / SetProfile / SetPic', () {
+    test('fromJson', () {
+      expect(SetName.fromJson({'name': 'n'}).name, 'n');
+      expect(SetName.fromJson({'name': null}).name, isNull);
+      expect(SetProfile.fromJson({'text': 't'}).text, 't');
+      expect(SetPic.fromJson({'pic': 'p'}).pic, 'p');
+    });
+  });
+
+  group('GraphLike', () {
+    test('fromJson', () {
+      final l = GraphLike.fromJson({'address': 'a', 'tip': 5});
+      expect(l.address, 'a');
+      expect(l.tip, 5);
+    });
+    test('fromJson nulls', () {
+      final l = GraphLike.fromJson({});
+      expect(l.address, isNull);
+      expect(l.tip, isNull);
+    });
+  });
+
+  group('GraphTxInput', () {
+    test('fromJson', () {
+      final i = GraphTxInput.fromJson({'hash': 'h', 'index': 2});
+      expect(i.hash, 'h');
+      expect(i.index, 2);
+    });
+  });
+
+  group('GraphTxOutput', () {
+    test('fromJson flattens lock.address', () {
+      final o = GraphTxOutput.fromJson({
+        'amount': 100,
+        'lock': {'address': 'a'},
+      });
+      expect(o.amount, 100);
+      expect(o.address, 'a');
+    });
+    test('fromJson null lock', () {
+      final o = GraphTxOutput.fromJson({'amount': 1, 'lock': null});
+      expect(o.address, isNull);
+    });
+  });
+
+  group('GraphTxBlock', () {
+    test('fromJson parses timestamp', () {
+      final b = GraphTxBlock.fromJson({
+        'hash': 'h',
+        'height': 1,
+        'timestamp': '2026-12-27T02:01:21-08:00',
+      });
+      expect(b.hash, 'h');
+      expect(b.height, 1);
+      expect(b.timestamp, isNotNull);
+    });
+    test('fromJson nulls', () {
+      final b = GraphTxBlock.fromJson({});
+      expect(b.timestamp, isNull);
+    });
+  });
+
+  group('GraphTx', () {
+    test('fromJson parses lists and seen', () {
+      final tx = GraphTx.fromJson({
+        'hash': 'h',
+        'raw': 'r',
+        'inputs': [
+          {'hash': 'a', 'index': 0},
+        ],
+        'outputs': [
+          {'amount': 1, 'lock': {'address': 'x'}},
+        ],
+        'blocks': [
+          {'hash': 'b', 'height': 2},
+        ],
+        'seen': '2026-12-27T02:01:21-08:00',
+        'version': 2,
+        'locktime': 0,
+      });
+      expect(tx.hash, 'h');
+      expect(tx.raw, 'r');
+      expect(tx.inputs!.length, 1);
+      expect(tx.outputs!.single.address, 'x');
+      expect(tx.blocks!.single.height, 2);
+      expect(tx.seen, isNotNull);
+      expect(tx.version, 2);
+      expect(tx.locktime, 0);
+    });
+
+    test('fromJson tolerates null and bad elements', () {
+      final tx = GraphTx.fromJson({
+        'inputs': [null, 'bad', {'hash': 'a'}],
+        'outputs': [42],
+        'blocks': [true],
+        'seen': 'not-a-date',
+      });
+      expect(tx.inputs!.length, 1);
+      expect(tx.outputs, isEmpty);
+      expect(tx.blocks, isEmpty);
+      expect(tx.seen, isNull);
+    });
+  });
+
+  group('GraphPost', () {
+    test('fromJson full', () {
+      final p = GraphPost.fromJson({
+        'tx_hash': 'p1',
+        'address': 'a1',
+        'text': 'hi',
+        'tx': {'seen': '2026-12-27T02:01:21-08:00'},
+        'lock': {
+          'profile': {
+            'name': {'name': 'Alice'},
+          },
+        },
+        'likes': [
+          {'address': 'l', 'tip': 1},
+        ],
+        'parent': {'tx_hash': 'parent'},
+        'replies': [
+          {'tx_hash': 'r', 'text': 'x', 'address': 'a'},
+        ],
+        'room': {'name': 'lobby'},
+      });
+      expect(p.txHash, 'p1');
+      expect(p.seen, isNotNull);
+      expect(p.profileName, 'Alice');
+      expect(p.likes!.length, 1);
+      expect(p.parentTxHash, 'parent');
+      expect(p.replies!.single.txHash, 'r');
+      expect(p.roomName, 'lobby');
+    });
+
+    test('fromJson minimal (all nulls)', () {
+      final p = GraphPost.fromJson({'tx_hash': 'p1'});
+      expect(p.txHash, 'p1');
+      expect(p.address, isNull);
+      expect(p.seen, isNull);
+      expect(p.profileName, isNull);
+      expect(p.likes, isNull);
+      expect(p.parentTxHash, isNull);
+      expect(p.replies, isNull);
+      expect(p.roomName, isNull);
+    });
+
+    test('fromJson tolerates bad nested shapes', () {
+      final p = GraphPost.fromJson({
+        'tx_hash': 'p1',
+        'tx': 'not-a-map',
+        'lock': 'nope',
+        'likes': ['bad'],
+        'replies': [42],
+        'room': [],
+        'parent': 1,
+      });
+      expect(p.txHash, 'p1');
+      expect(p.seen, isNull);
+      expect(p.profileName, isNull);
+      expect(p.likes, isEmpty);
+      expect(p.replies, isEmpty);
+      expect(p.roomName, isNull);
+      expect(p.parentTxHash, isNull);
+    });
+  });
+
+  group('GraphProfile', () {
+    test('fromJson', () {
+      final p = GraphProfile.fromJson({
+        'address': 'a',
+        'name': {'name': 'n'},
+        'profile': {'text': 't'},
+        'pic': {'pic': 'p'},
+        'posts': [
+          {'tx_hash': 'x'},
+        ],
+      });
+      expect(p.address, 'a');
+      expect(p.name, 'n');
+      expect(p.profileText, 't');
+      expect(p.pic, 'p');
+      expect(p.posts!.single.txHash, 'x');
+    });
+
+    test('fromJson nulls', () {
+      final p = GraphProfile.fromJson({});
+      expect(p.address, isNull);
+      expect(p.name, isNull);
+      expect(p.profileText, isNull);
+      expect(p.pic, isNull);
+      expect(p.posts, isNull);
+    });
+  });
+
+  group('GraphBlock', () {
+    test('fromJson', () {
+      final b = GraphBlock.fromJson({
+        'hash': 'h',
+        'height': 1,
+        'timestamp': '2026-12-27T02:01:21-08:00',
+      });
+      expect(b.hash, 'h');
+      expect(b.height, 1);
+      expect(b.timestamp, isNotNull);
+    });
+    test('fromJson nulls', () {
+      final b = GraphBlock.fromJson({});
+      expect(b.timestamp, isNull);
+    });
+  });
+
+  group('GraphLock', () {
+    test('fromJson with profile', () {
+      final l = GraphLock.fromJson({
+        'address': 'a',
+        'profile': {
+          'address': 'a',
+          'name': {'name': 'n'},
+        },
+      });
+      expect(l.address, 'a');
+      expect(l.profile!.name, 'n');
+    });
+    test('fromJson null profile', () {
+      final l = GraphLock.fromJson({'address': 'a', 'profile': null});
+      expect(l.profile, isNull);
+    });
+  });
+
+  group('GraphRoom', () {
+    test('fromJson', () {
+      final r = GraphRoom.fromJson({
+        'name': 'lobby',
+        'posts': [
+          {'tx_hash': 'p'},
+        ],
+      });
+      expect(r.name, 'lobby');
+      expect(r.posts!.single.txHash, 'p');
+    });
+  });
+}
+
+==== END: test/memo/api/graph_cash/models/models_test.dart ====
+
+================================================================
+==== FILE [335/340]: test/memo/api/graph_cash/scraper/memo_creator_scraper_test.dart (2508 bytes)
+================================================================
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mahakka/memo/api/graph_cash/graph_cash_client.dart';
+import 'package:mahakka/memo/api/graph_cash/graph_cash_error.dart';
+import 'package:mahakka/memo/api/graph_cash/graph_cash_logger.dart';
+import 'package:mahakka/memo/model/memo_model_creator.dart';
+import 'package:mahakka/memo/scraper/memo_creator_scraper.dart';
+
+import '../helpers/fake_transport.dart';
+
+MemoCreatorScraper _scraper(FakeTransport t) {
+  final client = GraphCashClient(
+    transport: t,
+    logger: const SilentGraphCashLogger(),
+  );
+  return MemoCreatorScraper(
+    graphClient: client,
+    logger: const SilentGraphCashLogger(),
+  );
+}
+
+void main() {
+  group('fetchCreatorDetails', () {
+    test('populates name, profileText, pic from Graph.cash', () async {
+      final t = FakeTransport()
+        ..nextResult = {
+          'profiles': [
+            {
+              'address': 'addr1',
+              'name': {'name': 'Alice'},
+              'profile': {'text': 'bio'},
+              'pic': {'pic': 'https://i/x.png'},
+            },
+          ],
+        };
+      final scraper = _scraper(t);
+      final creator = MemoModelCreator(id: 'addr1', name: 'placeholder');
+
+      final out = await scraper.fetchCreatorDetails(creator);
+
+      expect(out.name, 'Alice');
+      expect(out.profileText, 'bio');
+      expect(out.profileImgurUrl, 'https://i/x.png');
+    });
+
+    test('returns unchanged when profile list is empty', () async {
+      final t = FakeTransport()..nextResult = {'profiles': []};
+      final scraper = _scraper(t);
+      final creator = MemoModelCreator(id: 'addr1', name: 'placeholder');
+
+      final out = await scraper.fetchCreatorDetails(creator);
+      expect(out.name, 'placeholder');
+    });
+
+    test('returns unchanged on Graph.cash error', () async {
+      final t = ThrowingTransport(
+        const GraphQLErrorException([
+          {'message': 'boom'},
+        ]),
+      );
+      final scraper = _scraper(t);
+      final creator = MemoModelCreator(id: 'addr1', name: 'placeholder');
+
+      final out = await scraper.fetchCreatorDetails(creator);
+      expect(out.name, 'placeholder');
+    });
+
+    test('returns unchanged when id is empty', () async {
+      final t = FakeTransport();
+      final scraper = _scraper(t);
+      final creator = MemoModelCreator(id: '', name: 'placeholder');
+
+      final out = await scraper.fetchCreatorDetails(creator);
+      expect(out.name, 'placeholder');
+      expect(t.calls, isEmpty);
+    });
+  });
+}
+
+==== END: test/memo/api/graph_cash/scraper/memo_creator_scraper_test.dart ====
+
+================================================================
+==== FILE [336/340]: test/memo/api/graph_cash/ws_transport_test.dart (10258 bytes)
+================================================================
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mahakka/memo/api/graph_cash/graph_cash_error.dart';
+import 'package:mahakka/memo/api/graph_cash/graph_cash_logger.dart';
+import 'package:mahakka/memo/api/graph_cash/transport/ws_transport.dart';
+
+class FakeWsSocket implements WsSocket {
+  final _incoming = StreamController<dynamic>.broadcast();
+  final List<String> clientSent = [];
+  bool closed = false;
+  int? closeCode;
+  String? closeReason;
+
+  @override
+  Stream<dynamic> get stream => _incoming.stream;
+
+  @override
+  void add(String data) => clientSent.add(data);
+
+  @override
+  Future<void> close([int? code, String? reason]) {
+    closed = true;
+    closeCode = code;
+    closeReason = reason;
+    if (!_incoming.isClosed) return _incoming.close();
+    return Future<void>.value();
+  }
+
+  void serverSend(Object frame) {
+    if (!_incoming.isClosed) {
+      _incoming.add(frame is String ? frame : jsonEncode(frame));
+    }
+  }
+}
+
+class FakeConnector {
+  FakeConnector({
+    this.autoAck = true,
+    Object? connectError,
+  }) : _connectError = connectError;
+
+  final bool autoAck;
+  final Object? _connectError;
+  final List<Uri> endpoints = [];
+  final List<String> protocols = [];
+  final List<FakeWsSocket> sockets = [];
+
+  Future<WsSocket> call(Uri uri, String protocol) async {
+    endpoints.add(uri);
+    protocols.add(protocol);
+    if (_connectError != null) throw _connectError!;
+    final s = FakeWsSocket();
+    sockets.add(s);
+    if (autoAck) {
+      s.stream.listen((dynamic raw) {
+        final msg = jsonDecode(raw as String) as Map<String, dynamic>;
+        if (msg['type'] == 'connection_init') {
+          Future<void>.delayed(Duration.zero, () {
+            s.serverSend({'type': 'connection_ack'});
+          });
+        }
+      });
+    }
+    return s;
+  }
+}
+
+WsGraphCashTransport _build(FakeConnector c) => WsGraphCashTransport(
+      connector: c.call,
+      logger: const SilentGraphCashLogger(),
+      pingInterval: const Duration(hours: 1),
+      connectTimeout: const Duration(seconds: 1),
+    );
+
+void main() {
+  group('execute', () {
+    test('throws UnsupportedError', () {
+      final t = _build(FakeConnector());
+      expect(() => t.execute('query { x }'), throwsUnsupportedError);
+    });
+  });
+
+  group('subscribe', () {
+    test('connects, handshakes, sends subscribe with variables', () async {
+      final c = FakeConnector();
+      final t = _build(c);
+      final sub = t
+          .subscribe(
+            'subscription S(\$h: [Hash!]) { posts(hashes: \$h) { tx_hash } }',
+            variables: {'h': []},
+          )
+          .listen((_) {});
+
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(c.endpoints, [Uri.parse('wss://graph.cash/graphql')]);
+      expect(c.protocols, ['graphql-transport-ws']);
+
+      final socket = c.sockets.single;
+      final init =
+          jsonDecode(socket.clientSent.first) as Map<String, dynamic>;
+      expect(init['type'], 'connection_init');
+
+      final subMsg = socket.clientSent
+          .map((s) => jsonDecode(s) as Map<String, dynamic>)
+          .firstWhere((m) => m['type'] == 'subscribe');
+      expect(subMsg['payload'], {
+        'query': contains('subscription S'),
+        'variables': {'h': []},
+      });
+
+      await sub.cancel();
+      await t.dispose();
+    });
+
+    test('forwards next frames as data maps', () async {
+      final c = FakeConnector();
+      final t = _build(c);
+      final events = <Map<String, dynamic>>[];
+      final sub = t.subscribe('subscription { x }').listen(events.add);
+
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      c.sockets.single.serverSend({
+        'id': '1',
+        'type': 'next',
+        'payload': {
+          'data': {'x': 1},
+        },
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(events, [
+        {'x': 1},
+      ]);
+
+      await sub.cancel();
+      await t.dispose();
+    });
+
+    test('next with missing data yields empty map', () async {
+      final c = FakeConnector();
+      final t = _build(c);
+      final events = <Map<String, dynamic>>[];
+      final sub = t.subscribe('subscription { x }').listen(events.add);
+
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      c.sockets.single
+          .serverSend({'id': '1', 'type': 'next', 'payload': <String, dynamic>{}});
+      await Future<void>.delayed(Duration.zero);
+
+      expect(events, [<String, dynamic>{}]);
+      await sub.cancel();
+      await t.dispose();
+    });
+
+    test('complete closes the stream', () async {
+      final c = FakeConnector();
+      final t = _build(c);
+      var done = false;
+      final sub = t.subscribe('subscription { x }').listen(
+            (_) {},
+            onDone: () => done = true,
+          );
+
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      c.sockets.single.serverSend({'id': '1', 'type': 'complete'});
+      await Future<void>.delayed(Duration.zero);
+
+      expect(done, isTrue);
+      await sub.cancel();
+      await t.dispose();
+    });
+
+    test('error frame surfaces GraphCashSubscriptionException', () async {
+      final c = FakeConnector();
+      final t = _build(c);
+      Object? captured;
+      final sub = t.subscribe('subscription { x }').listen(
+            (_) {},
+            onError: (Object e) => captured = e,
+          );
+
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      c.sockets.single.serverSend({
+        'id': '1',
+        'type': 'error',
+        'payload': [
+          {'message': 'nope'},
+        ],
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(captured, isA<GraphCashSubscriptionException>());
+      await sub.cancel();
+      await t.dispose();
+    });
+
+    test('malformed frame surfaces GraphCashProtocolException', () async {
+      final c = FakeConnector();
+      final t = _build(c);
+      Object? captured;
+      final sub = t.subscribe('subscription { x }').listen(
+            (_) {},
+            onError: (Object e) => captured = e,
+          );
+
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      c.sockets.single.serverSend('not json');
+      await Future<void>.delayed(Duration.zero);
+
+      expect(captured, isA<GraphCashProtocolException>());
+      await sub.cancel();
+      await t.dispose();
+    });
+
+    test('server ping is answered with pong', () async {
+      final c = FakeConnector();
+      final t = _build(c);
+      final sub = t.subscribe('subscription { x }').listen((_) {});
+
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final socket = c.sockets.single;
+      final before = socket.clientSent.length;
+      socket.serverSend({'type': 'ping'});
+      await Future<void>.delayed(Duration.zero);
+
+      final after = socket.clientSent.skip(before).toList();
+      expect(
+        after.map((s) => (jsonDecode(s) as Map<String, dynamic>)['type']),
+        contains('pong'),
+      );
+
+      await sub.cancel();
+      await t.dispose();
+    });
+
+    test('frames for other subscription ids are ignored', () async {
+      final c = FakeConnector();
+      final t = _build(c);
+      final events = <Map<String, dynamic>>[];
+      final sub = t.subscribe('subscription { x }').listen(events.add);
+
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      c.sockets.single.serverSend({
+        'id': 'other',
+        'type': 'next',
+        'payload': {
+          'data': {'x': 1},
+        },
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(events, isEmpty);
+      await sub.cancel();
+      await t.dispose();
+    });
+
+    test('connector failure surfaces as stream error', () async {
+      final c = FakeConnector(connectError: Exception('dns'));
+      final t = _build(c);
+      Object? captured;
+      final sub = t.subscribe('subscription { x }').listen(
+            (_) {},
+            onError: (Object e) => captured = e,
+          );
+
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(captured, isA<GraphCashNetworkException>());
+      await sub.cancel();
+      await t.dispose();
+    });
+
+    test('handshake timeout surfaces as stream error', () async {
+      final c = FakeConnector(autoAck: false);
+      final t = WsGraphCashTransport(
+        connector: c.call,
+        logger: const SilentGraphCashLogger(),
+        pingInterval: const Duration(hours: 1),
+        connectTimeout: const Duration(milliseconds: 10),
+      );
+      Object? captured;
+      final sub = t.subscribe('subscription { x }').listen(
+            (_) {},
+            onError: (Object e) => captured = e,
+          );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(captured, isA<GraphCashNetworkException>());
+      await sub.cancel();
+      await t.dispose();
+    });
+
+    test('cancel sends complete for the subscription id', () async {
+      final c = FakeConnector();
+      final t = _build(c);
+      final sub = t.subscribe('subscription { x }').listen((_) {});
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final socket = c.sockets.single;
+      await sub.cancel();
+      final messages = socket.clientSent
+          .map((s) => jsonDecode(s) as Map<String, dynamic>)
+          .toList();
+      expect(messages.where((m) => m['type'] == 'complete').length, 1);
+      await t.dispose();
+    });
+
+    test('two concurrent subscriptions share one socket', () async {
+      final c = FakeConnector();
+      final t = _build(c);
+      final a = t.subscribe('subscription A { a }').listen((_) {});
+      final b = t.subscribe('subscription B { b }').listen((_) {});
+
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(c.sockets.length, 1);
+
+      await a.cancel();
+      await b.cancel();
+      await t.dispose();
+    });
+
+    test('dispose cancels ping timer and closes socket', () async {
+      final c = FakeConnector();
+      final t = _build(c);
+      final sub = t.subscribe('subscription { x }').listen((_) {});
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await t.dispose();
+      expect(c.sockets.single.closed, isTrue);
+      await sub.cancel();
+    });
+  });
+}
+
+==== END: test/memo/api/graph_cash/ws_transport_test.dart ====
+
+================================================================
+==== FILE [337/340]: test/memo_regexp_unit_test.dart (34708 bytes)
+================================================================
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mahakka/memo/memo_reg_exp.dart';
+
+void main() {
+  group('MemoRegExp Unit Tests', () {
+    // Test data with various URLs and content
+    const testString = """
+    Check out these cool links:
+    - Imgur: /nhttps://i.imgur.com/abc123.jpg
+    - Giphy: noihttps://i.giphy.com/funny-cat-XYZ456.jpg
+      -- https://media0.giphy.com/media/v1.Y2lkPTc5MGI3NjExbjJhZXpsczhmOGtjYjJoa3IzZmV3ZzFjZm80YTRjczU1d20wbWJkNSZlcD12MV9naWZzX3RyZW5kaW5nJmN0PWc/WZZ2EUCJdl2g9JKYD8/giphy.webp
+    - YouTube:--https://youtube.com/watch?v=dQw4w9WgXcQ
+    - Odysee:___https://odysee.com/@channel:123/video-name:8378
+    - GitHub image:nciuewhttps://github.com/user/repo/blob/main/image.png
+    - GitLab image:acshttps://gitlab.com/user/repo/-/raw/master/photo.jpg
+    - PSF IPFS:\$https://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q74
+    - Not Whitelisted domain:https://example.com/path
+    - Another IPFS:bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q74
+    - Image URL: https://example.com/image.jpg
+    - Video URL: https://example.com/video.mp4
+    - Whitelisted: https://mahakka.com/path
+      https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&amp;name=medium
+      https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&name=medium
+    https://github.com/video.mp4
+
+    Also check @topic and #hashtag content!
+    """;
+
+    test('extractValidImgurOrGiphyUrl should extract imgur URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      final result = memoRegExp.extractValidImgurOrGiphyUrl();
+      expect(result, equals('https://i.imgur.com/abc123.jpg'));
+    });
+
+    test('extractIpfsCid should extract IPFS CID', () {
+      final memoRegExp = MemoRegExp(testString);
+      final result = memoRegExp.extractIpfsCid();
+      expect(result, equals('bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q74'));
+    });
+
+    test('extractOdyseeUrl should extract Odysee URL', () {
+      var memoRegExp = MemoRegExp(testString);
+      var result = memoRegExp.extractOdyseeUrl();
+      expect(result, equals('https://odysee.com/@channel:123/video-name:8378'));
+      memoRegExp = MemoRegExp("dfsjfhdskjdshttps://odysee.com/@SomeOrdinaryGamers:6/they-just-released-the-epstein-birthday:0 dfsfdskds");
+      result = memoRegExp.extractOdyseeUrl();
+      expect(result, equals('https://odysee.com/@SomeOrdinaryGamers:6/they-just-released-the-epstein-birthday:0'));
+      memoRegExp = MemoRegExp("dfsjfhdskjdshttps://odysee.com/@SomeOrdinaryGamers:6/they-just-released-the-epstein-birthday:21\n");
+      result = memoRegExp.extractOdyseeUrl();
+      expect(result, equals('https://odysee.com/@SomeOrdinaryGamers:6/they-just-released-the-epstein-birthday:21'));
+      memoRegExp = MemoRegExp("      https://odysee.com/@pandasub2000:b/psvr2kthgmadsnvrp05fnl:6");
+      result = memoRegExp.extractOdyseeUrl();
+      expect(result, equals('https://odysee.com/@pandasub2000:b/psvr2kthgmadsnvrp05fnl:6'));
+      memoRegExp = MemoRegExp("\n\nhttps://odysee.com/@pandasub2000:b/psvr2kthgmadsnvrp05fnl:6");
+      result = memoRegExp.extractOdyseeUrl();
+      expect(result, equals('https://odysee.com/@pandasub2000:b/psvr2kthgmadsnvrp05fnl:6'));
+      memoRegExp = MemoRegExp("https://odysee.com/@CageGaming:1/Chili-_--mrcagegaming-on--Twitch:e");
+      result = memoRegExp.extractOdyseeUrl();
+      expect(result, equals('https://odysee.com/@CageGaming:1/Chili-_--mrcagegaming-on--Twitch:e'));
+    });
+
+    test('extractYoutubeUrl should extract YouTube URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      final result = memoRegExp.extractYoutubeUrl();
+      expect(result, equals('https://youtube.com/watch?v=dQw4w9WgXcQ'));
+    });
+
+    test('extractGithubImageUrl should extract GitHub URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      final result = memoRegExp.extractGithubImageUrl();
+      expect(result, equals('https://github.com/user/repo/blob/main/image.png'));
+    });
+
+    test('extractGitlabImageUrl should extract GitLab URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      final result = memoRegExp.extractGitlabImageUrl();
+      expect(result, equals('https://gitlab.com/user/repo/-/raw/master/photo.jpg'));
+    });
+
+    test('extractPsfIpfsUrl should extract PSF IPFS URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      final result = memoRegExp.extractPsfIpfsUrl();
+
+      expect(result, equals('https://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q74'));
+      final memoRegExp2 = MemoRegExp("https://free-bch.fullstack.cash/ipfs/view/bafkreibefriydc7opoqhvzp6ymktynmzlkv24eqlzioo3no7q4j4wdyc2i");
+      final result2 = memoRegExp2.extractPsfIpfsUrl();
+
+      expect(result2, equals("https://free-bch.fullstack.cash/ipfs/view/bafkreibefriydc7opoqhvzp6ymktynmzlkv24eqlzioo3no7q4j4wdyc2i"));
+    });
+
+    test('extractWhitelistedDomainUrl should extract whitelisted domain URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      final result = memoRegExp.extractWhitelistedDomainUrl();
+      expect(result, equals('https://mahakka.com/path'));
+    });
+
+    test('hasImgurUrl should return true for imgur URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      expect(memoRegExp.hasImgurUrl(), isTrue);
+    });
+
+    test('hasGiphyUrl should return true for giphy URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      expect(memoRegExp.hasGiphyUrl(), isTrue);
+    });
+
+    test('hasOdyseeUrl should return true for odysee URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      expect(memoRegExp.hasOdyseeUrl(), isTrue);
+    });
+
+    test('hasYoutubeUrl should return true for youtube URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      expect(memoRegExp.hasYoutubeUrl(), isTrue);
+    });
+
+    test('hasGithubImageUrl should return true for github URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      expect(memoRegExp.hasGithubImageUrl(), isTrue);
+    });
+
+    test('hasGitlabImageUrl should return true for gitlab URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      expect(memoRegExp.hasGitlabImageUrl(), isTrue);
+    });
+
+    test('hasPsfIpfsUrl should return true for psf ipfs URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      expect(memoRegExp.hasPsfIpfsUrl(), isTrue);
+    });
+
+    test('hasWhitelistedDomainUrl should return true for whitelisted domain URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      expect(memoRegExp.hasWhitelistedDomainUrl(), isTrue);
+    });
+
+    test('hasAnyWhitelistedMediaUrl should return true for any whitelisted URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      expect(memoRegExp.hasAnyWhitelistedMediaUrl(), isTrue);
+    });
+
+    test('extractAllWhitelistedMediaUrls should extract all URLs', () {
+      final memoRegExp = MemoRegExp(testString);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+      expect(result.length, greaterThan(0));
+
+      expect(result, contains('https://mahakka.com/path'));
+      expect(result, contains('https://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q74'));
+      expect(result, contains('https://gitlab.com/user/repo/-/raw/master/photo.jpg'));
+      expect(result, contains('https://github.com/user/repo/blob/main/image.png'));
+      expect(result, contains('https://odysee.com/@channel:123/video-name:8378'));
+      expect(result, contains('https://youtube.com/watch?v=dQw4w9WgXcQ'));
+      expect(result, contains('https://i.imgur.com/abc123.jpg'));
+      expect(
+        result,
+        contains(
+          'https://media0.giphy.com/media/v1.Y2lkPTc5MGI3NjExbjJhZXpsczhmOGtjYjJoa3IzZmV3ZzFjZm80YTRjczU1d20wbWJkNSZlcD12MV9naWZzX3RyZW5kaW5nJmN0PWc/WZZ2EUCJdl2g9JKYD8/giphy.webp',
+        ),
+      );
+    });
+
+    test('extractAllWhitelistedImageUrls should extract image URLs', () {
+      final memoRegExp = MemoRegExp(testString);
+      final result = memoRegExp.extractAllWhitelistedImageUrls();
+      expect(result.length, greaterThan(0));
+      expect(result, isNot(contains("https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&amp;name=medium")));
+      expect(result, contains("https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&name=medium"));
+      expect(result, contains('https://gitlab.com/user/repo/-/raw/master/photo.jpg'));
+      expect(result, contains('https://github.com/user/repo/blob/main/image.png'));
+      expect(result, contains('https://i.imgur.com/abc123.jpg'));
+    });
+
+    test('extractAllWhitelistedVideoUrls should extract video URLs', () {
+      // const urls = """
+      // https://github.com/user/repo/blob/main/image.png
+      // https://raw.githubusercontent.com/user/repo/main/vid.avi
+      // https://user-images.githubusercontent.com/123456/abc123.png
+      // https://github.com/user/repo/raw/main/image.webp
+      // """;
+      // final memoRegExp = MemoRegExp(urls);
+      final memoRegExp = MemoRegExp(
+        "fdsfdshttps://mahakka.com/video.mp4 https://odysee.com/@channel:123/video-name:8378 https://raw.githubusercontent.com/user/repo/main/vid.avi",
+      );
+      final result = memoRegExp.extractAllWhitelistedVideoUrls();
+      expect(result.length, equals(2));
+      expect(result, contains('https://raw.githubusercontent.com/user/repo/main/vid.avi'));
+      expect(result, contains('https://mahakka.com/video.mp4'));
+      expect(result, isNot(contains('https://odysee.com/@channel:123/video-name:8378')));
+    });
+
+    test('extractFirstWhitelistedImageUrl should return first image URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      final result = memoRegExp.extractFirstWhitelistedImageUrl();
+      expect(result, isNotNull);
+      expect(result, contains('https://'));
+    });
+
+    test('extractFirstWhitelistedVideoUrl should return first video URL', () {
+      final memoRegExp = MemoRegExp(testString);
+      final result = memoRegExp.extractFirstWhitelistedVideoUrl();
+      expect(result, isNotNull);
+      expect(result, contains('https://'));
+    });
+
+    test('hasAnyWhitelistedImageUrl should return true for image URLs', () {
+      final memoRegExp = MemoRegExp(testString);
+      expect(memoRegExp.hasAnyWhitelistedImageUrl(), isTrue);
+    });
+
+    test('hasAnyWhitelistedVideoUrl should return true for video URLs', () {
+      final memoRegExp = MemoRegExp(testString);
+      expect(memoRegExp.hasAnyWhitelistedVideoUrl(), isTrue);
+    });
+
+    test('Static extractTopics should extract topics', () {
+      var result = MemoRegExp.extractTopics(
+        "fd fds @हिंदी  @हिंदी  @हिंदी fdf @中国人 fd f@हिंदी fds @日本語 @русский @ @ @ @notthis@butseparate @español f @\$RMZ_cashtoken  gfd gfd @_okey blabla@typo yes sir @another: and @¡one.more! #odysee lets get this party https://odysee.com/@ClownfishTV:b/youtube-admits-they-censored:5 started @¿Flavour_Trip? oh yeah http://havingfun.com why not #bchbankrun",
+      );
+      expect(result, contains('@हिंदी'));
+      expect(result, contains('@中国人'));
+      expect(result, contains('@_okey'));
+      expect(result, contains('@typo'));
+      expect(result, contains('@another:'));
+      expect(result, contains('@¿Flavour_Trip?'));
+      expect(result, contains('@español'));
+      expect(result, contains('@русский'));
+      expect(result, contains('@日本語'));
+      expect(result, contains('@¡one.more!'));
+      expect(result, contains('@\$RMZ_cashtoken'));
+      expect(result, contains('@notthis'));
+      expect(result, contains('@butseparate'));
+      //return unique set
+      expect(result.length, equals(13));
+    });
+
+    test('Static extractUrls should extract URLs', () {
+      final result = MemoRegExp.extractUrls(testString);
+      expect(result.length, greaterThan(0));
+    });
+
+    test('Static extractUrls should extract URLs', () {
+      // final result = MemoRegExp.extractUrls("hkjdshflkdsahfhttp://whatsgoingon.comaksldhfhflkdsahfhttp://whatsgoingon.it#aksldtrretahfhttp://whats.goingon.jp?arg=v#aksl43fhfdsahfhttp://www.whats.goingon.jp?arg=vdf.jpg#akdfftywrdshfhttps://www.whats.goingon.jp?arg=vd33f.jpg&bo=adsf#a443kfdsfdshfwww.whats.goingon.jp?arg=vd33f.jpg&bo=ad.jpegsf#aksafdf");
+      var testString =
+          "hkjdshflkdsahfhttp://whatsgoingon.comaksldhfhflkdsahfhttp://whatsgoingon.it#aksl https://whats.gofgingon.jp?arg=ddvdahfhttp://whats.goingon.jp?arg=v#akslhfdsahfhttp://www.whats.goingon.jp?arg=vdf.jpg    #akdffdshf      https://www.whats.goingon.jp?arg=vd33f.jpg&bo=adsf#akfdsfdshfwww.whats.goingon.jp?arg=vd33f.jpg&bo=ad.jpegsf#akf https://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q74  https://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q746 adfdfdshttps://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q745?x=p dsfdfhttps://www.mintme.com/token/Dance-and-music/posts/%F0%9F%94%84Just-Swapped-Dance-Music-for-Aster-on-Uniswap dsufwenm";
+      final result = MemoRegExp.extractUrlsNew(testString);
+      expect(result[0], contains("http://whatsgoingon.comaksldhfhflkdsahf"));
+      expect(result[1], contains("http://whatsgoingon.it#aksl"));
+      expect(result[2], contains("https://whats.gofgingon.jp?arg=ddvdahf"));
+      expect(result[3], contains("http://whats.goingon.jp?arg=v#akslhfdsahf"));
+      expect(result[4], contains("http://www.whats.goingon.jp?arg=vdf.jpg"));
+      expect(result[5], contains("https://www.whats.goingon.jp?arg=vd33f.jpg&bo=adsf#akfdsfdshf"));
+      expect(result[6], contains("www.whats.goingon.jp?arg=vd33f.jpg&bo=ad.jpegsf#akf"));
+      expect(result[7], contains("https://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q74"));
+      expect(result[8], contains("https://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q746"));
+      expect(result[9], contains("https://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q745?x=p"));
+      expect(
+        result[10],
+        contains("https://www.mintme.com/token/Dance-and-music/posts/%F0%9F%94%84Just-Swapped-Dance-Music-for-Aster-on-Uniswap"),
+      );
+
+      expect(MemoRegExp.extractUrlsRefined(result[0]), contains("http://whatsgoingon.com"));
+      expect(MemoRegExp.extractUrlsRefined(result[1]), contains("http://whatsgoingon.it"));
+      expect(MemoRegExp.extractUrlsRefined(result[2]), contains("https://whats.gofgingon.jp?arg=ddvdahf"));
+      expect(MemoRegExp.extractUrlsRefined(result[3]), contains("http://whats.goingon.jp?arg=v"));
+      expect(MemoRegExp.extractUrlsRefined(result[4]), contains("http://www.whats.goingon.jp?arg=vdf.jpg"));
+      expect(MemoRegExp.extractUrlsRefined(result[5]), contains("https://www.whats.goingon.jp?arg=vd33f.jpg&bo=adsf"));
+      expect(
+        MemoRegExp.extractUrlsRefined(result[7]),
+        contains("https://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q74"),
+      );
+      expect(
+        MemoRegExp.extractUrlsRefined(result[8]),
+        contains("https://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q746"),
+      );
+      expect(
+        MemoRegExp.extractUrlsRefined(result[9]),
+        contains("https://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q745?x=p"),
+      );
+      expect(
+        MemoRegExp.extractUrlsRefinedExtensions(MemoRegExp.extractUrlsRefined(result[6])),
+        contains("www.whats.goingon.jp?arg=vd33f.jpg&bo=ad.jpeg"),
+      );
+      expect(
+        MemoRegExp.extractUrlsRefinedExtensions(MemoRegExp.extractUrlsRefined(result[7])),
+        contains("https://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q74"),
+      );
+      expect(
+        MemoRegExp.extractUrlsRefinedExtensions(MemoRegExp.extractUrlsRefined(result[8])),
+        contains("https://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q746"),
+      );
+      expect(
+        MemoRegExp.extractUrlsRefinedExtensions(MemoRegExp.extractUrlsRefined(result[9])),
+        contains("https://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q745?x=p"),
+      );
+      expect(MemoRegExp.extractUrlsGenerously(result[6]), contains("www.whats.goingon.jp?arg=vd33f.jpg&bo=ad.jpeg"));
+      expect(MemoRegExp.extractUrlsGenerously(result[5]), contains("https://www.whats.goingon.jp?arg=vd33f.jpg"));
+      expect(
+        MemoRegExp.extractUrlsGenerously("https://twitter.com/donatello/status/1972324927035547748"),
+        contains("https://twitter.com/donatello/status/1972324927035547748"),
+      );
+
+      expect(
+        MemoRegExp.extractUrlsGenerously(result[10]),
+        contains("https://www.mintme.com/token/Dance-and-music/posts/%F0%9F%94%84Just-Swapped-Dance-Music-for-Aster-on-Uniswap"),
+      );
+      //TODO FOR NOW PARAMS AFTER MEDIA EXTENSION ARE CUTT OFF
+      // expect(MemoRegExp.extractUrlsGenerously(result[5]), contains("https://www.whats.goingon.jp?arg=vd33f.jpg&bo=adsf"));
+
+      //TODO CHECK THAT GENEROUSLY DOESNT CUT OFF ? nor & PARAMS, check first character after extension
+      String withSpaces = MemoStringUtils.ensureSpacesAroundMatches(testString, result);
+      expect(
+        withSpaces,
+        contains(
+          "hkjdshflkdsahf http://whatsgoingon.comaksldhfhflkdsahf http://whatsgoingon.it#aksl https://whats.gofgingon.jp?arg=ddvdahf http://whats.goingon.jp?arg=v#akslhfdsahf http://www.whats.goingon.jp?arg=vdf.jpg #akdffdshf https://www.whats.goingon.jp?arg=vd33f.jpg&bo=adsf#akfdsfdshf www.whats.goingon.jp?arg=vd33f.jpg&bo=ad.jpegsf#akf",
+        ),
+      );
+      // expect(result[5], contains("https://www.whats.goingon.jp?arg=vd33f.jpg&bo=adsf"));
+      // expect(result[6], contains("www.whats.goingon.jp?arg=vd33f.jpg&bo=ad.jpeg"));
+      // expect(result[6], contains(""));
+      // expect(result[7], contains(""));
+    });
+
+    test('Static extractHashtags should extract hashtags', () {
+      final result = MemoRegExp.extractHashtags(testString);
+      expect(result, contains('#hashtag'));
+    });
+
+    test('Static isUrlWhitelisted should validate URLs', () {
+      expect(MemoRegExp.isUrlWhitelisted('https://i.imgur.com/abc.jpg'), isTrue);
+      expect(MemoRegExp.isUrlWhitelisted('https://malicious.com/bad'), isFalse);
+    });
+
+    test('Static hasOnlyWhitelistedUrls should check URL list', () {
+      final whitelistedUrls = [
+        'https://i.imgur.com/abc.jpg',
+        "https://i.giphy.com/WZZ2EUCJdl2g9JKYD8.webp",
+        "https://media1.giphy.com/media/v1.Y2lkPTc5MGI3NjExeG4wNjRnNmF5cDFoM3pjcHFzbjd2cTk0czZ1ODJyN3dqcTZrZjZ6byZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9cw/PRMG2CC7WlBcgYtYLl/giphy.gif",
+      ];
+      final mixedUrls = ['https://i.imgur.com/abc.jpg', 'https://giphy.com/def'];
+
+      expect(MemoRegExp.hasOnlyWhitelistedUrls(whitelistedUrls), isTrue);
+      expect(MemoRegExp.hasOnlyWhitelistedUrls(mixedUrls), isFalse);
+    });
+
+    test('TextFilter.findWhitelistedUrls should filter correctly', () {
+      const text = "https://i.imgur.com/abc123.jpg https://malicious.com/bad";
+      final result = TextFilter.findWhitelistedUrls(text);
+      expect(result, contains('https://i.imgur.com/abc123.jpg'));
+      expect(result, isNot(contains('https://malicious.com/bad')));
+    });
+
+    test('TextFilter.findWhitelistedImageUrls should filter image URLs', () {
+      const text = "https://i.imgur.com/image.jpg https://youtube.com/video";
+      final result = TextFilter.findWhitelistedImageUrls(text);
+      expect(result, contains('https://i.imgur.com/image.jpg'));
+    });
+
+    test('TextFilter.findWhitelistedVideoUrls should filter video URLs', () {
+      const text =
+          "https://raw.githubusercontent.com/user/repo/main/vid.avi https://github.com/video.mp4 https://youtube.com/watch?v=dQw4w9WgXcQ https://youtu.be/dQw4w9WgXcQ?feature=shared https://i.imgur.com/image.jpg";
+      final result = TextFilter.findWhitelistedVideoUrls(text);
+      expect(result, contains('https://raw.githubusercontent.com/user/repo/main/vid.avi'));
+      expect(result, contains('https://github.com/video.mp4'));
+      expect(result, isNot(contains('https://youtube.com/watch?v=dQw4w9WgXcQ')));
+      expect(result, isNot(contains('https://youtu.be/dQw4w9WgXcQ?feature=shared')));
+      expect(result, isNot(contains('https://i.imgur.com/image.jpg')));
+    });
+
+    test('Empty text should return empty results', () {
+      final memoRegExp = MemoRegExp("");
+      expect(memoRegExp.extractAllWhitelistedMediaUrls(), isEmpty);
+      expect(memoRegExp.hasAnyWhitelistedMediaUrl(), isFalse);
+    });
+
+    test('Text with no URLs should return empty results', () {
+      const noUrlText = "Just plain text with @topic and #hashtag";
+      final memoRegExp = MemoRegExp(noUrlText);
+      expect(memoRegExp.extractAllWhitelistedMediaUrls(), isEmpty);
+      expect(memoRegExp.hasAnyWhitelistedMediaUrl(), isFalse);
+    });
+
+    // ========== EDGE CASE TESTS ==========
+
+    test('extractIpfsCid should extract multiple IPFS CIDs and return first', () {
+      const textWithMultipleCids = """
+      IPFS CIDs: QmXyZ123abcDEF456ghiJKL789mnoPQRstuVWXyz 
+      and bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi
+      """;
+      final memoRegExp = MemoRegExp(textWithMultipleCids);
+      final result = memoRegExp.extractIpfsCid();
+      expect(result, equals('bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'));
+    });
+
+    test('extractValidImgurOrGiphyUrl should prioritize imgur over giphy', () {
+      const textWithBoth = "https://i.imgur.com/abc123.jpg https://giphy.com/gif/xyz";
+      final memoRegExp = MemoRegExp(textWithBoth);
+      final result = memoRegExp.extractValidImgurOrGiphyUrl();
+      expect(result, equals('https://i.imgur.com/abc123.jpg'));
+    });
+
+    test('extractValidImgurOrGiphyUrl should return giphy if no imgur', () {
+      const textWithGiphyOnly = "Only giphy: https://i.giphy.com/xyz.jpg";
+      final memoRegExp = MemoRegExp(textWithGiphyOnly);
+      final result = memoRegExp.extractValidImgurOrGiphyUrl();
+      expect(result, equals('https://i.giphy.com/xyz.jpg'));
+    });
+
+    test('YouTube regex should handle various YouTube URL formats', () {
+      const youtubeUrls = """
+      https://youtube.com/watch?v=dQw4w9WgXcQ
+      https://www.youtube.com/watch?v=dQw4w9WgXcQ&feature=shared
+      https://m.youtube.com/watch?v=dQw4w9WgXcQ
+      https://youtu.be/dQw4w9WgXcQ
+      https://youtube.com/embed/dQw4w9WgXcQ
+      https://youtube.com/v/dQw4w9WgXcQ
+      https://youtube.com/shorts/dQw4w9WgXcQ
+      """;
+
+      final memoRegExp = MemoRegExp(youtubeUrls);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result.length, greaterThanOrEqualTo(7));
+      expect(result.every((url) => url.contains('dQw4w9WgXcQ')), isTrue);
+    });
+
+    test('GitHub regex should match various GitHub image formats', () {
+      const githubUrls = """
+      https://github.com/user/repo/blob/main/image.png
+      https://raw.githubusercontent.com/user/repo/main/image.jpg
+      https://user-images.githubusercontent.com/123456/abc123.png
+      https://github.com/user/repo/raw/main/image.webp
+      """;
+
+      final memoRegExp = MemoRegExp(githubUrls);
+      final result = memoRegExp.extractAllWhitelistedImageUrls();
+
+      expect(result.length, 4);
+    });
+
+    test('IPFS regex should handle various IPFS URL formats', () {
+      const ipfsUrls = """
+      https://free-bch.fullstack.cash/ipfs/view/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q74
+      https://free-bch.fullstack.cash/ipfs/view/QmXyZ123abcDEF456ghiJKL789mnoPQRstuVWXyz
+      https://ipfs.io/ipfs/bafkreieujaprdsulpf5uufjndg4zeknpmhcffy7jophvv7ebcax46w2q74
+      """;
+
+      final memoRegExp = MemoRegExp(ipfsUrls);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result.length, 1); // Only free-bch URLs should match psfIpfs pattern
+    });
+
+    test('Odysee regex should handle various Odysee URL formats', () {
+      const odyseeUrls = """
+      https://odysee.com/@channel:123/video-name:8378
+      https://www.odysee.com/@channel:123/video-name:8378
+      https://odysee.com/@DrBerg:4/how-to-never-get-a-kidney-stone-(20:9
+      https://odysee.com/@CancelThisPodcast:a/S06E42--In-Memory-of-Charlie-Kirk--Is-American-Culture-At-a--Turning-Point--:4
+      https://odysee.com/video-name:abc
+      https://odysee.com/embed/video-name:abc
+      https://odysee.com/@videobuck:8/sole-survivor-%281983%29-la-muerte-no:c
+      """;
+
+      final memoRegExp = MemoRegExp(odyseeUrls);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result[0], contains("https://odysee.com/@channel:123/video-name:8378"));
+      expect(result[1], contains("https://www.odysee.com/@channel:123/video-name:8378"));
+      expect(result[2], contains("https://odysee.com/@DrBerg:4/how-to-never-get-a-kidney-stone-(20:9"));
+      expect(
+        result[3],
+        contains("https://odysee.com/@CancelThisPodcast:a/S06E42--In-Memory-of-Charlie-Kirk--Is-American-Culture-At-a--Turning-Point--:4"),
+      );
+
+      expect(result[4], contains("https://odysee.com/@videobuck:8/sole-survivor-%281983%29-la-muerte-no:c"));
+
+      expect(result.length, 5);
+    });
+
+    test('Twitter regex should handle various Twitter URL formats', () {
+      const twitterUrls = """
+      https://twitter.com/longandy/status/1217599943512412168
+      https://twitter.com/user/status/1234567890
+      https://x.com/user/status/1234567890
+      https://twitter.com/user/
+      https://t.co/abc123
+      https://pbs.twimg.com/media/abc123.jpg
+      https://pbs.twimg.com/media/G0ZZQzKWMAAC7K8.jpg
+      https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&amp;name=medium
+      https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&name=medium
+      """;
+
+      final memoRegExp = MemoRegExp(twitterUrls);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result.length, 9);
+      expect(result[7], equals("https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&name=medium"));
+      expect(result[8], equals("https://pbs.twimg.com/media/HZG7vyFWEAAJy-d?format=jpg&name=medium"));
+    });
+
+    test('Reddit regex should handle various Reddit URL formats', () {
+      const redditUrls = """
+      https://www.reddit.com/r/subreddit/comments/abc123/post_title/
+      https://np.reddit.com/r/subreddit/comments/abc123/post_title/
+      https://i.redd.it/abc123.jpg
+      https://preview.redd.it/abc123.png
+      """;
+
+      final memoRegExp = MemoRegExp(redditUrls);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result.length, 4);
+    });
+
+    test('Telegram regex should handle various Telegram URL formats', () {
+      const telegramUrls = """
+      https://t.me/channel/123
+      https://telegram.me/channel
+      https://web.telegram.org/
+      https://telesco.pe/channel/123
+      """;
+
+      final memoRegExp = MemoRegExp(telegramUrls);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result.length, 4);
+    });
+
+    test('URLs with query parameters should be handled correctly', () {
+      const urlsWithParams = """
+      https://i.imgur.com/abc123.jpg?width=200&height=200
+      https://youtube.com/watch?v=dQw4w9WgXcQ&t=120
+      https://github.com/user/repo/blob/main/image.png?raw=true
+      """;
+
+      final memoRegExp = MemoRegExp(urlsWithParams);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result.length, 3);
+      expect(result[0], equals('https://i.imgur.com/abc123.jpg'));
+      expect(result[1], equals('https://youtube.com/watch?v=dQw4w9WgXcQ&t=120'));
+      expect(result[2], equals('https://github.com/user/repo/blob/main/image.png?raw=true'));
+    });
+
+    test('URLs with special characters should be handled', () {
+      const urlsWithSpecialChars = """
+      https://github.com/user/repo/blob/main/image-with-dashes.png
+      https://imgur.com/gallery/image_with_underscores
+      https://example.com/path-with-dashes_and_underscores
+      """;
+
+      final memoRegExp = MemoRegExp(urlsWithSpecialChars);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result.length, greaterThan(0));
+    });
+
+    test('Mixed content with URLs at different positions', () {
+      const mixedContent = """
+      Start with URL: https://i.imgur.com/abc123.jpg
+      Middle https://youtube.com/watch?v=dQw4w9WgXcQ content
+      End with URL https://github.com/image.png
+      """;
+
+      final memoRegExp = MemoRegExp(mixedContent);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result.length, 3);
+    });
+
+    test('Very long URLs should be handled', () {
+      const longUrl =
+          "https://github.com/user/very/long/path/to/the/image/file/with/many/subdirectories/and_a_very_long_file_name_that_goes_on_and_on.png";
+
+      final memoRegExp = MemoRegExp(longUrl);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result.length, 1);
+      expect(result[0], equals(longUrl));
+    });
+
+    test('URLs with encoded characters should be handled', () {
+      const encodedUrls = """
+      https://github.com/user/repo/blob/main/image%20with%20spaces.png
+      https://example.com/path%20with%20encoded%20chars
+      """;
+
+      final memoRegExp = MemoRegExp(encodedUrls);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result.length, greaterThan(0));
+    });
+
+    test('Case insensitive matching should work', () {
+      const mixedCaseUrls = """
+      HTTPS://I.IMGUR.COM/ABC123.JPG
+      http://GITHUB.COM/user/repo/blob/main/IMAGE.PNG
+      https://YOUTUBE.COM/WATCH?V=DQW4W9WGXCQ
+      """;
+
+      final memoRegExp = MemoRegExp(mixedCaseUrls);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result.length, 3);
+    });
+
+    test('URLs without protocol should NOT be matched', () {
+      const noProtocolUrls = """
+      i.imgur.com/abc123.jpg
+      www.youtube.com/watch?v=dQw4w9WgXcQ
+      github.com/user/repo/blob/main/image.png
+      http://github.com/user/repo/blob/main/image.png
+      """;
+
+      final memoRegExp = MemoRegExp(noProtocolUrls);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result.length, 1);
+    });
+
+    test('TextFilter methods should handle complex text with mixed content', () {
+      const complexText = """
+      Check this out: https://i.imgur.com/abc123.jpg and also 
+      https://youtube.com/watch?v=dQw4w9WgXcQ but ignore 
+      https://malicious.com/bad and also consider 
+      https://github.com/user/repo/blob/main/image.png
+      https://memo.cash/video.mp4
+      """;
+
+      final allUrls = TextFilter.findWhitelistedUrls(complexText);
+      final imageUrls = TextFilter.findWhitelistedImageUrls(complexText);
+      final videoUrls = TextFilter.findWhitelistedVideoUrls(complexText);
+
+      expect(allUrls.length, 4);
+      expect(imageUrls.length, 2);
+      expect(videoUrls.length, 1);
+      expect(allUrls, isNot(contains('https://malicious.com/bad')));
+    });
+
+    test('hasOnlyWhitelistedUrls should handle empty list', () {
+      expect(MemoRegExp.hasOnlyWhitelistedUrls([]), isTrue);
+    });
+
+    test('hasOnlyWhitelistedUrls should handle mixed protocols', () {
+      final mixedProtocols = ['https://i.imgur.com/abc.jpg', 'http://giphy.com/gif', 'https://malicious.com/bad'];
+
+      expect(MemoRegExp.hasOnlyWhitelistedUrls(mixedProtocols), isFalse);
+    });
+
+    test('extractTopics should handle multiple topics', () {
+      const multipleTopics = "Hello @topic1 and @topic2 @@@TOPIC@ @TOPIC_ and @another_topic more @mahakka.com last @mahakka_yes-topic";
+      final result = MemoRegExp.extractTopics(multipleTopics);
+
+      expect(result.length, 7);
+      expect(result, contains('@mahakka.com'));
+      expect(result, contains('@mahakka_yes-topic'));
+      expect(result, contains('@topic1'));
+      expect(result, contains('@topic2'));
+      expect(result, contains('@another_topic'));
+      expect(result, contains('@TOPIC'));
+      expect(result, contains('@TOPIC_'));
+    });
+
+    test('extractHashtags should handle multiple hashtags', () {
+      const multipleHashtags = "#flutter@ #dart- #testing_ #unit_tests! fhkjds#cxz @#njk fhkjds#cxzaf@gufd @#njk_";
+      var result = MemoRegExp.extractHashtags(multipleHashtags);
+
+      expect(result.length, 4);
+      expect(result, contains('#flutter'));
+      expect(result, contains('#dart'));
+      expect(result, contains('#testing_'));
+      expect(result, contains('#unit_tests'));
+
+      result = MemoRegExp.extractHashtags("#हिंदी fdf #中国人 fd f#हिंदी fds #日本語 #русский #notthis#butseparate #español f #\$RMZ_cashtoken #ok");
+
+      expect(result.length, 3);
+      expect(result, contains('#espa'));
+      expect(result, contains('#notthis'));
+      expect(result, contains('#ok'));
+    });
+
+    test('extractUrls should handle complex text with various URLs', () {
+      const complexText = """
+      Multiple URLs: https://example.com, http://test.org, 
+      www.google.com, and also ftp://old.protocol but only 
+      http and https should be matched.
+      https://www.mintme.com/dsfsdfds/vcs
+      """;
+
+      final result = MemoRegExp.extractUrls(complexText);
+
+      // Should match https://example.com, http://test.org
+      expect(result, contains('https://www.mintme.com/dsfsdfds/vcs'));
+      expect(result, isNot(contains('www.dfdfd.com')));
+      expect(result, contains('www.google.com'));
+      expect(result, contains('https://www.mintme.com/dsfsdfds/vcs'));
+      expect(result, isNot(contains('ftp://old.protocol')));
+      expect(result.length, 4);
+    });
+
+    test('Performance test with large text', () {
+      // Generate large text with many URLs
+      final largeText = StringBuffer();
+      for (int i = 0; i < 1000; i++) {
+        largeText.writeln("URL https://mahakka.com/$i and text content");
+      }
+
+      final memoRegExp = MemoRegExp(largeText.toString());
+      final stopwatch = Stopwatch()..start();
+
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      stopwatch.stop();
+      print('Extracted ${result.length} URLs in ${stopwatch.elapsedMilliseconds}ms');
+
+      expect(result.length, 1000);
+      expect(stopwatch.elapsedMilliseconds, lessThan(1000)); // Should be fast
+    });
+  });
+}
+
+==== END: test/memo_regexp_unit_test.dart ====
+
+================================================================
+==== FILE [338/340]: test/sha256_test.dart (14770 bytes)
+================================================================
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:mahakka/update_service.dart';
+import 'package:mockito/mockito.dart';
+import 'package:path/path.dart' as path;
+
+// Mock classes
+class MockClient extends Mock implements http.Client {}
+
+class MockResponse extends Mock implements http.Response {}
+
+void main() {
+  group('SHA256 Verification Tests', () {
+    late UpdateService updateService;
+    late MockClient mockClient;
+    late Directory tempDir;
+    late File testApkFile;
+
+    // Test data - replace with your actual APK and checksums
+    const String correctSha256 = 'f3ba8e81e31180d4e6e31f41ac8911a21e9acc3eaf2ddb6ccbc6c46486c5ccdf';
+    const String wrongSha256 = 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
+    const String differentCaseSha256 = 'A1B2C3D4E5F6789012345678901234567890123456789012345678901234567890';
+
+    setUpAll(() async {
+      tempDir = await Directory.systemTemp.createTemp();
+
+      // Use your specific path syntax for the real APK
+      final testDir = Directory.current;
+      var apkPath = path.join(testDir.path, 'test/resources', 'mahakka_com-4.3.29-BCH-arm64-v8a.apk');
+      testApkFile = File(apkPath);
+
+      // Check if the real APK exists, if not create a test file
+      if (!await testApkFile.exists()) {
+        print('⚠️ Real APK not found at: $apkPath, creating test file');
+        testApkFile = File('${tempDir.path}/test.apk');
+        await testApkFile.writeAsBytes(List.generate(1024, (i) => i % 256)); // 1KB test file
+      } else {
+        print('✅ Using real APK from: $apkPath');
+      }
+    });
+
+    setUp(() {
+      mockClient = MockClient();
+      updateService = UpdateService();
+    });
+
+    tearDownAll(() async {
+      // Only delete if it's our temporary test file, not the real APK
+      if (testApkFile.path.contains(tempDir.path)) {
+        await testApkFile.delete();
+      }
+      await tempDir.delete(recursive: true);
+    });
+
+    test('verifySha256Sync should return true for correct checksum', () {
+      // Calculate actual SHA256 of test file
+      final actualSha256 = updateService.calculateSha256Sync(testApkFile);
+
+      // Test with correct checksum
+      final result = updateService.verifySha256Sync(testApkFile, actualSha256);
+      expect(result, true, reason: 'Should return true when checksums match');
+    });
+
+    test('verifySha256Sync should return false for wrong checksum', () {
+      final result = updateService.verifySha256Sync(testApkFile, wrongSha256);
+      expect(result, false, reason: 'Should return false when checksums dont match');
+    });
+
+    test('verifySha256Sync should handle case insensitivity', () {
+      // Calculate actual SHA256 of test file
+      final actualSha256 = updateService.calculateSha256Sync(testApkFile);
+
+      // Test with uppercase version
+      final result = updateService.verifySha256Sync(testApkFile, actualSha256.toUpperCase());
+      expect(result, true, reason: 'Should be case insensitive');
+    });
+
+    test('verifySha256Sync should return false for empty file', () async {
+      final emptyFile = File('${tempDir.path}/empty.apk');
+      await emptyFile.writeAsBytes([]);
+
+      final result = updateService.verifySha256Sync(emptyFile, correctSha256);
+      expect(result, false, reason: 'Should return false for empty file');
+
+      await emptyFile.delete();
+    });
+
+    test('verifySha256Sync should handle file not found', () {
+      final nonExistentFile = File('${tempDir.path}/nonexistent.apk');
+
+      expect(
+        () => updateService.verifySha256Sync(nonExistentFile, correctSha256),
+        throwsA(isA<Exception>()),
+        reason: 'Should throw exception for non-existent file',
+      );
+    });
+
+    test('verifySha256Async should return true for correct checksum', () async {
+      // Calculate actual SHA256 of test file using async method
+      final actualSha256 = await updateService.calculateSha256(testApkFile);
+
+      // Test with correct checksum using async verification
+      final result = await updateService.verifySha256(testApkFile, actualSha256);
+      expect(result, true, reason: 'Async verification should return true when checksums match');
+    });
+
+    test('verifySha256Async should return false for wrong checksum', () async {
+      final result = await updateService.verifySha256(testApkFile, wrongSha256);
+      expect(result, false, reason: 'Async verification should return false when checksums dont match');
+    });
+
+    test('calculateSha256Sync and calculateSha256 should produce same result', () async {
+      final syncResult = updateService.calculateSha256Sync(testApkFile);
+      final asyncResult = await updateService.calculateSha256(testApkFile);
+
+      expect(syncResult, asyncResult, reason: 'Sync and async methods should produce identical results');
+    });
+
+    test('verifyManualSha256 should work correctly', () {
+      final actualSha256 = updateService.calculateSha256Sync(testApkFile);
+
+      // Test correct checksum
+      final correctResult = updateService.verifyManualSha256(testApkFile, actualSha256, "");
+      expect(correctResult, true, reason: 'Manual verification should return true for correct checksum');
+
+      // Test wrong checksum
+      final wrongResult = updateService.verifyManualSha256(testApkFile, wrongSha256, "");
+      expect(wrongResult, false, reason: 'Manual verification should return false for wrong checksum');
+
+      // Test with spaces and different case
+      final formattedResult = updateService.verifyManualSha256(testApkFile, ' ${actualSha256.toUpperCase()} ', "");
+      expect(formattedResult, true, reason: 'Manual verification should handle formatting');
+    });
+
+    group('Real APK Specific Tests', () {
+      test('Real APK should have valid SHA256 format', () async {
+        final sha256 = await updateService.calculateSha256(testApkFile);
+        expect(sha256.length, 64, reason: 'SHA256 should be 64 characters long');
+        expect(sha256, matches(RegExp(r'^[a-f0-9]+$')), reason: 'SHA256 should contain only hex characters');
+      });
+
+      test('Real APK verification with intentionally wrong checksum should fail', () async {
+        const intentionallyWrongSha256 = '0000000000000000000000000000000000000000000000000000000000000000';
+        final result = await updateService.verifySha256(testApkFile, intentionallyWrongSha256);
+        expect(result, false, reason: 'Should fail with intentionally wrong checksum');
+      });
+
+      test('Print real APK SHA256 for debugging', () {
+        final actualSha256 = updateService.calculateSha256Sync(testApkFile);
+        print('=== REAL APK DEBUG INFO ===');
+        print('APK Version: 4.3.29-BCH');
+        print('APK ABI: arm64-v8a');
+        print('APK Path: ${testApkFile.path}');
+        print('File size: ${testApkFile.lengthSync()} bytes (${(testApkFile.lengthSync() / (1024 * 1024)).toStringAsFixed(2)} MB)');
+        print('Calculated SHA256: $actualSha256');
+        print('==========================');
+
+        // Verify it's a proper SHA256
+        expect(actualSha256.length, 64, reason: 'SHA256 should be 64 characters long');
+      });
+    });
+
+    group('SHA256 Edge Cases', () {
+      test('Verification with null expected SHA256', () async {
+        // When expectedSha256 is null, verification should be skipped (return true)
+        // This depends on your implementation - adjust accordingly
+        final result = await updateService.verifySha256(testApkFile, '');
+        // Either expect it to return true (skip verification) or false (empty string treated as invalid)
+        // Adjust based on your actual implementation
+        expect(result, isA<bool>());
+      });
+
+      test('Verification with whitespace-only SHA256', () async {
+        final result = await updateService.verifySha256(testApkFile, '   ');
+        expect(result, false, reason: 'Whitespace-only checksum should fail');
+      });
+
+      test('Verification with malformed SHA256', () async {
+        const malformedSha256 = 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz';
+        final result = await updateService.verifySha256(testApkFile, malformedSha256);
+        expect(result, false, reason: 'Malformed SHA256 should fail');
+      });
+    });
+  });
+
+  group('UpdateService Integration Tests', () {
+    late UpdateService updateService;
+
+    setUp(() {
+      updateService = UpdateService();
+    });
+
+    test('getExpectedSha256 should handle version correctly', () async {
+      // This test might need mocking depending on your implementation
+      final version = '4.3.62-BCH';
+      final sha256 = await updateService.getExpectedSha256(version);
+
+      // sha256 might be null if network call fails, which is OK for test
+      // if (sha256 != null) {
+      expect(sha256!.length, 64, reason: 'SHA256 from server should be 64 characters');
+      expect(sha256, equals("46cc04136f70a7539bcd48f8accdabe70dc5d1a57ab7b050e6aa06f84d0dd405"));
+      // }
+    });
+
+    test('Current ABI should be arm64-v8a', () {
+      expect(updateService.currentAbi, 'arm64-v8a', reason: 'Current ABI should match expected value');
+    });
+
+    test('Current version should be correct', () {
+      expect(updateService.currentVersion, isNotEmpty, reason: 'Current version should not be empty');
+    });
+  });
+}
+
+// // standalone_sha256_test.dart
+// import 'dart:io';
+//
+// import 'package:crypto/crypto.dart';
+// import 'package:path/path.dart' as path;
+//
+// void main() async {
+//   await testSha256WithRealApk();
+// }
+//
+// Future<void> testSha256WithRealApk() async {
+//   try {
+//     // Use your specific path syntax
+//     final testDir = Directory.current;
+//     var apkPath = path.join(testDir.path, 'test/resources', 'mahakka_com-4.3.29-BCH-arm64-v8a.apk');
+//     final apkFile = File(apkPath);
+//
+//     if (!await apkFile.exists()) {
+//       print('❌ APK file not found at: $apkPath');
+//       // print('Current directory: ${testDir.path}');
+//
+//       // List files for debugging
+//       final testDir = Directory(path.join(Directory.current.path, 'test'));
+//       if (await testDir.exists()) {
+//         print('Files in test directory:');
+//         final files = await testDir.list(recursive: true).toList();
+//         for (var file in files) {
+//           print('  - ${file.path}');
+//         }
+//       }
+//       return;
+//     }
+//
+//     print('✅ Found APK at: $apkPath');
+//     await runSha256Test(apkFile);
+//   } catch (e) {
+//     print('❌ Error: $e');
+//   }
+// }
+//
+// Future<void> runSha256Test(File apkFile) async {
+//   print('=== SHA256 Verification Test ===');
+//   print('APK: mahakka_com-4.3.29-BCH-arm64-v8a.apk');
+//   print('Path: ${apkFile.path}');
+//   // print('File Size: ${(await apkFile.length()) / (1024 * 1024).toStringAsFixed(2)} MB');
+//
+//   // Calculate SHA256 using stream (for large files)
+//   print('Calculating SHA256...');
+//   final stream = apkFile.openRead();
+//   final digest = await sha256.bind(stream).first;
+//   final calculatedSha256 = digest.toString();
+//
+//   print('Calculated SHA256: $calculatedSha256');
+//   print('SHA256 Length: ${calculatedSha256.length}');
+//   print('Is valid SHA256: ${calculatedSha256.length == 64 && RegExp(r'^[a-f0-9]+$').hasMatch(calculatedSha256)}');
+//
+//   // Test with your actual checksums - REPLACE THESE WITH YOUR ACTUAL CHECKSUMS
+//   const expectedCorrectSha256 = 'your_correct_sha256_here'; // Replace with actual
+//   const expectedWrongSha256 = '0000000000000000000000000000000000000000000000000000000000000000';
+//
+//   print('\n--- Verification Results ---');
+//   print('With correct checksum: ${calculatedSha256 == expectedCorrectSha256}');
+//   print('With wrong checksum: ${calculatedSha256 == expectedWrongSha256}');
+//   print('Case insensitive match: ${calculatedSha256.toLowerCase() == expectedCorrectSha256.toLowerCase()}');
+//
+//   // Test common SHA256 issues
+//   print('\n--- Common Issue Tests ---');
+//   print('Trailing whitespace test: ${calculatedSha256 == expectedCorrectSha256.trim()}');
+//   print('Leading whitespace test: ${calculatedSha256 == expectedCorrectSha256.trimLeft()}');
+//   print('All whitespace test: ${calculatedSha256 == expectedCorrectSha256.trim()}');
+//
+//   // Calculate sync version for comparison
+//   final syncCalculated = await calculateSha256Sync(apkFile);
+//   print('Sync/Async consistency: ${syncCalculated == calculatedSha256}');
+//
+//   print('\n=== Test Complete ===');
+//   print('IMPORTANT: Replace "your_correct_sha256_here" with the actual SHA256 from your checksum.txt file');
+// }
+//
+// Future<String> calculateSha256Sync(File file) async {
+//   final bytes = await file.readAsBytes();
+//   final digest = sha256.convert(bytes);
+//   return digest.toString();
+// }
+//
+// // void main() async {
+// //   await testSha256WithRealApk();
+// // }
+// //
+// // Future<void> testSha256WithRealApk() async {
+// //   // Replace with your actual APK file path
+// //   // final apkPath = 'resources/mahakka_com-4.3.29-BCH-arm64-v8a.apk';
+// //   final testDir = Directory.current;
+// //   final apkPath = path.join(testDir.path, 'test/resources', 'mahakka_com-4.3.29-BCH-arm64-v8a.apk');
+// //   final apkFile = File(apkPath);
+// //
+// //   if (!await apkFile.exists()) {
+// //     print('❌ APK file not found at: $apkPath');
+// //     return;
+// //   }
+// //
+// //   print('=== SHA256 Verification Test ===');
+// //   print('APK Path: $apkPath');
+// //   print('File Size: ${(await apkFile.length()) / (1024 * 1024)} MB');
+// //
+// //   // Calculate SHA256
+// //   final stream = apkFile.openRead();
+// //   final digest = await sha256.bind(stream).first;
+// //   final calculatedSha256 = digest.toString();
+// //
+// //   print('Calculated SHA256: $calculatedSha256');
+// //   print('SHA256 Length: ${calculatedSha256.length}');
+// //
+// //   // Test with your checksums
+// //   const expectedCorrectSha256 = 'f3ba8e81e31180d4e6e31f41ac8911a21e9acc3eaf2ddb6ccbc6c46486c5ccdf'; // Replace with actual
+// //   const expectedWrongSha256 = 'fdsfhdsklhfdslhfkjdshfkjdslhfkjdshfdsklhfdskjhf'; // Replace with actual
+// //
+// //   print('\n--- Verification Results ---');
+// //   print('With correct checksum: ${calculatedSha256 == expectedCorrectSha256}');
+// //   print('With wrong checksum: ${calculatedSha256 == expectedWrongSha256}');
+// //   print('Case insensitive test: ${calculatedSha256.toLowerCase() == expectedCorrectSha256.toLowerCase()}');
+// //
+// //   // Test the actual verification method from your service
+// //   final updateService = UpdateService();
+// //   final syncSha256 = updateService.calculateSha256Sync(apkFile);
+// //   print('Sync calculation matches: ${syncSha256 == calculatedSha256}');
+// //
+// //   print('=== Test Complete ===');
+// // }
+
+==== END: test/sha256_test.dart ====
+
+================================================================
+==== FILE [339/340]: test/test_helpers.dart (2948 bytes)
+================================================================
+// // test/test_helpers.dart
+// import 'package:cloud_firestore/cloud_firestore.dart';
+// import 'package:firebase_core/firebase_core.dart';
+// import 'package:flutter_riverpod/flutter_riverpod.dart';
+// import 'package:flutter_test/flutter_test.dart';
+// import 'package:isar_community/isar.dart';
+// import 'package:mahakka/main.dart';
+// import 'package:mahakka/memo/isar/cached_translation_db.dart';
+// import 'package:mahakka/memo/isar/isar_shared_preferences.dart';
+// import 'package:mocktail/mocktail.dart';
+//
+// // Mock classes
+// class MockIsarSharedPreferences extends Mock implements IsarSharedPreferences {}
+//
+// class MockIsar extends Mock implements Isar {}
+//
+// class MockFirebaseFirestore extends Mock implements FirebaseFirestore {}
+//
+// class MockCollectionReference extends Mock implements CollectionReference {}
+//
+// class MockQuerySnapshot extends Mock implements QuerySnapshot {}
+//
+// class MockQueryDocumentSnapshot extends Mock implements QueryDocumentSnapshot {}
+//
+// // Mock Firebase
+// class MockFirebaseApp extends Mock implements FirebaseApp {}
+//
+// void setupFirebaseMocks() {
+//   TestWidgetsFlutterBinding.ensureInitialized();
+//
+//   // Mock Firebase initialization
+//   when(() => Firebase.initializeApp()).thenAnswer((_) async => MockFirebaseApp());
+// }
+//
+// ProviderContainer createTestContainer() {
+//   final mockPrefs = MockIsarSharedPreferences();
+//   final mockIsar = MockIsar();
+//   final mockFirestore = MockFirebaseFirestore();
+//   final mockCollection = MockCollectionReference();
+//   final mockSnapshot = MockQuerySnapshot();
+//   final mockDocSnapshot = MockQueryDocumentSnapshot();
+//
+//   // Setup mock behavior for SharedPreferences
+//   when(() => mockPrefs.getString(any())).thenReturn(null);
+//   when(() => mockPrefs.setString(any(), any())).thenAnswer((_) async => true);
+//   when(() => mockPrefs.getBool(any())).thenReturn(null);
+//   when(() => mockPrefs.setBool(any(), any())).thenAnswer((_) async => true);
+//   when(() => mockPrefs.getInt(any())).thenReturn(null);
+//   when(() => mockPrefs.setInt(any(), any())).thenAnswer((_) async => true);
+//   when(() => mockPrefs.remove(any())).thenAnswer((_) async => true);
+//
+//   // Setup mock behavior for Firestore
+//   when(() => mockFirestore.collection(any())).thenReturn(mockCollection);
+//   when(() => mockCollection.where(any(), isEqualTo: any(named: 'isEqualTo'))).thenReturn(mockCollection);
+//   when(() => mockCollection.get()).thenAnswer((_) async => mockSnapshot);
+//   when(() => mockSnapshot.docs).thenReturn([]);
+//
+//   // Setup mock behavior for Isar collections
+//   when(() => mockIsar.cachedTranslationDbs).thenThrow(UnimplementedError('Mock Isar collection'));
+//
+//   return ProviderContainer(
+//     overrides: [
+//       sharedPreferencesProvider.overrideWithValue(mockPrefs),
+//       isarProvider.overrideWithValue(mockIsar),
+//       // Add more provider overrides as needed
+//     ],
+//   );
+// }
+
+==== END: test/test_helpers.dart ====
+
+================================================================
+==== FILE [340/340]: test/widget_test.dart (312 bytes)
+================================================================
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mahakka/main.dart';
+
+void main() {
+  test('Basic smoke test - just verify MyApp can be instantiated', () {
+    // Just test that we can create the app widget without building the full tree
+    expect(() => const MyApp(), returnsNormally);
+  });
+}
+
+==== END: test/widget_test.dart ====

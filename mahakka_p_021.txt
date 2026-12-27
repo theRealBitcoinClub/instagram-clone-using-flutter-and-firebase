@@ -1,0 +1,2750 @@
+MAHAKKA SOURCE BUNDLE
+generated: 2026-12-27T12:43:04Z
+files: 340
+repo: /var/tmp/mahakka
+
+
+================================================================
+
+### PART 21 of 23 — files 310 through 324 of 340 ###
+==== FILE [310/340]: lib/widgets/profile/posts_categorizer.dart (2851 bytes)
+================================================================
+// lib/widgets/profile/posts_categorizer.dart
+
+import '../../memo/model/memo_model_post.dart';
+
+class PostsCategorizer {
+  final List<MemoModelPost> imagePosts;
+  final List<MemoModelPost> videoPosts;
+  final List<MemoModelPost> taggedPosts;
+  final List<MemoModelPost> topicPosts;
+
+  PostsCategorizer({required this.imagePosts, required this.videoPosts, required this.taggedPosts, required this.topicPosts});
+
+  // Empty constructor
+  factory PostsCategorizer.empty() {
+    return PostsCategorizer(imagePosts: [], videoPosts: [], taggedPosts: [], topicPosts: []);
+  }
+
+  factory PostsCategorizer.fromPosts(List<MemoModelPost> allPosts) {
+    final imagePosts = <MemoModelPost>[];
+    final videoPosts = <MemoModelPost>[];
+    final taggedPosts = <MemoModelPost>[];
+    final topicPosts = <MemoModelPost>[];
+
+    for (var post in allPosts) {
+      // Check for image content (imgurUrl OR imageUrl OR ipfsCid)
+      final hasImageContent =
+          (post.imgurUrl != null && post.imgurUrl!.isNotEmpty) ||
+          (post.imageUrl != null && post.imageUrl!.isNotEmpty) ||
+          (post.ipfsCid != null && post.ipfsCid!.isNotEmpty);
+
+      // Check for video content (youtubeId OR videoUrl)
+      final hasVideoContent = (post.youtubeId != null && post.youtubeId!.isNotEmpty) || (post.videoUrl != null && post.videoUrl!.isNotEmpty);
+
+      // Add to image category if it has image content
+      if (hasImageContent) imagePosts.add(post);
+
+      // Add to video category if it has video content
+      if (hasVideoContent) videoPosts.add(post);
+
+      // Add to tagged category if it has tags (independent of media)
+      if (post.tagIds.isNotEmpty) taggedPosts.add(post);
+
+      // Add to topic category if it has a topic (independent of media)
+      if (post.topicId.isNotEmpty) topicPosts.add(post);
+    }
+
+    return PostsCategorizer(imagePosts: imagePosts, videoPosts: videoPosts, taggedPosts: taggedPosts, topicPosts: topicPosts);
+  }
+
+  bool get isEmpty => imagePosts.isEmpty && videoPosts.isEmpty && taggedPosts.isEmpty && topicPosts.isEmpty;
+
+  bool hasChanged(PostsCategorizer other) {
+    return !_listEquals(imagePosts, other.imagePosts) ||
+        !_listEquals(videoPosts, other.videoPosts) ||
+        !_listEquals(taggedPosts, other.taggedPosts) ||
+        !_listEquals(topicPosts, other.topicPosts);
+  }
+
+  int totalPosts() {
+    final allPosts = [...imagePosts, ...videoPosts, ...taggedPosts, ...topicPosts];
+
+    final uniquePostIds = <String>{};
+    for (final post in allPosts) {
+      if (post.id != null) uniquePostIds.add(post.id!);
+    }
+
+    return uniquePostIds.length;
+  }
+
+  bool _listEquals(List<MemoModelPost> list1, List<MemoModelPost> list2) {
+    if (list1.length != list2.length) return false;
+    for (int i = 0; i < list1.length; i++) {
+      if (list1[i].id != list2[i].id) return false;
+    }
+    return true;
+  }
+}
+
+==== END: lib/widgets/profile/posts_categorizer.dart ====
+
+================================================================
+==== FILE [311/340]: lib/widgets/profile/profile_app_bar.dart (3159 bytes)
+================================================================
+// lib/widgets/profile/profile_app_bar.dart
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/app_bar_burn_mahakka_theme.dart';
+import 'package:mahakka/app_utils.dart';
+import 'package:mahakka/intros/intro_enums.dart';
+import 'package:mahakka/intros/wrapped_animated_intro_target.dart';
+import 'package:mahakka/memo/model/memo_model_creator.dart';
+import 'package:mahakka/providers/navigation_providers.dart';
+
+import '../../provider/profile_data_model_provider.dart';
+import '../../theme_provider.dart';
+
+class ProfileAppBar extends ConsumerWidget implements PreferredSizeWidget {
+  final MemoModelCreator? creator;
+  final bool isOwnProfile;
+  final VoidCallback onShowBchQrDialog;
+  final ScrollController scrollController;
+
+  const ProfileAppBar({
+    Key? key,
+    required this.creator,
+    required this.isOwnProfile,
+    required this.onShowBchQrDialog,
+    required this.scrollController,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final currentThemeState = ref.watch(themeStateProvider);
+    final ThemeData theme = currentThemeState.currentTheme;
+    final ColorScheme colorScheme = theme.colorScheme;
+
+    return AppBar(
+      toolbarHeight: AppBarBurnMahakkaTheme.height,
+      elevation: 4,
+      centerTitle: false,
+      titleSpacing: NavigationToolbar.kMiddleSpacing,
+      automaticallyImplyLeading: true,
+      leadingWidth: 40,
+      leading: isOwnProfile
+          ? WrappedAnimatedIntroTarget(
+              introType: IntroType.profileScreen,
+              introStep: IntroStep.profileQrCode,
+              onTap: onShowBchQrDialog,
+              child: const Icon(Icons.qr_code_scanner_rounded),
+            )
+          : IconButton(
+              icon: const Icon(Icons.home_filled),
+              tooltip: "View My Profile",
+              onPressed: () {
+                ref.read(navigationStateProvider.notifier).navigateToOwnProfile();
+                context.afterBuild(refreshUI: true, () {
+                  ref.invalidate(profileDataNotifier); // Invalidate first
+                  ref.refresh(profileDataNotifier); // Then refresh
+                });
+              },
+            ),
+      title: TextButton(
+        onPressed: () {
+          if (creator?.id != null && creator!.id.isNotEmpty) {
+            ref.read(navigationStateProvider.notifier).navigateToUrl("https://memo.cash/profile/${creator!.id}");
+            // WebViewNavigator.navigateTo(ref, WebViewShow.url, "https://memo.cash/profile/${creator!.id}");
+          }
+        },
+        style: TextButton.styleFrom(padding: EdgeInsets.zero, alignment: Alignment.centerLeft),
+        child: Text(
+          creator!.id,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: (theme.appBarTheme.titleTextStyle?.color ?? colorScheme.onSurface).withOpacity(0.7),
+          ),
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      actions: [AppBarBurnMahakkaTheme.buildThemeIcon(ref, context, theme)],
+    );
+  }
+
+  @override
+  Size get preferredSize => const Size.fromHeight(AppBarBurnMahakkaTheme.height);
+}
+
+==== END: lib/widgets/profile/profile_app_bar.dart ====
+
+================================================================
+==== FILE [312/340]: lib/widgets/profile/profile_buttons.dart (2486 bytes)
+================================================================
+import 'package:flutter/material.dart';
+
+enum ButtonType { elevated, text, outlined }
+
+class SettingsButtonUniversal extends StatelessWidget {
+  final Function()? onPressed;
+  final String text;
+  final bool isPrimaryAction;
+  final ButtonType buttonType;
+
+  const SettingsButtonUniversal({
+    Key? key,
+    required this.text,
+    this.onPressed,
+    this.isPrimaryAction = false,
+    this.buttonType = ButtonType.elevated,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colorScheme = theme.colorScheme;
+
+    // final Color buttonBackgroundColor = isPrimaryAction ? colorScheme.primary : colorScheme.surfaceVariant;
+    //
+    final Color buttonTextColor = isPrimaryAction ? colorScheme.onPrimary : colorScheme.onSurfaceVariant;
+    //
+    // final Color borderColor = isPrimaryAction ? colorScheme.primary : colorScheme.outline;
+
+    // final commonStyle = ButtonStyle(
+    //   backgroundColor: MaterialStateProperty.all(buttonBackgroundColor),
+    //   foregroundColor: MaterialStateProperty.all(buttonTextColor),
+    //   padding: MaterialStateProperty.all(EdgeInsets.zero),
+    //   overlayColor: MaterialStateProperty.resolveWith<Color?>((Set<MaterialState> states) {
+    //     if (states.contains(MaterialState.pressed)) {
+    //       return isPrimaryAction ? colorScheme.onPrimary.withOpacity(0.2) : colorScheme.onSurfaceVariant.withOpacity(0.15);
+    //     }
+    //     return null;
+    //   }),
+    //   shape: MaterialStateProperty.all(
+    //     RoundedRectangleBorder(
+    //       borderRadius: BorderRadius.circular(5),
+    //       side: BorderSide(color: borderColor, width: 1.0),
+    //     ),
+    //   ),
+    // );
+
+    final Widget button;
+    switch (buttonType) {
+      case ButtonType.elevated:
+        button = ElevatedButton(onPressed: onPressed, child: _buildText(theme, buttonTextColor));
+        break;
+      case ButtonType.text:
+        button = TextButton(onPressed: onPressed, child: _buildText(theme, buttonTextColor));
+        break;
+      case ButtonType.outlined:
+        button = OutlinedButton(onPressed: onPressed, child: _buildText(theme, buttonTextColor));
+        break;
+    }
+
+    return SizedBox(width: 250, height: 35, child: button);
+  }
+
+  Widget _buildText(ThemeData theme, Color textColor) {
+    return Text(
+      text,
+      style: theme.textTheme.titleMedium?.copyWith(color: textColor, fontWeight: FontWeight.w500),
+    );
+  }
+}
+
+==== END: lib/widgets/profile/profile_buttons.dart ====
+
+================================================================
+==== FILE [313/340]: lib/widgets/profile/profile_content_grid.dart (4037 bytes)
+================================================================
+// lib/widgets/profile/profile_content_grid.dart
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/config_ipfs.dart';
+import 'package:mahakka/memo/model/memo_model_post.dart';
+import 'package:mahakka/providers/token_limits_provider.dart';
+import 'package:mahakka/widgets/limit_info_dialog.dart';
+import 'package:mahakka/widgets/limit_info_widget.dart';
+import 'package:mahakka/widgets/profile/profile_placeholders.dart';
+import 'package:mahakka/widgets/unified_image_widget.dart';
+
+void _logGridError(String message, [dynamic error, StackTrace? stackTrace]) {
+  print('ERROR: ProfileContentGrid - $message');
+  if (error != null) print('  Error: $error');
+  if (stackTrace != null) print('  StackTrace: $stackTrace');
+}
+
+class ProfileContentGrid extends ConsumerWidget {
+  final List<MemoModelPost> posts;
+  final Function(int index) onPostImageTap;
+  final int totalCount;
+
+  const ProfileContentGrid({Key? key, required this.posts, required this.onPostImageTap, required this.totalCount}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ThemeData theme = Theme.of(context);
+    final profileLimit = ref.watch(profileLimitProvider);
+
+    // Check if we should show the limit card
+    print('ProfileContentGrid: totalCount: $totalCount, profileLimit: $profileLimit');
+    final bool shouldShowLimitCard = totalCount >= profileLimit;
+    print('ProfileContentGrid: shouldShowLimitCard: $shouldShowLimitCard');
+    final itemCount = posts.length + (shouldShowLimitCard ? 1 : 0);
+    print('ProfileContentGrid: itemCount: $itemCount');
+
+    if (posts.isEmpty && !shouldShowLimitCard) {
+      return EmptySliverContent(message: "No image posts by this creator yet.", icon: Icons.image_not_supported_outlined, theme: theme);
+    }
+
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(0, 1, 0, 0),
+      sliver: SliverGrid.builder(
+        itemCount: itemCount,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 3,
+          crossAxisSpacing: 1,
+          mainAxisSpacing: 1,
+          childAspectRatio: 1.0,
+        ),
+        itemBuilder: (context, index) {
+          // Check if this is the limit card
+          if (shouldShowLimitCard && index >= posts.length) {
+            return GestureDetector(
+              onTap: () {
+                LimitInfoDialog.show(context: context, limitType: LimitType.profile);
+              },
+              child: LimitInfoWidget(limitType: LimitType.profile, compact: true),
+            );
+          }
+
+          final post = posts[index];
+          return _buildGridItem(post, theme, index);
+        },
+      ),
+    );
+  }
+
+  Widget _buildGridItem(MemoModelPost post, ThemeData theme, int index) {
+    Widget imagePlaceholder = Container(
+      color: theme.colorScheme.surfaceVariant.withOpacity(0.5),
+      child: Icon(Icons.broken_image_outlined, size: 40, color: theme.colorScheme.onSurfaceVariant.withOpacity(0.7)),
+    );
+
+    final imageUrl = _getBestImageUrl(post);
+
+    if (imageUrl == null) {
+      return imagePlaceholder;
+    }
+
+    UnifiedImageWidget img = UnifiedImageWidget(
+      imageUrl: imageUrl,
+      sourceType: ImageSourceType.network,
+      backgroundColor: Colors.black,
+      fitMode: ImageFitMode.cover,
+      aspectRatio: 1.0,
+      borderRadius: BorderRadius.zero,
+      border: Border(),
+      showLoadingProgress: true,
+      placeholder: imagePlaceholder,
+    );
+
+    return GestureDetector(
+      onTap: () => onPostImageTap(index),
+      child: AspectRatio(aspectRatio: 1, child: img),
+    );
+  }
+
+  String? _getBestImageUrl(MemoModelPost post) {
+    if (post.imgurUrl != null && post.imgurUrl!.isNotEmpty) {
+      return post.imgurUrl;
+    }
+    if (post.imageUrl != null && post.imageUrl!.isNotEmpty) {
+      return post.imageUrl;
+    }
+    if (post.ipfsCid != null && post.ipfsCid!.isNotEmpty) {
+      return '${IpfsConfig.preferredNode}${post.ipfsCid}';
+    }
+    return null;
+  }
+}
+
+==== END: lib/widgets/profile/profile_content_grid.dart ====
+
+================================================================
+==== FILE [314/340]: lib/widgets/profile/profile_content_list.dart (9238 bytes)
+================================================================
+// lib/widgets/profile/profile_content_list.dart
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/memo/model/memo_model_post.dart';
+import 'package:mahakka/providers/token_limits_provider.dart';
+import 'package:mahakka/theme_provider.dart';
+import 'package:mahakka/views_taggable/widgets/post_expandable_text_widget.dart';
+import 'package:mahakka/widgets/limit_info_widget.dart';
+import 'package:mahakka/widgets/profile/profile_placeholders.dart';
+import 'package:mahakka/widgets/unified_video_player.dart';
+import 'package:mahakka/youtube_video_checker.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:youtube_player_flutter/youtube_player_flutter.dart';
+
+void _logListError(String message, [dynamic error, StackTrace? stackTrace]) {
+  print('ERROR: ProfileContentList - $message');
+  if (error != null) print('  Error: $error');
+  if (stackTrace != null) print('  StackTrace: $stackTrace');
+}
+
+class ProfileContentList extends ConsumerStatefulWidget {
+  final List<MemoModelPost> posts;
+  final bool isYouTubeList;
+  final bool isTopicList;
+  final Map<String, ValueNotifier<YoutubePlayerController?>>? ytControllerNotifiers;
+  final String creatorName;
+  final bool showMedia;
+  final int totalCount;
+  final LimitType limitType;
+
+  const ProfileContentList._({
+    Key? key,
+    required this.posts,
+    required this.isYouTubeList,
+    required this.isTopicList,
+    this.ytControllerNotifiers,
+    required this.creatorName,
+    required this.showMedia,
+    required this.totalCount,
+    required this.limitType,
+  }) : super(key: key);
+
+  factory ProfileContentList.youTube({
+    Key? key,
+    required List<MemoModelPost> posts,
+    required Map<String, ValueNotifier<YoutubePlayerController?>> ytControllerNotifiers,
+    required String creatorName,
+    required int totalCount,
+  }) {
+    return ProfileContentList._(
+      key: key,
+      posts: posts,
+      isYouTubeList: true,
+      isTopicList: false,
+      ytControllerNotifiers: ytControllerNotifiers,
+      creatorName: creatorName,
+      showMedia: true,
+      totalCount: totalCount,
+      limitType: LimitType.profile,
+    );
+  }
+
+  factory ProfileContentList.generic({
+    Key? key,
+    required List<MemoModelPost> posts,
+    required String creatorName,
+    required bool isTopicList,
+    required int totalCount,
+  }) {
+    return ProfileContentList._(
+      key: key,
+      posts: posts,
+      isYouTubeList: false,
+      isTopicList: isTopicList,
+      ytControllerNotifiers: null,
+      creatorName: creatorName,
+      showMedia: false,
+      totalCount: totalCount,
+      limitType: LimitType.profile,
+    );
+  }
+
+  @override
+  ConsumerState<ProfileContentList> createState() => _ProfileContentListState();
+}
+
+class _ProfileContentListState extends ConsumerState<ProfileContentList> {
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final profileLimit = ref.watch(profileLimitProvider);
+
+    // Check if we should show the limit card
+    final bool shouldShowLimitCard = widget.totalCount >= profileLimit;
+    final int itemCount = widget.posts.length + (shouldShowLimitCard ? 1 : 0);
+
+    if (widget.posts.isEmpty && !shouldShowLimitCard) {
+      final String message = widget.isYouTubeList
+          ? "No video posts by this creator yet."
+          : widget.isTopicList
+          ? "No topic posts by this creator yet."
+          : "No tagged posts by this creator yet.";
+      final IconData icon = widget.isYouTubeList ? Icons.videocam_off_outlined : Icons.list_alt_outlined;
+      return EmptySliverContent(message: message, icon: icon, theme: theme);
+    }
+
+    return SliverList(
+      delegate: SliverChildBuilderDelegate((context, index) {
+        // Check if this is the limit card (last item)
+        if (shouldShowLimitCard && index >= widget.posts.length) {
+          return _buildLimitCard(theme);
+        }
+
+        final post = widget.posts[index];
+        if (widget.isYouTubeList && widget.showMedia) {
+          return _buildVideoListItem(context, theme, post);
+        } else {
+          return _buildTextOnlyListItem(context, theme, post, index);
+        }
+      }, childCount: itemCount),
+    );
+  }
+
+  Widget _buildLimitCard(ThemeData theme) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 6),
+      // margin: const EdgeInsets.fromLTRB(6, 3, 6, 6),
+      child: LimitInfoWidget(limitType: widget.limitType, compact: false),
+    );
+  }
+
+  Widget _buildVideoListItem(BuildContext context, ThemeData theme, MemoModelPost videoPost) {
+    final bool hasYoutubeId = videoPost.youtubeId != null && videoPost.youtubeId!.isNotEmpty;
+    // final bool hasVideoUrl = videoPost.videoUrl != null && videoPost.videoUrl!.isNotEmpty;
+
+    if ((!hasYoutubeId) || widget.ytControllerNotifiers == null) {
+    // if ((!hasYoutubeId && !hasVideoUrl) || widget.ytControllerNotifiers == null) {
+      return const SizedBox.shrink();
+    }
+
+    if (hasYoutubeId) {
+      final availability = ref.read(youtubeVideoAvailabilityChecker(videoPost.youtubeId ?? ""));
+
+      return availability.when(
+        skipLoadingOnRefresh: true,
+        skipLoadingOnReload: true,
+        skipError: true,
+        loading: () => const SizedBox.shrink(),
+        error: (error, stack) => const SizedBox.shrink(),
+        data: (isAvailable) {
+          if (!isAvailable) {
+            return const SizedBox.shrink();
+          }
+          return _buildVideoCard(
+            context: context,
+            theme: theme,
+            videoPost: videoPost,
+            player: UnifiedVideoPlayer(videoId: videoPost.youtubeId, type: VideoPlayerType.youtube, aspectRatio: 16 / 9, autoPlay: false),
+          );
+        },
+      );
+    }
+
+    // if (hasVideoUrl) {
+    //   return _buildVideoCard(
+    //     context: context,
+    //     theme: theme,
+    //     videoPost: videoPost,
+    //     player: UnifiedVideoPlayer(type: VideoPlayerType.generic, aspectRatio: 16 / 9, autoPlay: false, videoUrl: videoPost.videoUrl!),
+    //   );
+    // }
+
+    return const SizedBox.shrink();
+  }
+
+  Widget _buildVideoCard({required BuildContext context, required ThemeData theme, required MemoModelPost videoPost, required Widget player}) {
+    return Card(
+      color: ref.read(themeNotifierProvider).value!.isDarkMode ? Colors.black.withAlpha(33) : Colors.white.withAlpha(169),
+      clipBehavior: Clip.antiAlias,
+      margin: const EdgeInsets.symmetric(horizontal: 0, vertical: 16),
+      elevation: 1.5,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          player,
+          Padding(
+            padding: const EdgeInsets.all(12.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (videoPost.text != null && videoPost.text!.isNotEmpty) ...[PostExpandableText(post: videoPost), const SizedBox(height: 8)],
+                Text(
+                  // "${widget.creatorName}, ${videoPost.age}",
+                  "${widget.creatorName}",
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant.withOpacity(0.8)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTextOnlyListItem(BuildContext context, ThemeData theme, MemoModelPost post, int index) {
+    String postTimestamp = "";
+    try {
+      postTimestamp = post.createdDateTime!.toLocal().toString().split(' ')[0];
+    } catch (e) {
+      Sentry.captureException(e);
+    }
+    return Card(
+      color: ref.read(themeNotifierProvider).value!.isDarkMode ? Colors.black.withAlpha(33) : Colors.white.withAlpha(169),
+      elevation: 1.0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      child: Padding(
+        padding: const EdgeInsets.all(14.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    '${index + 1}. ${widget.creatorName}',
+                    style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 9),
+                if (postTimestamp.isNotEmpty)
+                  Text(
+                    postTimestamp,
+                    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant.withOpacity(0.7), fontSize: 11),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            Divider(color: theme.dividerColor.withAlpha(222), height: 1),
+            const SizedBox(height: 4),
+            PostExpandableText(post: post),
+            const SizedBox(height: 10),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+==== END: lib/widgets/profile/profile_content_list.dart ====
+
+================================================================
+==== FILE [315/340]: lib/widgets/profile/profile_header.dart (3228 bytes)
+================================================================
+// lib/widgets/profile/profile_header.dart
+
+import 'package:expandable_text/expandable_text.dart';
+import 'package:flutter/material.dart';
+
+import '../../memo/model/memo_model_creator.dart';
+import 'header/top_details_row.dart';
+
+class ProfileHeader extends StatelessWidget {
+  final bool isOwnProfile;
+  final VoidCallback onProfileButtonPressed;
+  final VoidCallback showImageDetail;
+  final bool showDefaultAvatar;
+  final MemoModelCreator creator;
+
+  const ProfileHeader({
+    Key? key,
+    required this.isOwnProfile,
+    required this.onProfileButtonPressed,
+    required this.showImageDetail,
+    required this.showDefaultAvatar,
+    required this.creator,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return _buildHeaderContent(creator, theme);
+  }
+
+  Widget _buildHeaderContent(MemoModelCreator creator, ThemeData theme) {
+    return Container(
+      decoration: BoxDecoration(color: theme.colorScheme.surface),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ProfileAvatarBalancesButtonRow(
+            creator: creator,
+            theme: theme,
+            showImageDetail: showImageDetail,
+            showDefaultAvatar: showDefaultAvatar,
+            isOwnProfile: isOwnProfile,
+            onProfileButtonPressed: onProfileButtonPressed,
+          ),
+          _buildNameRow(creator, theme),
+          _buildProfileText(creator, theme),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNameRow(MemoModelCreator creator, ThemeData theme) {
+    var name = creator.nameMaxLengthAware;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20,2,20,10),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Row(
+          spacing: 6.0,
+          children: [
+            Text(maxLines: 1, overflow: TextOverflow.ellipsis, name.isNotEmpty ? name : "- Anon -", style: theme.textTheme.titleMedium),
+            Spacer(),
+            if (creator.profileIdShort.isNotEmpty) Text(creator.profileIdShort, style: _profileIdStyle(theme)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  TextStyle? _profileIdStyle(ThemeData theme) {
+    return theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+  }
+
+  Widget _buildProfileText(MemoModelCreator creator, ThemeData theme) {
+    if (creator.profileText.trim().isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(21, 2, 20, 14),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ExpandableText(
+          creator.profileText,
+          expandText: 'show more',
+          collapseText: 'show less',
+          maxLines: 2,
+          linkColor: theme.colorScheme.primary,
+          style: _profileTextStyle(theme),
+          // linkStyle: _profileLinkStyle(theme),
+        ),
+      ),
+    );
+  }
+
+  TextStyle? _profileTextStyle(ThemeData theme) {
+    return theme.textTheme.bodyMedium?.copyWith(height: 1.4, color: theme.colorScheme.onSurface.withOpacity(0.85));
+  }
+
+  TextStyle? _profileLinkStyle(ThemeData theme) {
+    return theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: theme.colorScheme.primary);
+  }
+}
+
+==== END: lib/widgets/profile/profile_header.dart ====
+
+================================================================
+==== FILE [316/340]: lib/widgets/profile/profile_placeholders.dart (3928 bytes)
+================================================================
+import 'package:flutter/material.dart';
+import 'package:any_image_view/any_image_view.dart';
+import 'package:mahakka/app_bar_burn_mahakka_theme.dart';
+
+// Helper for logging errors consistently if needed within these placeholder widgets
+void _logPlaceholderError(String message, [dynamic error, StackTrace? stackTrace]) {
+  print('ERROR: ProfilePlaceholders - $message');
+  if (error != null) print('  Error: $error');
+  if (stackTrace != null) print('  StackTrace: $stackTrace');
+}
+
+class ProfileLoadingScaffold extends StatelessWidget {
+  final ThemeData theme;
+  final String message;
+
+  const ProfileLoadingScaffold({Key? key, required this.theme, this.message = "Loading..."}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBarBurnMahakkaTheme(false),
+      body: Center(
+        child: AnyImageView(
+          imagePath: 'assets/images/icon_round_200.png',
+          height: 200,
+          width: 200,
+        ),
+      ),
+    );
+  }
+}
+
+class ProfileErrorScaffold extends StatelessWidget {
+  final ThemeData theme;
+  final String message;
+  final VoidCallback? onRetry; // Make onRetry nullable
+
+  const ProfileErrorScaffold({Key? key, required this.theme, this.message = "An error occurred.", this.onRetry}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppBar(
+        title: Text("Profile Error", style: theme.appBarTheme.titleTextStyle),
+        backgroundColor: theme.appBarTheme.backgroundColor ?? theme.colorScheme.errorContainer.withOpacity(0.1),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Icon(Icons.error_outline_rounded, color: theme.colorScheme.error, size: 60),
+              const SizedBox(height: 20),
+              Text(
+                message,
+                style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onErrorContainer.withOpacity(0.9)),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 28),
+              if (onRetry != null)
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text("Retry"),
+                  onPressed: onRetry,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: theme.colorScheme.errorContainer,
+                    foregroundColor: theme.colorScheme.onErrorContainer,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// Widget for empty content within a sliver list
+class EmptySliverContent extends StatelessWidget {
+  final String message;
+  final IconData icon;
+  final ThemeData theme;
+
+  const EmptySliverContent({
+    Key? key,
+    required this.message,
+    this.icon = Icons.layers_clear_outlined, // Default icon
+    required this.theme,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverFillRemaining(
+      hasScrollBody: false,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 48, color: theme.colorScheme.onSurfaceVariant.withOpacity(0.5)),
+              const SizedBox(height: 16),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+==== END: lib/widgets/profile/profile_placeholders.dart ====
+
+================================================================
+==== FILE [317/340]: lib/widgets/profile/profile_tab_selector.dart (5977 bytes)
+================================================================
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+class ProfileTabSelector extends StatefulWidget {
+  final int viewMode;
+  final onViewModeChanged;
+  final Widget child;
+  static const double height = 50;
+
+  const ProfileTabSelector({Key? key, required this.viewMode, required this.onViewModeChanged, required this.child}) : super(key: key);
+
+  @override
+  State<ProfileTabSelector> createState() => _ProfileTabSelectorState();
+}
+
+class _TabData {
+  final int index;
+  final IconData inactiveIcon;
+  final IconData activeIcon;
+  final String tooltip;
+
+  const _TabData({required this.index, required this.inactiveIcon, required this.activeIcon, required this.tooltip});
+}
+
+class _ProfileTabSelectorState extends State<ProfileTabSelector> with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+  bool _isAnimating = false;
+  Timer? _animationTimer;
+
+  static const List<_TabData> _tabs = [
+    _TabData(index: 0, inactiveIcon: Icons.grid_on_rounded, activeIcon: Icons.grid_view_rounded, tooltip: "Images"),
+    _TabData(index: 1, inactiveIcon: Icons.video_library_outlined, activeIcon: Icons.video_library_rounded, tooltip: "Videos"),
+    _TabData(index: 2, inactiveIcon: Icons.tag_outlined, activeIcon: Icons.tag_rounded, tooltip: "Tagged"),
+    _TabData(index: 4, inactiveIcon: Icons.alternate_email_outlined, activeIcon: Icons.alternate_email_rounded, tooltip: "Topics"),
+  ];
+
+  // Pre-built const tab widgets for all possible states
+  static const List<Widget> _inactiveTabs = [
+    Tab(key: ValueKey('tab_0_inactive'), icon: Icon(Icons.grid_on_rounded, size: 28)),
+    Tab(key: ValueKey('tab_1_inactive'), icon: Icon(Icons.video_library_outlined, size: 28)),
+    Tab(key: ValueKey('tab_2_inactive'), icon: Icon(Icons.tag_outlined, size: 28)),
+    Tab(key: ValueKey('tab_4_inactive'), icon: Icon(Icons.alternate_email_outlined, size: 28)),
+  ];
+
+  static const List<Widget> _activeTabs = [
+    Tab(key: ValueKey('tab_0_active'), icon: Icon(Icons.grid_view_rounded, size: 28)),
+    Tab(key: ValueKey('tab_1_active'), icon: Icon(Icons.video_library_rounded, size: 28)),
+    Tab(key: ValueKey('tab_2_active'), icon: Icon(Icons.tag_rounded, size: 28)),
+    Tab(key: ValueKey('tab_4_active'), icon: Icon(Icons.alternate_email_rounded, size: 28)),
+  ];
+
+  // Cache for current tabs to avoid rebuilding the list
+  List<Widget>? _cachedCurrentTabs;
+  int? _cachedViewMode;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _tabController = TabController(length: _tabs.length, vsync: this, initialIndex: _getTabIndex(widget.viewMode));
+    _tabController.addListener(_onTabChanged);
+  }
+
+  List<Widget> _buildCurrentTabs() {
+    // Return cached tabs if view mode hasn't changed
+    if (_cachedViewMode == widget.viewMode && _cachedCurrentTabs != null) {
+      return _cachedCurrentTabs!;
+    }
+
+    // Direct array construction without generate
+    final currentTabs = <Widget>[];
+    for (int i = 0; i < _tabs.length; i++) {
+      final tab = _tabs[i];
+      final isActive = widget.viewMode == tab.index;
+      currentTabs.add(isActive ? _activeTabs[i] : _inactiveTabs[i]);
+    }
+
+    _cachedViewMode = widget.viewMode;
+    _cachedCurrentTabs = currentTabs;
+    return currentTabs;
+  }
+
+  @override
+  void didUpdateWidget(ProfileTabSelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    // Clear cache if view mode changed
+    if (oldWidget.viewMode != widget.viewMode) {
+      _cachedCurrentTabs = null;
+      _cachedViewMode = null;
+
+      // Only animate if the tab index actually changed
+      final newTabIndex = _getTabIndex(widget.viewMode);
+      if (newTabIndex != _tabController.index) {
+        _animateToTab(newTabIndex);
+      }
+    }
+  }
+
+  int _getTabIndex(int viewMode) {
+    for (int i = 0; i < _tabs.length; i++) {
+      if (_tabs[i].index == viewMode) return i;
+    }
+    return 0;
+  }
+
+  int _getViewMode(int tabIndex) {
+    return _tabs[tabIndex].index;
+  }
+
+  void _onTabChanged() {
+    if (!_tabController.indexIsChanging) {
+      _isAnimating = false;
+      _animationTimer?.cancel();
+      final newViewMode = _getViewMode(_tabController.index);
+      if (newViewMode != widget.viewMode) {
+        widget.onViewModeChanged(newViewMode);
+      }
+    }
+  }
+
+  void _animateToTab(int targetIndex) {
+    if (_tabController.index == targetIndex) return;
+
+    if (_isAnimating) {
+      _tabController.index = targetIndex;
+      return;
+    }
+
+    _isAnimating = true;
+    _tabController.animateTo(targetIndex, duration: const Duration(milliseconds: 250), curve: Curves.easeInOut);
+  }
+
+  void _handleTabTap(int index) {
+    final newViewMode = _getViewMode(index);
+    if (newViewMode != widget.viewMode) {
+      widget.onViewModeChanged(newViewMode);
+    }
+  }
+
+  Widget _buildTabBar(ThemeData theme) {
+    return Container(
+      color: theme.colorScheme.primary,
+      height: ProfileTabSelector.height,
+      child: TabBar(
+        padding: EdgeInsets.zero,
+        dividerHeight: 0,
+        controller: _tabController,
+        indicator: BoxDecoration(
+          color: Colors.black.withAlpha(33),
+          border: Border(
+            bottom: BorderSide(color: theme.scaffoldBackgroundColor, width: 1),
+            top: BorderSide(color: theme.colorScheme.surface, width: 1),
+          ),
+        ),
+        indicatorSize: TabBarIndicatorSize.tab,
+        indicatorPadding: EdgeInsetsGeometry.zero,
+        labelColor: theme.colorScheme.onPrimary,
+        unselectedLabelColor: theme.colorScheme.onPrimary.withAlpha(169),
+        onTap: _handleTabTap,
+        tabs: _buildCurrentTabs(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Column(
+      children: [
+        _buildTabBar(theme),
+        Expanded(child: widget.child),
+      ],
+    );
+  }
+
+  @override
+  void dispose() {
+    _tabController.removeListener(_onTabChanged);
+    _tabController.dispose();
+    _animationTimer?.cancel();
+    super.dispose();
+  }
+}
+
+==== END: lib/widgets/profile/profile_tab_selector.dart ====
+
+================================================================
+==== FILE [318/340]: lib/widgets/profile/settings_widget.dart (25048 bytes)
+================================================================
+// lib/widgets/profile/settings_widget.dart
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/intros/intro_state_notifier.dart';
+import 'package:mahakka/memo/base/memo_verifier.dart';
+import 'package:mahakka/memo/model/memo_model_creator.dart';
+import 'package:mahakka/memo/model/memo_model_user.dart';
+import 'package:mahakka/permission_helper.dart';
+import 'package:mahakka/screens/icon_action_button.dart';
+import 'package:mahakka/system_information_dialog.dart';
+import 'package:mahakka/utils/snackbar.dart';
+import 'package:mahakka/views_taggable/widgets/qr_code_dialog.dart';
+import 'package:mahakka/widgets/animations/animated_grow_fade_in.dart';
+import 'package:mahakka/widgets/bch/mnemonic_backup_widget.dart';
+import 'package:mahakka/widgets/memo_confetti.dart';
+import 'package:mahakka/widgets/muted_creators_dialog.dart';
+
+import '../../main.dart';
+import '../../memo/isar/isar_shared_preferences.dart';
+import '../../provider/profile_data_model_provider.dart';
+import '../../provider/translation_service.dart';
+import '../../provider/user_provider.dart';
+import '../../providers/navigation_providers.dart';
+import '../../repositories/creator_repository.dart';
+import 'header/settings_input_widget.dart';
+import 'header/settings_option_widget.dart';
+
+enum SettingsTab { creator, tips, user }
+
+class SettingsWidget extends ConsumerStatefulWidget {
+  final SettingsTab initialTab;
+
+  const SettingsWidget({Key? key, required this.initialTab}) : super(key: key);
+
+  @override
+  ConsumerState<SettingsWidget> createState() => _SettingsWidgetState();
+}
+
+class _SettingsWidgetState extends ConsumerState<SettingsWidget> with SingleTickerProviderStateMixin {
+  final TextEditingController _profileNameCtrl = TextEditingController();
+  final TextEditingController _profileTextCtrl = TextEditingController();
+  final TextEditingController _imgurCtrl = TextEditingController();
+  bool isSavingProfile = false;
+  TipReceiver? _selectedTipReceiver;
+  TipAmount? _selectedTipAmount;
+  bool allowLogout = false;
+  late String _mnemonicBackupKey;
+  bool _inputControllersInitialized = false;
+
+  late TabController _tabController;
+  int _currentTabIndex = 0;
+  // String _selectedTabTitle = "Profile";
+
+  // DRY text constants
+  static const String _closeDialogText = "CLOSE";
+  static const String _saveChangesText = "save";
+  static const String _mutedCreatorsText = "MUTED";
+  static const String _replayIntroText = "INTRO";
+  static const String _backupText = "BACKUP";
+  static const String _logoutText = "LOGOUT";
+  static const String _analyticsText = "ANALYZE";
+  static const String _nameHintText = "Name";
+  static const String _bioHintText = "Bio/Text";
+  static const String _imgurHintText = "e.g. https://i.imgur.com/X32JJS.jpg";
+  static const String _tipReceiverLabel = "Donation Receiver";
+  static const String _tipAmountLabel = "Donation Amount";
+  static const String _noChangesText = "No changes to save. 🤔";
+  static const String _profileTipsSuccessText = "Profile & Donations updated successfully! ✨";
+  static const String _profileSuccessText = "Profile updated successfully! ✨";
+  static const String _tipsSuccessText = "Donations updated successfully! ✨";
+  static const String _profileFailedText = "Profile/Tips failed:";
+  static const String _onChainCostText = "Name, text and image are stored on-chain, that costs memo fee!";
+  static const String _addFundsText = "Add funds to your wallet!";
+  static const List<String> _tabTitles = ["Profile", "Donation", "Settings"];
+
+  List<Widget> tabs() {
+    return const [
+      // Tab(icon: Icon(Icons.account_circle_outlined), text: 'Creator'),
+      // Tab(icon: Icon(Icons.currency_bitcoin_rounded), text: 'Tips'),
+      // Tab(icon: Icon(Icons.settings), text: 'User'),
+      Tab(height: 69, icon: Icon(Icons.account_circle_outlined, size: 33)),
+      Tab(height: 69, icon: Icon(Icons.currency_bitcoin_rounded, size: 33)),
+      Tab(height: 69, icon: Icon(Icons.settings, size: 33)),
+    ];
+  }
+
+  @override
+  void initState() {
+    super.initState();
+
+    _tabController = TabController(length: tabs().length, vsync: this);
+    _tabController.addListener(_handleTabSelection);
+    _mnemonicBackupKey = 'mnemonic_backup_verified${ref.read(userProvider)!.id}';
+    _initAllowLogout();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _tabController.index = widget.initialTab.index;
+      PermissionHelper.requestNotificationPermission(context);
+    });
+  }
+
+  void _handleTabSelection() {
+    if (_tabController.indexIsChanging) {
+      setState(() {
+        _currentTabIndex = _tabController.index;
+        // _selectedTabTitle = _tabTitles[_currentTabIndex];
+      });
+    }
+  }
+
+  void _initAllowLogout() {
+    IsarSharedPreferences prefs = ref.read(sharedPreferencesProvider);
+    setState(() {
+      allowLogout = ref.read(userProvider)!.mnemonic == null ? true : prefs.getBool(_mnemonicBackupKey) ?? false;
+    });
+  }
+
+  void _initializeControllers(MemoModelCreator creator, MemoModelUser user) {
+    if (_inputControllersInitialized) return;
+
+    _profileNameCtrl.text = creator.name;
+    _profileTextCtrl.text = creator.profileText;
+    _imgurCtrl.text = creator.profileImgurUrl ?? "";
+    _selectedTipReceiver = user.tipReceiver;
+    _selectedTipAmount = user.tipAmountEnum;
+
+    _inputControllersInitialized = true;
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _profileNameCtrl.dispose();
+    _profileTextCtrl.dispose();
+    _imgurCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final user = ref.watch(userProvider)!;
+    final profileDataAsync = ref.watch(profileDataNotifier);
+
+    return profileDataAsync.when(
+      loading: () => _buildLoadingWidget(theme),
+      error: (error, stack) => _buildErrorWidget(theme, "Failed to load creator: $error"),
+      data: (profileData) {
+        if (!_inputControllersInitialized) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              setState(() {
+                _initializeControllers(profileData.creator!, user);
+              });
+            }
+          });
+        }
+
+        return _buildSettingsDialog(theme, profileData.creator!, user);
+      },
+    );
+  }
+
+  Widget _buildLoadingWidget(ThemeData theme) {
+    return Dialog(
+      backgroundColor: theme.dialogTheme.backgroundColor ?? theme.colorScheme.surface,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 500, maxHeight: 480),
+        child: const Center(child: CircularProgressIndicator()),
+      ),
+    );
+  }
+
+  Widget _buildErrorWidget(ThemeData theme, String error) {
+    return Dialog(
+      backgroundColor: theme.dialogTheme.backgroundColor ?? theme.colorScheme.surface,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 500, maxHeight: 480),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.error_outline, color: theme.colorScheme.error, size: 48),
+            const SizedBox(height: 12),
+            Consumer(
+              builder: (context, ref, child) {
+                // Partial translation - only translate the prefix, keep error details as-is
+                final parts = error.split(': ');
+                if (parts.length > 1) {
+                  final translatedPrefix = ref.watch(autoTranslationTextProvider(parts[0]));
+                  return Text(
+                    '${translatedPrefix.value ?? parts[0]}: ${parts.sublist(1).join(': ')}',
+                    style: theme.textTheme.bodyMedium,
+                    textAlign: TextAlign.center,
+                  );
+                } else {
+                  final translatedError = ref.watch(autoTranslationTextProvider(error));
+                  return Text(translatedError.value ?? error, style: theme.textTheme.bodyMedium, textAlign: TextAlign.center);
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Consumer(
+                builder: (context, ref, child) {
+                  final translatedClose = ref.watch(autoTranslationTextProvider('Close'));
+                  return Text(translatedClose.value ?? 'Close');
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSettingsDialog(ThemeData theme, MemoModelCreator creator, MemoModelUser user) {
+    return Dialog(
+      backgroundColor: theme.dialogTheme.backgroundColor ?? theme.colorScheme.surface,
+      shape: theme.dialogTheme.shape ?? RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 500, maxHeight: 480),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            buildTitleHeader(theme),
+            _buildTabSelector(theme),
+            Expanded(
+              child: TabBarView(
+                controller: _tabController,
+                children: [_buildGeneralTab(theme), _buildTipsTab(theme), _buildUserTab(theme, user)],
+              ),
+            ),
+            if (isSavingProfile)
+              AnimGrowFade(
+                show: isSavingProfile,
+                child: Padding(padding: EdgeInsets.only(top: 16, bottom: 0), child: LinearProgressIndicator()),
+              ),
+            _buildBottomButtons(theme),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget buildTitleHeader(ThemeData theme) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primary,
+        borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
+      ),
+      child: Consumer(
+        builder: (context, ref, child) {
+          final translatedTitles = _tabTitles.map((title) => ref.watch(autoTranslationTextProvider(title)).value ?? title).toList();
+          final currentTitle = translatedTitles[_currentTabIndex];
+
+          return Center(
+            child: Text(currentTitle, style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.onPrimary)),
+          );
+        },
+      ),
+    );
+  }
+  // Container buildTitleHeader(theme) {
+  //   return Container(
+  //     padding: const EdgeInsets.all(12),
+  //     decoration: BoxDecoration(
+  //       color: theme.colorScheme.primary,
+  //       borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
+  //     ),
+  //     child: Center(
+  //       child: Text(_selectedTabTitle, style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.onPrimary)),
+  //     ),
+  //   );
+  // }
+
+  Widget _buildTabSelector(ThemeData theme) {
+    return Container(
+      child: Padding(
+        padding: const EdgeInsets.all(0),
+        child: Row(
+          children: [
+            Expanded(
+              child: TabBar(
+                controller: _tabController,
+                dividerHeight: 2,
+                dividerColor: theme.dividerColor.withAlpha(153),
+                indicatorSize: TabBarIndicatorSize.tab,
+                labelColor: theme.colorScheme.secondary,
+                unselectedLabelColor: theme.colorScheme.onSurface.withOpacity(0.6),
+                unselectedLabelStyle: theme.textTheme.labelMedium,
+                labelStyle: theme.textTheme.labelMedium!.copyWith(fontWeight: FontWeight.bold),
+                indicator: BoxDecoration(
+                  color: theme.colorScheme.onSurface.withAlpha(12),
+                  // borderRadius: BorderRadius.only(topLeft: Radius.circular(12), topRight: Radius.circular(12)),
+                  border: Border(
+                    bottom: BorderSide(width: 3, style: BorderStyle.solid, color: theme.colorScheme.secondary),
+                  ),
+                ),
+                indicatorPadding: EdgeInsets.symmetric(horizontal: 0, vertical: 0),
+                tabs: tabs(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomButtons(ThemeData theme) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(12)),
+        child: Row(
+          children: [
+            IconAction(text: _closeDialogText, onTap: _onClose, type: IAB.cancel, icon: Icons.cancel_outlined),
+            IconAction(text: _saveChangesText, onTap: _onSavePressed, type: IAB.success, icon: Icons.save),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUserTab(ThemeData theme, MemoModelUser user) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SettingsOptionWidget(
+            theme: theme,
+            icon: Icons.block_outlined,
+            text: _mutedCreatorsText,
+            dialogContext: context,
+            onSelect: () => showMutedCreatorsDialog(context),
+          ),
+          SettingsOptionWidget(
+            theme: theme,
+            icon: Icons.info_outline,
+            text: _replayIntroText,
+            dialogContext: context,
+            onSelect: () => _replayIntros(),
+          ),
+          Divider(color: theme.dividerColor.withAlpha(153), thickness: 2),
+          ref.read(userProvider)!.mnemonic == null
+              ? SizedBox.shrink()
+              : SettingsOptionWidget(
+                  theme: theme,
+                  icon: Icons.security_outlined,
+                  text: _backupText,
+                  dialogContext: context,
+                  onSelect: _showMnemonicBackupDialog,
+                ),
+          SettingsOptionWidget(
+            theme: theme,
+            icon: Icons.logout_rounded,
+            text: _logoutText,
+            dialogContext: context,
+            onSelect: _logout,
+            isLogout: true,
+            isEnabled: allowLogout,
+          ),
+          Divider(color: theme.dividerColor.withAlpha(153), thickness: 2),
+          SettingsOptionWidget(
+            theme: theme,
+            icon: Icons.analytics_outlined,
+            text: _analyticsText,
+            dialogContext: context,
+            onSelect: () => showSystemInformationDialog(context),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGeneralTab(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 8),
+          SettingsInputWidget(
+            maxLength: MemoVerifier.maxProfileNameLength,
+            theme: theme,
+            icon: Icons.badge_outlined,
+            hintText: _nameHintText,
+            type: TextInputType.text,
+            controller: _profileNameCtrl,
+          ),
+          const SizedBox(height: 0),
+          SettingsInputWidget(
+            maxLength: MemoVerifier.maxProfileTextLength,
+            theme: theme,
+            icon: Icons.notes_outlined,
+            hintText: _bioHintText,
+            type: TextInputType.multiline,
+            controller: _profileTextCtrl,
+            maxLines: 3,
+          ),
+          const SizedBox(height: 0),
+          SettingsInputWidget(
+            theme: theme,
+            icon: Icons.image_outlined,
+            hintText: _imgurHintText,
+            type: TextInputType.url,
+            controller: _imgurCtrl,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTipsTab(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [_buildTipReceiverDropdown(theme), const SizedBox(height: 20), _buildTipAmountDropdown(theme)],
+      ),
+    );
+  }
+
+  Widget _buildTipReceiverDropdown(ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Consumer(
+          builder: (context, ref, child) {
+            final translatedLabel = ref.watch(autoTranslationTextProvider(_tipReceiverLabel));
+            return Text(translatedLabel.value ?? _tipReceiverLabel, style: theme.textTheme.labelSmall);
+          },
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<TipReceiver>(
+          value: _selectedTipReceiver,
+          onChanged: (TipReceiver? newValue) {
+            setState(() {
+              _selectedTipReceiver = newValue;
+            });
+          },
+          items: TipReceiver.values.map((TipReceiver receiver) {
+            return DropdownMenuItem<TipReceiver>(
+              value: receiver,
+              child: Consumer(
+                builder: (context, ref, child) {
+                  final translatedDisplayName = ref.watch(autoTranslationTextProvider("Creator")).value ?? "Creator";
+                  return Text(receiver.displayName.replaceAll("Creator", translatedDisplayName));
+                },
+              ),
+            );
+          }).toList(),
+          decoration: InputDecoration(
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTipAmountDropdown(ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Consumer(
+          builder: (context, ref, child) {
+            final translatedLabel = ref.watch(autoTranslationTextProvider(_tipAmountLabel));
+            return Text(translatedLabel.value ?? _tipAmountLabel, style: theme.textTheme.labelSmall);
+          },
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<TipAmount>(
+          value: _selectedTipAmount,
+          onChanged: (TipAmount? newValue) {
+            setState(() {
+              _selectedTipAmount = newValue;
+            });
+          },
+          items: TipAmount.values.map((TipAmount amount) {
+            return DropdownMenuItem<TipAmount>(
+              value: amount,
+              child: Consumer(
+                builder: (context, ref, child) {
+                  final displayName = _getTipAmountDisplayName(amount);
+                  // final translatedDisplayName = ref.watch(autoTranslationTextProvider(displayName));
+                  return Text(displayName);
+                },
+              ),
+            );
+          }).toList(),
+          decoration: InputDecoration(
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _onClose() {
+    FocusScope.of(context).unfocus();
+    Future.delayed(Duration(milliseconds: 100), () {
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+    });
+  }
+
+  String _getTipAmountDisplayName(TipAmount amount) {
+    final String name = amount.name[0].toUpperCase() + amount.name.substring(1);
+    final formattedValue = amount.value.toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},');
+    return "$name ($formattedValue sats)";
+  }
+
+  void _onSavePressed() {
+    if (isSavingProfile) return;
+
+    FocusScope.of(context).unfocus();
+    _saveProfile(() => Navigator.of(context).pop(), () {});
+  }
+
+  void _saveProfile(Function onSuccess, Function onFail) async {
+    setState(() => isSavingProfile = true);
+
+    try {
+      final user = ref.read(userProvider)!;
+      final creatorRepo = ref.read(creatorRepositoryProvider);
+      final userNotifier = ref.read(userNotifierProvider.notifier);
+      final creatorAsync = ref.read(profileDataNotifier);
+
+      MemoModelCreator creator = creatorAsync.value!.creator!;
+
+      final newName = _profileNameCtrl.text.trim();
+      final newText = _profileTextCtrl.text.trim();
+      final newImgurUrl = _imgurCtrl.text.trim();
+
+      var hasChangedImgur = newImgurUrl.isNotEmpty && newImgurUrl != creator.profileImgurUrl;
+      final bool hasTextInputChanges = (newName.isNotEmpty && newName != creator.name) || (newText != creator.profileText) || (hasChangedImgur);
+
+      final bool hasTipChanges =
+          (_selectedTipReceiver != null && _selectedTipReceiver != user.tipReceiver) ||
+          (_selectedTipAmount != null && _selectedTipAmount != user.tipAmountEnum);
+
+      if (!hasTextInputChanges && !hasTipChanges) {
+        ref.read(snackbarServiceProvider).showTranslatedSnackBar(_noChangesText, type: SnackbarType.info);
+        return;
+      }
+
+      final results = await Future.wait([
+        if (hasTextInputChanges)
+          creatorRepo.updateProfile(
+            creator: creator,
+            name: newName.isNotEmpty && newName != creator.name ? newName : null,
+            text: newText != creator.profileText ? newText : null,
+            avatar: hasChangedImgur ? newImgurUrl : null,
+          ),
+        if (hasTipChanges) userNotifier.updateTipSettings(tipReceiver: _selectedTipReceiver, tipAmount: _selectedTipAmount),
+      ], eagerError: false);
+
+      final Map<String, dynamic> profileResult = hasTextInputChanges ? results[0] as Map<String, dynamic> : {'result': "no_changes"};
+      final tipResult = hasTipChanges ? results[hasTextInputChanges ? 1 : 0] : "no_changes";
+
+      final bool profileUpdateSuccess =
+          profileResult['result'] == "success" || profileResult['result'].toString().startsWith("partial_success");
+      final bool tipsUpdateSuccess = tipResult == "success";
+
+      if (profileUpdateSuccess || tipsUpdateSuccess) {
+        if (hasTextInputChanges && profileResult.containsKey('updatedCreator')) {
+          await userNotifier.updateCreatorProfile(profileResult['updatedCreator']);
+
+          if (hasChangedImgur) {
+            await creatorRepo.refreshAndCacheAvatar(user.id, forceRefreshAfterProfileUpdate: true, forceImageType: newImgurUrl.split(".").last);
+          }
+        }
+
+        if (profileResult['result'].toString().startsWith("partial_success")) {
+          ref
+              .read(snackbarServiceProvider)
+              .showTranslatedSnackBar("Partially updated: ${profileResult['result'].toString()}", type: SnackbarType.info);
+        } else if (profileUpdateSuccess && tipsUpdateSuccess) {
+          ref.read(snackbarServiceProvider).showTranslatedSnackBar(_profileTipsSuccessText, type: SnackbarType.success);
+          MemoConfetti().launch(context);
+        } else if (profileUpdateSuccess) {
+          ref.read(snackbarServiceProvider).showTranslatedSnackBar(_profileSuccessText, type: SnackbarType.success);
+          MemoConfetti().launch(context);
+        } else if (tipsUpdateSuccess) {
+          ref.read(snackbarServiceProvider).showTranslatedSnackBar(_tipsSuccessText, type: SnackbarType.success);
+          MemoConfetti().launch(context);
+        }
+
+        user.temporaryTipReceiver = null;
+        user.temporaryTipAmount = null;
+
+        ref.invalidate(userProvider);
+
+        setState(() {
+          _inputControllersInitialized = false;
+        });
+        onSuccess();
+      } else {
+        if (hasTextInputChanges) {
+          try {
+            String msg = MemoVerificationResponse.memoVerificationMessageFromName(profileResult['result']);
+            ref.read(snackbarServiceProvider).showTranslatedSnackBar(msg, type: SnackbarType.error);
+          } catch (e) {
+            ref.read(snackbarServiceProvider).showTranslatedSnackBar(_onChainCostText, type: SnackbarType.error, wait: true);
+            showQrCodeDialog(ctx: context, memoOnly: true, user: user, withDelay: true);
+          }
+        }
+        onFail();
+      }
+    } catch (e) {
+      ref
+          .read(snackbarServiceProvider)
+          .showPartiallyTranslatedSnackBar(translateable: _profileFailedText, fixedAfter: e.toString(), type: SnackbarType.error);
+      onFail();
+    } finally {
+      setState(() {
+        isSavingProfile = false;
+      });
+    }
+  }
+
+  void _showMnemonicBackupDialog() {
+    final user = ref.read(userProvider)!;
+    showDialog(
+      context: context,
+      builder: (ctx) => MnemonicBackupWidget(mnemonic: user.mnemonic!, mnemonicBackupKey: _mnemonicBackupKey),
+    );
+  }
+
+  void _logout() async {
+    if (allowLogout) {
+      ref.read(navigationStateProvider.notifier).logoutAndNavigateToFeed();
+    } else {
+      ref.read(snackbarServiceProvider).showTranslatedSnackBar(type: SnackbarType.error, "You have to backup your secret key first.");
+      Future.delayed(Duration(seconds: 3), () {
+        if (context.mounted) Navigator.pop(context);
+        _showMnemonicBackupDialog();
+      });
+    }
+  }
+
+  void _replayIntros() {
+    ref.read(introStateNotifierProvider.notifier).resetAllIntros();
+    ref.read(navigationStateProvider.notifier).navigateToFeed();
+  }
+}
+
+==== END: lib/widgets/profile/settings_widget.dart ====
+
+================================================================
+==== FILE [319/340]: lib/widgets/profile/youtube_controller_manager.dart (1168 bytes)
+================================================================
+import 'package:flutter/cupertino.dart';
+import 'package:youtube_player_flutter/youtube_player_flutter.dart';
+
+import '../../memo/model/memo_model_post.dart';
+
+class YouTubeControllerManager {
+  final Map<String, ValueNotifier<YoutubePlayerController?>> _controllers = {};
+
+  void dispose() {
+    for (var notifier in _controllers.values) {
+      notifier.value?.pauseVideo();
+      notifier.value?.close();
+      notifier.value = null;
+      notifier.dispose();
+    }
+    _controllers.clear();
+  }
+
+  void pauseAll() {
+    for (var notifier in _controllers.values) {
+      notifier.value?.pauseVideo();
+    }
+  }
+
+  void cleanupUnused(List<MemoModelPost> currentVideoPosts) {
+    final currentVideoIds = currentVideoPosts.map((post) => post.id).whereType<String>().toSet();
+    final controllersToRemove = _controllers.keys.where((id) => !currentVideoIds.contains(id)).toList();
+
+    for (var id in controllersToRemove) {
+      final notifier = _controllers.remove(id);
+      notifier?.value?.pauseVideo();
+      notifier?.value?.close();
+      notifier?.dispose();
+    }
+  }
+
+  Map<String, ValueNotifier<YoutubePlayerController?>> get controllers => _controllers;
+}
+
+==== END: lib/widgets/profile/youtube_controller_manager.dart ====
+
+================================================================
+==== FILE [320/340]: lib/widgets/red_action_button.dart (2188 bytes)
+================================================================
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/provider/translation_service.dart';
+
+class RedActionButton extends ConsumerWidget {
+  final VoidCallback onPressed;
+  final String text;
+  final IconData icon;
+  final double? width;
+
+  const RedActionButton({super.key, required this.onPressed, required this.text, this.icon = Icons.edit_outlined, this.width});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    String displayText = ref.watch(autoTranslationTextProvider(text)).value ?? text;
+
+    return ElevatedButton.icon(
+      icon: Icon(icon, size: 18),
+      label: Text(displayText),
+      onPressed: onPressed,
+      style: ElevatedButton.styleFrom(
+        backgroundColor: Colors.red,
+        foregroundColor: Colors.white,
+        minimumSize: Size(width ?? double.infinity, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w500),
+        elevation: 2,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    );
+  }
+}
+
+// Optional: Specific button variants for common use cases
+class ChangeImageButton extends StatelessWidget {
+  final VoidCallback onPressed;
+
+  const ChangeImageButton({super.key, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return RedActionButton(onPressed: onPressed, text: "CHANGE IMAGE", icon: Icons.edit_outlined);
+  }
+}
+
+class ChangeVideoButton extends StatelessWidget {
+  final VoidCallback onPressed;
+
+  const ChangeVideoButton({super.key, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return RedActionButton(onPressed: onPressed, text: "CHANGE VIDEO", icon: Icons.video_library_outlined);
+  }
+}
+
+class ChangeMediaButton extends StatelessWidget {
+  final VoidCallback onPressed;
+
+  const ChangeMediaButton({super.key, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return RedActionButton(onPressed: onPressed, text: "CHANGE MEDIA", icon: Icons.clear_outlined);
+  }
+}
+
+==== END: lib/widgets/red_action_button.dart ====
+
+================================================================
+==== FILE [321/340]: lib/widgets/textfield_input.dart (925 bytes)
+================================================================
+import 'package:flutter/material.dart';
+
+class TextInputField extends StatelessWidget {
+  final TextEditingController textEditingController;
+  final String hintText;
+  final bool isPass;
+  final TextInputType textInputType;
+
+  const TextInputField({
+    super.key,
+    required this.textEditingController,
+    required this.hintText,
+    this.isPass = false,
+    required this.textInputType,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final inputBorder = OutlineInputBorder(borderSide: Divider.createBorderSide(context));
+
+    return TextField(
+      controller: textEditingController,
+
+      decoration: InputDecoration(
+        hintText: hintText,
+        border: inputBorder,
+        focusedBorder: inputBorder,
+        enabledBorder: inputBorder,
+        filled: true,
+        contentPadding: const EdgeInsets.all(8),
+      ),
+      keyboardType: textInputType,
+      obscureText: isPass,
+    );
+  }
+}
+
+==== END: lib/widgets/textfield_input.dart ====
+
+================================================================
+==== FILE [322/340]: lib/widgets/unified_image_widget.dart (9420 bytes)
+================================================================
+import 'dart:async';
+
+import 'package:any_image_view/any_image_view.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import '../config_ipfs.dart';
+
+enum ImageSourceType {
+  network, // For HTTP URLs
+  ipfs, // For IPFS CIDs
+  asset, // For local assets
+  file, // For local files
+}
+
+enum ImageFitMode {
+  cover, // Fill the space, crop if needed (like BoxFit.cover)
+  contain, // Fit within space, maintain aspect ratio (like BoxFit.contain)
+  fill, // Stretch to fill space (like BoxFit.fill)
+  fitWidth, // Fit to width, maintain aspect ratio
+  fitHeight, // Fit to height, maintain aspect ratio
+}
+
+class UnifiedImageWidget extends ConsumerStatefulWidget {
+  final String imageUrl;
+  final ImageSourceType sourceType;
+  final ImageFitMode fitMode;
+  final double? width;
+  final double? height;
+  final double? aspectRatio;
+  final BorderRadiusGeometry borderRadius;
+  final BoxBorder? border;
+  final Color? backgroundColor;
+  final Widget? placeholder;
+  final Widget? errorWidget;
+  final bool showLoadingProgress;
+  final ThemeData? theme;
+  final ColorScheme? colorScheme;
+  final TextTheme? textTheme;
+
+  const UnifiedImageWidget({
+    super.key,
+    required this.imageUrl,
+    this.sourceType = ImageSourceType.network,
+    this.fitMode = ImageFitMode.cover,
+    this.width,
+    this.height,
+    this.aspectRatio,
+    this.borderRadius = BorderRadius.zero,
+    this.border,
+    this.backgroundColor,
+    this.placeholder,
+    this.errorWidget,
+    this.showLoadingProgress = true,
+    this.theme,
+    this.colorScheme,
+    this.textTheme,
+  });
+
+  @override
+  ConsumerState<UnifiedImageWidget> createState() => UnifiedImageWidgetState();
+}
+
+class UnifiedImageWidgetState extends ConsumerState<UnifiedImageWidget> {
+  late ImageFitMode currentFitMode;
+  late String resolvedUrl;
+  late bool isSvg;
+  late bool isAvif;
+
+  @override
+  void initState() {
+    super.initState();
+    currentFitMode = widget.fitMode;
+    resolvedUrl = _resolveImageUrl(widget.imageUrl, widget.sourceType);
+    isSvg = widget.imageUrl.toLowerCase().endsWith('.svg');
+    isAvif = widget.imageUrl.toLowerCase().endsWith('.avif');
+  }
+
+  @override
+  void didUpdateWidget(UnifiedImageWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    // Update fit mode if it changed
+    if (oldWidget.fitMode != widget.fitMode) {
+      setState(() {
+        currentFitMode = widget.fitMode;
+      });
+    }
+
+    // Only reload image if URL or source type changed
+    if (oldWidget.imageUrl != widget.imageUrl || oldWidget.sourceType != widget.sourceType) {
+      setState(() {
+        resolvedUrl = _resolveImageUrl(widget.imageUrl, widget.sourceType);
+        isSvg = widget.imageUrl.toLowerCase().endsWith('.svg');
+        isAvif = widget.imageUrl.toLowerCase().endsWith('.avif');
+      });
+    }
+  }
+
+  void changeFitMode(ImageFitMode newFitMode) {
+    setState(() {
+      currentFitMode = newFitMode;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData effectiveTheme = widget.theme ?? Theme.of(context);
+    final ColorScheme effectiveColorScheme = widget.colorScheme ?? effectiveTheme.colorScheme;
+    final TextTheme effectiveTextTheme = widget.textTheme ?? effectiveTheme.textTheme;
+
+    // Build the image widget based on type
+    Widget imageWidget;
+    if (isSvg) {
+      imageWidget = _buildSvgImage(resolvedUrl, effectiveColorScheme, effectiveTextTheme);
+    } else if (isAvif) {
+      imageWidget = _buildAvifImage(resolvedUrl, effectiveColorScheme, effectiveTextTheme);
+    } else {
+      imageWidget = buildRasterImage(resolvedUrl, effectiveColorScheme, effectiveTextTheme);
+    }
+
+    // Lock the box height from the first frame. AspectRatio gives its child
+    // finite tight constraints (width from parent, height = width / ratio),
+    // so CachedNetworkImage / AnyImageView / SvgPicture all fill a finite box.
+    Widget constrainedChild;
+    if (widget.aspectRatio != null) {
+      constrainedChild = AspectRatio(aspectRatio: widget.aspectRatio!, child: imageWidget);
+    } else if (widget.height != null) {
+      constrainedChild = SizedBox(height: widget.height, child: imageWidget);
+    } else if (widget.width != null) {
+      constrainedChild = SizedBox(width: widget.width, child: imageWidget);
+    } else {
+      constrainedChild = ConstrainedBox(constraints: const BoxConstraints(minHeight: 200), child: imageWidget);
+    }
+
+    // Apply constraints and container styling
+    return Container(
+      alignment: Alignment.center,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: widget.backgroundColor ?? effectiveColorScheme.surface,
+        borderRadius: widget.borderRadius,
+        border: widget.border ?? Border.all(color: effectiveColorScheme.outline.withOpacity(0.3), width: 1),
+      ),
+      child: ClipRRect(
+        borderRadius: widget.borderRadius,
+        child: constrainedChild,
+      ),
+    );
+  }
+
+  Widget _buildSvgImage(String url, ColorScheme colorScheme, TextTheme textTheme) {
+    try {
+      return SvgPicture.network(
+        url,
+        fit: getBoxFit(currentFitMode),
+        width: widget.width,
+        height: widget.height,
+        errorBuilder: (context, error, stackTrace) {
+          return widget.errorWidget ?? _buildErrorWidget('SVG Load Error', colorScheme, textTheme);
+        },
+        placeholderBuilder: (context) => widget.placeholder ?? _buildDefaultPlaceholder(colorScheme),
+      );
+    } catch (e) {
+      return widget.errorWidget ?? _buildErrorWidget('SVG Load Error: $e', colorScheme, textTheme);
+    }
+  }
+
+  Widget _buildAvifImage(String url, ColorScheme colorScheme, TextTheme textTheme) {
+    try {
+      return AnyImageView(
+        imagePath: url,
+        fit: getBoxFit(currentFitMode),
+        width: widget.width,
+        height: widget.height,
+        errorWidget: widget.errorWidget ?? _buildErrorWidget('AVIF Load Error', colorScheme, textTheme),
+        fadeDuration: const Duration(milliseconds: 300),
+        placeholderWidget: widget.showLoadingProgress ? null : (widget.placeholder ?? _buildDefaultPlaceholder(colorScheme)),
+      );
+    } catch (e) {
+      return widget.errorWidget ?? _buildErrorWidget('AVIF Load Error: $e', colorScheme, textTheme);
+    }
+  }
+
+  Widget buildRasterImage(String url, ColorScheme colorScheme, TextTheme textTheme) {
+    // Do NOT pass width/height: double.infinity here — that forwards
+    // infinite constraints to Image and triggers "BoxConstraints forces an
+    // infinite height". Instead, leave width/height null and let the
+    // AspectRatio (or SizedBox) above provide finite tight constraints.
+    return CachedNetworkImage(
+      imageUrl: url,
+      fit: getBoxFit(currentFitMode),
+      alignment: Alignment.center,
+      progressIndicatorBuilder: (context, url, downloadProgress) {
+        if (!widget.showLoadingProgress) {
+          return widget.placeholder ?? _buildDefaultPlaceholder(colorScheme);
+        }
+        return Center(
+          child: CircularProgressIndicator(
+            value: downloadProgress.totalSize != null ? downloadProgress.downloaded / downloadProgress.totalSize! : null,
+            valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
+            backgroundColor: colorScheme.surfaceVariant,
+          ),
+        );
+      },
+      errorWidget: (context, url, error) {
+        return widget.errorWidget ?? _buildErrorWidget('Activate your VPN!', colorScheme, textTheme);
+      },
+      fadeInDuration: const Duration(milliseconds: 300),
+      fadeOutDuration: const Duration(milliseconds: 300),
+    );
+  }
+
+  Widget _buildDefaultPlaceholder(ColorScheme colorScheme) {
+    return Container(
+      color: colorScheme.surfaceVariant.withOpacity(0.5),
+      child: Center(child: Icon(Icons.image_outlined, size: 40, color: colorScheme.onSurfaceVariant.withOpacity(0.7))),
+    );
+  }
+
+  Widget _buildErrorWidget(String message, ColorScheme colorScheme, TextTheme textTheme) {
+    return Container(
+      color: colorScheme.surfaceVariant.withOpacity(0.3),
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.broken_image_outlined, color: colorScheme.error.withAlpha(222), size: 36),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              style: textTheme.bodyMedium?.copyWith(color: colorScheme.error.withAlpha(222)),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  BoxFit getBoxFit(ImageFitMode fitMode) {
+    switch (fitMode) {
+      case ImageFitMode.cover:
+        return BoxFit.cover;
+      case ImageFitMode.contain:
+        return BoxFit.contain;
+      case ImageFitMode.fill:
+        return BoxFit.fill;
+      case ImageFitMode.fitWidth:
+        return BoxFit.fitWidth;
+      case ImageFitMode.fitHeight:
+        return BoxFit.fitHeight;
+    }
+  }
+
+  String _resolveImageUrl(String url, ImageSourceType sourceType) {
+    switch (sourceType) {
+      case ImageSourceType.ipfs:
+        return '${IpfsConfig.preferredNode}$url';
+      case ImageSourceType.network:
+        return url;
+      case ImageSourceType.asset:
+        return url;
+      case ImageSourceType.file:
+        return url;
+    }
+  }
+}
+==== END: lib/widgets/unified_image_widget.dart ====
+
+================================================================
+==== FILE [323/340]: lib/widgets/unified_video_player.dart (19524 bytes)
+================================================================
+import 'dart:math';
+
+import 'package:chewie/chewie.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/external_browser_launcher.dart';
+import 'package:mahakka/provider/active_video_player_notifier.dart';
+import 'package:mahakka/youtube_video_checker.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:youtube_player_flutter/youtube_player_flutter.dart';
+
+import '../odysee/video_providers.dart';
+
+enum VideoPlayerType { youtube } //, odysee, generic }
+
+class UnifiedVideoPlayer extends ConsumerStatefulWidget {
+  final String? id; // optional: if omitted, a stable random id is generated
+  final VideoPlayerType type;
+  final String? videoId; // For YouTube
+  final String? videoUrl; // For Odysee/Generic
+  final double? aspectRatio;
+  final bool autoPlay;
+  final bool showControls;
+  final ThemeData? theme;
+  final ColorScheme? colorScheme;
+  final TextTheme? textTheme;
+
+  const UnifiedVideoPlayer({
+    super.key,
+    this.id,
+    required this.type,
+    this.videoId,
+    this.videoUrl,
+    this.aspectRatio,
+    this.autoPlay = false,
+    this.showControls = true,
+    this.theme,
+    this.colorScheme,
+    this.textTheme,
+  });
+
+  @override
+  ConsumerState<UnifiedVideoPlayer> createState() => _UnifiedVideoPlayerState();
+}
+
+class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
+  // Default aspect ratio for most videos (16:9)
+  static const double defaultAspectRatio = 16 / 9;
+  YoutubePlayerController? _youtubeController;
+  late ThemeData _theme;
+  late ColorScheme _colorScheme;
+  late TextTheme _textTheme;
+  bool _youtubeError150 = false;
+  String? _youtubeErrorVideoId;
+  bool _isCheckingVideo = false;
+  bool _videoRemoved = false;
+
+  // availability is tracked in state instead of via FutureBuilder so
+  // the widget tree (and the YoutubePlayer platform view) stays stable across
+  // parent rebuilds. null = still checking, true/false = result.
+  bool? _isAvailable;
+
+  // resolved player id. Uses widget.id when provided, otherwise a
+  // stable per-instance random string generated once in initState.
+  late final String _playerId;
+
+  // cached notifier so dispose() never touches ref (unsafe after unmount).
+  late final ActiveVideoPlayerNotifier _activePlayerNotifier;
+
+  @override
+  void initState() {
+    super.initState();
+    _playerId = widget.id ?? _generateRandomId();
+    _activePlayerNotifier = ref.read(activeVideoPlayerProvider.notifier);
+    if (widget.type == VideoPlayerType.youtube && widget.videoId != null) {
+      // Activate this player and check availability after the first frame so
+      // ref writes never happen during build/initState.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _activePlayerNotifier.activate(_playerId);
+        _checkVideoAvailability();
+      });
+    }
+  }
+
+  /// Generates a random, collision-resistant id string.
+  String _generateRandomId() {
+    final timestamp = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+    final random = Random().nextInt(0x7fffffff).toRadixString(36);
+    return 'uvp-$timestamp-$random';
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _theme = widget.theme ?? Theme.of(context);
+    _colorScheme = widget.colorScheme ?? _theme.colorScheme;
+    _textTheme = widget.textTheme ?? _theme.textTheme;
+  }
+
+  void _initializeYoutubeController() {
+    if (widget.videoId != null && widget.videoId!.isNotEmpty) {
+      // v11: controller is created via fromVideoId, configuration lives in
+      // YoutubePlayerParams. Old YoutubePlayerFlags is gone.
+      _youtubeController = YoutubePlayerController.fromVideoId(
+        videoId: widget.videoId!,
+        autoPlay: widget.autoPlay,
+        params: const YoutubePlayerParams(
+          mute: false,
+          // v9 flags disableDragSeek, loop, forceHD, enableCaption have no
+          // direct equivalent in v11 and are intentionally dropped.
+        ),
+        // v11: onLoadError replaces the old controller listener for errors
+        // such as error 150.
+        onLoadError: (error) {
+          if (mounted) {
+            setState(() {
+              _youtubeError150 = true;
+              _youtubeErrorVideoId = widget.videoId;
+            });
+          }
+        },
+      );
+    }
+  }
+
+  Future<bool> _checkVideoAvailability() async {
+    if (widget.type != VideoPlayerType.youtube || widget.videoId == null) {
+      if (mounted) setState(() => _isAvailable = true);
+      return true;
+    }
+
+    setState(() {
+      _isCheckingVideo = true;
+    });
+
+    bool isAvailable = await ref.read(youtubeVideoAvailabilityChecker(widget.videoId!).future);
+    if (!mounted) return isAvailable;
+
+    setState(() {
+      _isCheckingVideo = false;
+      _isAvailable = isAvailable;
+      _videoRemoved = !isAvailable;
+    });
+
+    if (isAvailable) {
+      _initializeYoutubeController();
+    }
+    return isAvailable;
+  }
+
+  Future<void> _openInBrowser() async {
+    final videoId = _youtubeErrorVideoId ?? widget.videoId;
+    if (videoId == null) return;
+
+    final url = 'https://www.youtube.com/watch?v=$videoId';
+    final uri = Uri.parse(url);
+
+    if (await canLaunchUrl(uri)) {
+      ExternalBrowserLauncher().launchUrlWithConfirmation(context, url);
+    }
+  }
+
+  @override
+  void didUpdateWidget(UnifiedVideoPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.type == VideoPlayerType.youtube && widget.videoId != oldWidget.videoId && widget.videoId != null) {
+      setState(() {
+        _youtubeError150 = false;
+        _youtubeErrorVideoId = null;
+        _videoRemoved = false;
+        _isAvailable = null;
+      });
+
+      // v11: close() instead of dispose()
+      _youtubeController?.close();
+      _youtubeController = null;
+
+      // Activate the new video and re-check availability for new video ID
+      _activePlayerNotifier.activate(_playerId);
+      _checkVideoAvailability();
+    }
+  }
+
+  // @override
+  // void dispose() {
+  //   // v11: close() instead of dispose()
+  //   _youtubeController?.close();
+  //   _youtubeController = null;
+  //   // Release the active-player slot only if we currently own it.
+  //   // Uses the cached notifier because ref is unsafe in dispose().
+  //   if (_activePlayerNotifier.isActive(_playerId)) {
+  //     _activePlayerNotifier.deactivate(_playerId);
+  //   }
+  //   super.dispose();
+  // }
+  @override
+  void dispose() {
+    // v11: close() instead of dispose()
+    _youtubeController?.close();
+    _youtubeController = null;
+
+    // Release the active-player slot only if we currently own it.
+    // We must NOT modify the provider synchronously here: dispose() runs during
+    // widget-tree finalization, when Riverpod forbids state changes.
+    // Schedule the deactivation for after the current frame instead.
+    final notifier = _activePlayerNotifier;
+    final playerId = _playerId;
+    if (notifier.isActive(playerId)) {
+      Future(() {
+        if (notifier.isActive(playerId)) {
+          notifier.deactivate(playerId);
+        }
+      });
+    }
+
+    super.dispose();
+  }
+
+
+  @override
+  Widget build(BuildContext context) {
+    // If another player became active, tear this one down so only one live
+    // platform view exists at a time. Scheduling in a post-frame callback
+    // keeps dispose/ref writes out of build.
+    final activeId = ref.watch(activeVideoPlayerProvider);
+    final isActive = activeId == null || activeId == _playerId;
+    if (!isActive && _youtubeController != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _youtubeController?.close();
+        _youtubeController = null;
+        if (mounted) setState(() {});
+      });
+    }
+
+    if (_isAvailable == null) {
+      return _buildVideoCheckingUI();
+    }
+
+    if (widget.type == VideoPlayerType.youtube && _videoRemoved) {
+      return _buildRemovedVideoUI();
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final expectedAspectRatio = widget.aspectRatio ?? defaultAspectRatio;
+        final fixedHeight = constraints.maxWidth / expectedAspectRatio;
+
+        // Restore the full-width SizedBox that the poster previously occupied.
+        return SizedBox(height: fixedHeight, child: _buildVideoContent(fixedHeight));
+      },
+    );
+  }
+
+  Widget _buildVideoCheckingUI() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final expectedAspectRatio = widget.aspectRatio ?? defaultAspectRatio;
+        final fixedHeight = constraints.maxWidth / expectedAspectRatio;
+
+        return Container(
+          height: fixedHeight,
+          color: _colorScheme.surface,
+          child: Center(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  CircularProgressIndicator(valueColor: AlwaysStoppedAnimation(_colorScheme.primary)),
+                  const SizedBox(height: 16),
+                  Text('Checking video availability...', style: _textTheme.bodyMedium?.copyWith(color: _colorScheme.onSurface)),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildRemovedVideoUI() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final expectedAspectRatio = widget.aspectRatio ?? defaultAspectRatio;
+        final fixedHeight = constraints.maxWidth / expectedAspectRatio;
+
+        return Container(
+          height: fixedHeight,
+          color: _colorScheme.surface,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.remove_circle_outline, color: _colorScheme.error, size: 48),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Video Removed',
+                      style: _textTheme.bodyLarge?.copyWith(color: _colorScheme.onSurface, fontWeight: FontWeight.bold),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'This video has been removed from YouTube and is no longer available.',
+                      style: _textTheme.bodyMedium?.copyWith(color: _colorScheme.onSurface.withOpacity(0.8)),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Video ID: ${widget.videoId}',
+                      style: _textTheme.bodySmall?.copyWith(color: _colorScheme.onSurface.withOpacity(0.6)),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildVideoContent(double fixedHeight) {
+    if (widget.type == VideoPlayerType.youtube && _youtubeError150) {
+      return _buildYoutubeError150(fixedHeight);
+    }
+
+    switch (widget.type) {
+      case VideoPlayerType.youtube:
+        return _buildYoutubePlayer(fixedHeight);
+      // case VideoPlayerType.odysee:
+      // case VideoPlayerType.generic:
+        // return _buildChewieBasedVideo(fixedHeight);
+    }
+  }
+
+  Widget _buildYoutubeError150(double height) {
+    return Container(
+      height: height,
+      color: _colorScheme.surface,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(12.0),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  'Video Playback Error',
+                  style: _textTheme.bodyLarge?.copyWith(color: _colorScheme.onSurface, fontWeight: FontWeight.bold),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 9),
+                Text(
+                  'This video cannot be played in the embedded player due to copyright or embedding restrictions.',
+                  style: _textTheme.bodyMedium?.copyWith(color: _colorScheme.onSurface.withOpacity(0.8)),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Video ID: $_youtubeErrorVideoId',
+                  style: _textTheme.bodySmall?.copyWith(color: _colorScheme.onSurface.withOpacity(0.6)),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 9),
+                ElevatedButton.icon(
+                  onPressed: _openInBrowser,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _colorScheme.error,
+                    foregroundColor: _colorScheme.onError,
+                    elevation: 4,
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  ),
+                  icon: Icon(Icons.open_in_browser, size: 20),
+                  label: Text('Open in Browser', style: _textTheme.bodyMedium!.copyWith(color: _theme.colorScheme.onPrimary)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildYoutubePlayer(double fixedHeight) {
+    if (widget.videoId == null || widget.videoId!.isEmpty) {
+      return _buildPlaceholder(fixedHeight, Icons.videocam_off_outlined, "No video selected");
+    }
+
+    final activeId = ref.watch(activeVideoPlayerProvider);
+    final isActive = activeId == null || activeId == _playerId;
+
+    // Only keep a live platform view for the active player. Any other player
+    // renders a static poster, which releases the decoder/texture so the
+    // active player gets full frame budget.
+    if (!isActive || _youtubeController == null) {
+      return _buildYoutubePoster(fixedHeight);
+    }
+
+    // v11: YoutubePlayer only accepts a small set of parameters. The old
+    // bottomActions / onEnded / progressColors parameters no longer exist.
+    // The player is given the exact same full-width box the poster occupies
+    // (width = constraints.maxWidth, height = fixedHeight) and the matching
+    // aspect ratio so it does not letterbox inside that box.
+    return RepaintBoundary(
+      child: SizedBox.expand(
+        child: YoutubePlayer(
+          controller: _youtubeController!,
+          aspectRatio: widget.aspectRatio ?? defaultAspectRatio,
+        ),
+      ),
+    );
+  }
+
+  /// Static poster shown while this player is not the active one. Tapping it
+  /// activates this player (shutting down any other live player).
+  Widget _buildYoutubePoster(double height) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        _activePlayerNotifier.activate(_playerId);
+        if (_youtubeController == null) {
+          _initializeYoutubeController();
+        }
+        if (mounted) setState(() {});
+      },
+      child: Container(
+        height: height,
+        color: _colorScheme.surface,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.network(
+              'https://img.youtube.com/vi/${widget.videoId}/hqdefault.jpg',
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              errorBuilder: (context, error, stackTrace) {
+                return Container(color: _colorScheme.surface);
+              },
+            ),
+            Center(
+              child: Icon(Icons.play_circle_fill, size: 56, color: _colorScheme.onSurface.withOpacity(0.85)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Widget _buildChewieBasedVideo(double fixedHeight) {
+  //   if (widget.videoUrl == null || widget.videoUrl!.isEmpty) {
+  //     return _buildPlaceholder(fixedHeight, Icons.videocam_off_outlined, "No video URL provided");
+  //   }
+  //
+  //   final chewieControllerAsync = ref.watch(
+  //     chewieControllerProvider((streamUrl: widget.videoUrl!, autoPlay: widget.autoPlay, context: context)),
+  //   );
+  //
+  //   return chewieControllerAsync.when(
+  //     loading: () => _buildLoading(fixedHeight),
+  //     error: (error, stack) => _buildError(error.toString(), fixedHeight),
+  //     data: (chewieController) {
+  //       return _buildChewiePlayer(chewieController, fixedHeight);
+  //     },
+  //   );
+  // }
+  //
+  // Widget _buildChewiePlayer(ChewieController chewieController, double fixedHeight) {
+  //   final actualAspectRatio = chewieController.videoPlayerController.value.aspectRatio;
+  //   final effectiveAspectRatio = actualAspectRatio > 0 ? actualAspectRatio : (widget.aspectRatio ?? defaultAspectRatio);
+  //
+  //   return AspectRatio(
+  //     aspectRatio: effectiveAspectRatio,
+  //     child: Chewie(controller: chewieController),
+  //   );
+  // }
+
+  Widget _buildLoading(double height) {
+    return Container(
+      height: height,
+      color: _colorScheme.surface,
+      child: Center(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CircularProgressIndicator(valueColor: AlwaysStoppedAnimation(_colorScheme.primary)),
+              const SizedBox(height: 16),
+              Text('Loading video...', style: _textTheme.bodyMedium?.copyWith(color: _colorScheme.onSurface)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildError(String error, double height) {
+    return Container(
+      height: height,
+      color: _colorScheme.surface,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.error_outline, color: _colorScheme.error, size: 48),
+                const SizedBox(height: 16),
+                Text(
+                  'Failed to load video',
+                  style: _textTheme.bodyLarge?.copyWith(color: _colorScheme.onSurface, fontWeight: FontWeight.bold),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  error,
+                  style: _textTheme.bodySmall?.copyWith(color: _colorScheme.onSurface.withOpacity(0.7)),
+                  textAlign: TextAlign.center,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlaceholder(double height, IconData icon, String message) {
+    return Container(
+      height: height,
+      color: _colorScheme.surface.withOpacity(0.5),
+      child: Center(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: _colorScheme.onSurface.withOpacity(0.5), size: 36),
+              const SizedBox(height: 8),
+              Text(
+                message,
+                style: _textTheme.bodyMedium?.copyWith(color: _colorScheme.onSurface.withOpacity(0.7)),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+==== END: lib/widgets/unified_video_player.dart ====
+
+================================================================
+==== FILE [324/340]: lib/youtube_video_checker.dart (1262 bytes)
+================================================================
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+
+final youtubeVideoAvailabilityChecker = FutureProvider.family<bool, String>((ref, videoId) async {
+  try {
+    // You could add actual image validation logic here
+    // For example, check if the image exists or is accessible
+    // This is just a placeholder - implement your actual validation logic
+    return await YouTubeVideoChecker().isVideoAvailable(videoId);
+  } catch (e) {
+    return false;
+  }
+});
+
+class YouTubeVideoChecker {
+  Future<bool> isVideoAvailable(String videoId) async {
+    try {
+      // Method 1: Check using YouTube oembed API (more reliable)
+      final oembedUrl = 'https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json';
+      final response = await http.get(Uri.parse(oembedUrl));
+      // Check if response contains "Not Found" (case insensitive)
+      final responseBody = response.body.toLowerCase();
+      if (responseBody.contains('not found') ||
+          responseBody.contains('this video isn\'t available') ||
+          responseBody.contains('video unavailable')) {
+        return false;
+      }
+
+      return response.statusCode == 200;
+    } catch (e) {
+      return false;
+    }
+  }
+}
+
+==== END: lib/youtube_video_checker.dart ====
+
+================================================================

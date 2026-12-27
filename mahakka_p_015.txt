@@ -1,0 +1,2616 @@
+MAHAKKA SOURCE BUNDLE
+generated: 2026-12-27T12:43:04Z
+files: 340
+repo: /var/tmp/mahakka
+
+
+================================================================
+
+### PART 15 of 23 — files 213 through 234 of 340 ###
+==== FILE [213/340]: lib/provider/user_provider.dart (6019 bytes)
+================================================================
+// lib/provider/user_provider.dart
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
+import 'package:mahakka/memo/model/memo_model_user.dart';
+import 'package:mahakka/repositories/creator_repository.dart';
+import 'package:mahakka/resources/auth_method.dart';
+
+import '../memo/firebase/user_service.dart';
+import '../memo/model/memo_model_creator.dart';
+
+// State class for user
+class UserState {
+  final MemoModelUser? user;
+  final bool isLoading;
+  final String? error; // Optional: for displaying errors
+
+  UserState({this.user, this.isLoading = false, this.error});
+
+  UserState copyWith({
+    MemoModelUser? user,
+    bool? isLoading,
+    String? error,
+    bool clearError = false, // To explicitly clear previous error
+  }) {
+    return UserState(user: user ?? this.user, isLoading: isLoading ?? this.isLoading, error: clearError ? null : (error ?? this.error));
+  }
+}
+
+class UserNotifier extends StateNotifier<UserState> {
+  UserNotifier(this.ref, this._authChecker) : super(UserState(isLoading: true)) {
+    // Initial load when the provider is first created
+    refreshUser(false);
+  }
+
+  final AuthChecker _authChecker;
+  final Ref ref;
+
+  Future<String> updateTipSettings({TipReceiver? tipReceiver, TipAmount? tipAmount}) async {
+    if (state.user == null) return "user state is null";
+
+    try {
+      var updatedUser = state.user!;
+      bool hasChanges = false;
+
+      if (tipReceiver != null && tipReceiver != updatedUser.tipReceiver) {
+        updatedUser = updatedUser.copyWith(tipReceiver: tipReceiver);
+        hasChanges = true;
+      }
+
+      if (tipAmount != null && tipAmount != updatedUser.tipAmountEnum) {
+        updatedUser = updatedUser.copyWith(tipAmount: tipAmount);
+        hasChanges = true;
+      }
+
+      if (!hasChanges) {
+        return "no_changes";
+      }
+
+      // Single Firebase operation
+      final userService = UserService();
+      await userService.saveUser(updatedUser);
+
+      // Update local state once
+      state = state.copyWith(user: updatedUser);
+      return "success";
+    } catch (e) {
+      print("Error updating tip settings: $e");
+      state = state.copyWith(error: "Failed to update tip settings: $e");
+      return "fail: $e";
+    }
+  }
+
+  Future<void> refreshUser(bool freshScrapeCreatorData) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      if (state.user == null || !state.user!.hasInit) {
+        MemoModelUser? createdUser = await _authChecker.createUserFromMnemonic();
+        // state = state.copyWith(fetchedUser: createdUser);
+        UserService service = UserService();
+
+        if (createdUser == null) {
+          state = state.copyWith(user: createdUser, isLoading: false);
+          return; //first run after instalation there is no mnemonic
+        }
+
+        if (freshScrapeCreatorData) {
+          var repository = ref.read(creatorRepositoryProvider);
+          var creator = await repository.getCreator(createdUser.id, forceScrape: true, useCache: false, saveToFirebase: false);
+          if (creator != null) {
+            creator.refreshBalances(ref, repository);
+            repository.saveToCache(creator, saveToFirebase: true);
+          }
+          state = state.copyWith(user: createdUser);
+        }
+
+        MemoModelUser? fetchedUser = await service.getUserOnce(createdUser.id);
+
+        if (fetchedUser != null) {
+          state = state.copyWith(
+            user: createdUser.copyWith(
+              tipAmount: fetchedUser.tipAmountEnum,
+              tipReceiver: fetchedUser.tipReceiver,
+              ipfsCids: fetchedUser.ipfsCids,
+            ),
+            isLoading: false,
+          );
+        } else {
+          //save user  if didnt exist in firebase before
+          await service.saveUser(createdUser);
+          state = state.copyWith(user: createdUser, isLoading: false);
+        }
+      }
+      // Call the new method to refresh all balances after the fetchedUser is fetched
+      //the refresh balance is now done per creator
+      // refreshAllBalances();
+
+      state = state.copyWith(isLoading: false);
+    } catch (e, stackTrace) {
+      print("Error refreshing fetchedUser from DB: $e \n$stackTrace");
+      state = state.copyWith(error: e.toString(), isLoading: false);
+    }
+  }
+
+  void clearUser() {
+    state = UserState(user: null, isLoading: false, error: null);
+  }
+
+  // Add this method to your UserNotifier class
+  Future<String> addIpfsUrlAndUpdate(String cid) async {
+    if (state.user == null) return "user is null";
+
+    try {
+      int oldLength = state.user!.ipfsCids.length;
+      state.user!.addIpfsCid(cid);
+      int newLength = state.user!.ipfsCids.length;
+      if (oldLength != newLength) {
+        await UserService().saveUser(state.user!);
+        state = state.copyWith(user: state.user!);
+      }
+      return "success";
+    } catch (e) {
+      print("Error adding IPFS URL: $e");
+      state = state.copyWith(error: "Failed to add IPFS URL: $e");
+      return "fail addIpfsUrl";
+    }
+  }
+
+  Future<void> updateCreatorProfile(MemoModelCreator updatedCreator) async {
+    // if (state.user == null) return;
+    try {
+      ref.read(creatorRepositoryProvider).saveToCache(updatedCreator, saveToFirebase: true);
+      // final updatedUser = state.user!.copyWith(creator: updatedCreator);
+      // state = state.copyWith(user: updatedUser);
+    } catch (e) {
+      print("Error updating creator profile in user state: $e");
+      state = state.copyWith(error: "Failed to update creator profile: $e");
+    }
+  }
+}
+
+// The global provider for UserNotifier
+final userNotifierProvider = StateNotifierProvider<UserNotifier, UserState>((ref) {
+  return UserNotifier(ref, AuthChecker(ref));
+});
+
+// Optional: A simpler provider just for the user model, derived from UserState
+final userProvider = Provider<MemoModelUser?>((ref) {
+  return ref.watch(userNotifierProvider).user;
+});
+
+final userIsLoadingProvider = Provider<bool>((ref) {
+  return ref.watch(userNotifierProvider).isLoading;
+});
+
+==== END: lib/provider/user_provider.dart ====
+
+================================================================
+==== FILE [214/340]: lib/repositories/creator_repository.dart (12533 bytes)
+================================================================
+// lib/repositories/creator_repository.dart
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:isar_community/isar.dart';
+import 'package:mahakka/memo/base/memo_accountant.dart';
+import 'package:mahakka/memo/base/memo_verifier.dart';
+import 'package:mahakka/memo/firebase/creator_service.dart';
+import 'package:mahakka/memo/isar/memo_model_creator_db.dart';
+import 'package:mahakka/memo/model/memo_model_creator.dart';
+import 'package:mahakka/memo/scraper/memo_creator_scraper.dart';
+
+import '../main.dart';
+import '../providers/avatar_refresh_provider.dart';
+
+class CreatorRepository {
+  final Ref ref;
+  final Map<String, MemoModelCreator> _inMemoryCache = {};
+  final Map<String, StreamController<MemoModelCreator?>> _creatorStreamControllers = {};
+
+  CreatorRepository(this.ref);
+
+  Isar get _isar => ref.read(isarProvider);
+
+  // --- STREAM SUPPORT ---
+
+  /// Get a stream that emits whenever a creator is updated
+  Stream<MemoModelCreator?> watchCreator(String creatorId) {
+    if (!_creatorStreamControllers.containsKey(creatorId)) {
+      _creatorStreamControllers[creatorId] = StreamController<MemoModelCreator?>.broadcast(
+        onCancel: () {
+          // Auto-close when no listeners remain
+          if (_creatorStreamControllers[creatorId]?.hasListener == false) {
+            _creatorStreamControllers[creatorId]?.close();
+            _creatorStreamControllers.remove(creatorId);
+            _print("INFO: Disposed stream controller for creator $creatorId");
+          }
+        },
+      );
+    }
+    return _creatorStreamControllers[creatorId]!.stream;
+  }
+
+  /// Notify listeners that a creator has been updated
+  void notifyCreatorUpdated(String creatorId, MemoModelCreator? creator) {
+    if (creator == null) return;
+
+    final controller = _creatorStreamControllers[creatorId];
+    if (controller != null && !controller.isClosed) {
+      // Check if there are active listeners before sending
+      if (controller.hasListener) {
+        controller.add(creator);
+        _print("INFO: Notified stream listeners for creator $creatorId");
+      } else {
+        // No listeners, clean up the controller
+        controller.close();
+        _creatorStreamControllers.remove(creatorId);
+        _print("INFO: Cleaned up unused stream controller for creator $creatorId");
+      }
+    }
+  }
+
+  // --- CACHE MANAGEMENT ---
+
+  /// Gets a creator from cache (memory -> Isar)
+  Future<MemoModelCreator?> _getFromCache(String creatorId) async {
+    // Layer 1: Check in-memory cache
+    if (_inMemoryCache.containsKey(creatorId)) {
+      _print("INFO: Fetched creator $creatorId from in-memory cache.");
+      return _inMemoryCache[creatorId];
+    }
+
+    // Layer 2: Check Isar cache
+    final isar = await _isar;
+    final cachedCreator = await isar.memoModelCreatorDbs.where().creatorIdEqualTo(creatorId).findFirst();
+
+    if (cachedCreator != null) {
+      _print("INFO: Fetched creator $creatorId from Isar cache.");
+      final creator = cachedCreator.toAppModel();
+      _inMemoryCache[creatorId] = creator; // Populate memory cache
+      return creator;
+    }
+
+    return null;
+  }
+
+  Future<void> saveToCache(MemoModelCreator creator, {bool saveToFirebase = false}) async {
+    // Save to Firebase if requested but if so do it first because the single source of truth is firebase
+    if (saveToFirebase) {
+      await ref.read(creatorServiceProvider).saveCreator(creator);
+      _print("INFO: Saved creator ${creator.id} to Firebase.");
+    }
+
+    final isar = await _isar;
+
+    // Save to Isar
+    await isar.writeTxn(() async {
+      await isar.memoModelCreatorDbs.put(MemoModelCreatorDb.fromAppModel(creator));
+    });
+    _print("INFO: Saved creator ${creator.id} to Isar cache.");
+
+    // Save to in-memory cache
+    _inMemoryCache[creator.id] = creator;
+    _print("INFO: Saved creator ${creator.id} to in-memory cache.");
+
+    // Notify stream listeners about the update
+    notifyCreatorUpdated(creator.id, creator);
+  }
+
+  // --- PUBLIC API ---
+
+  Future<MemoModelCreator?> getCreator(
+    String creatorId, {
+    bool saveToFirebase = false,
+    bool forceScrape = false,
+    bool useCache = true, // New parameter to control cache usage
+  }) async {
+    final cachedCreator = await _getFromCache(creatorId);
+    if (useCache && cachedCreator != null
+        // && !isIncompleteModel(cachedCreator)
+    ) {
+        return cachedCreator;
+    }
+
+    MemoModelCreator? resultCreator;
+    resultCreator = cachedCreator ?? MemoModelCreator(id: creatorId, name: "Loading...");
+    MemoModelCreator? firebaseCreator;
+
+    if (!forceScrape) {
+    firebaseCreator = await ref.read(creatorServiceProvider).getCreatorOnce(creatorId);
+      if (firebaseCreator != null) {
+        _print("INFO: Fetched creator $creatorId from Firebase. Saving to cache.");
+        await saveToCache(firebaseCreator, saveToFirebase: false); // Already in Firebase
+        resultCreator = firebaseCreator;
+        if (isIncompleteModel(resultCreator)) {
+          forceScrape = true;
+        }
+      }
+    }
+
+    if (firebaseCreator == null || forceScrape) {
+      _print("INFO: Fetching fresh data for creator $creatorId from scraper.");
+      final scrapedCreator = await _getFreshScrapedCreator(resultCreator);
+      if (scrapedCreator != null) {
+        // resultCreator = resultCreator.copyWith(profileText: scrapedCreator.profileText, name: scrapedCreator.name, profileImgurUrl: scrapedCreator.profileImgurUrl);
+        await saveToCache(resultCreator, saveToFirebase: saveToFirebase);
+      }
+    }
+
+    return resultCreator;
+  }
+
+  bool isIncompleteModel(MemoModelCreator resultCreator) => resultCreator.name.isEmpty || resultCreator.name.startsWith("https");
+
+  Future<String?> refreshAndCacheAvatar(String creatorId, {bool forceRefreshAfterProfileUpdate = false, String? forceImageType}) async {
+    ref.read(avatarRefreshStateProvider.notifier).setRefreshing(creatorId, true);
+    final creator = await _getFromCache(creatorId);
+    if (creator == null) return null;
+
+    String oldUrl = creator.profileImageAvatar();
+    await creator.refreshAvatar(forceRefreshAfterProfileUpdate: forceRefreshAfterProfileUpdate, forceImageType: forceImageType);
+
+    //TODO MAYBE ADD BOOL TO ONLY SAVE ON PROFILE UPDATES BECAUSE OTHERWISE WHO CARES ABOUT CREATOR BEING ON FIREBASE AS THAT ONLY MATTERS IF THEY ARE REGISTERED USERS WITH CUSTOM IMAGE URL
+    if (creator.profileImageAvatar().isNotEmpty && creator.profileImageAvatar() != oldUrl) {
+      await saveToCache(creator, saveToFirebase: true);
+      return creator.profileImageAvatar();
+    }
+    ref.read(avatarRefreshStateProvider.notifier).completeRefresh(creatorId);
+    return oldUrl;
+  }
+
+  // Future<void> refreshCreatorCache(String creatorId) async {
+  //   final scrapedCreator = await _getFreshScrapedCreator(MemoModelCreator(id: creatorId));
+  //   if (scrapedCreator == null) {
+  //     return;
+  //   }
+  //
+  //   final cachedCreator = await _getFromCache(creatorId);
+  //
+  //   // Check if data has changed
+  //   final hasSameData =
+  //       cachedCreator != null && scrapedCreator.name == cachedCreator.name && scrapedCreator.profileText == cachedCreator.profileText;
+  //
+  //   if (hasSameData) {
+  //     return;
+  //   }
+  //
+  //   // Update creator data
+  //   final updatedCreator = cachedCreator?.copyWith(name: scrapedCreator.name, profileText: scrapedCreator.profileText) ?? scrapedCreator;
+  //
+  //   _print("INFO: New data found for creator $creatorId. Updating all storage layers.");
+  //   await saveToCache(updatedCreator, saveToFirebase: false);
+  // }
+
+  // --- PRIVATE METHODS ---
+
+  Future<MemoModelCreator?> _getFreshScrapedCreator(MemoModelCreator baseCreator) async {
+    try {
+      // Create minimal creator for scraping
+      final scraperService = MemoCreatorScraper();
+      return await scraperService.fetchCreatorDetails(baseCreator);
+    } catch (e) {
+      _print("ERROR: Failed to scrape creator ${baseCreator.id}: $e");
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>> updateProfile({required MemoModelCreator creator, String? name, String? text, String? avatar}) async {
+    try {
+      // final creator = user.creator;
+      MemoModelCreator updatedCreator = creator;
+      bool hasChanges = false;
+
+      // Track individual operation results
+      final Map<String, dynamic> successfulChanges = {};
+      final Map<String, dynamic> failedChanges = {};
+
+      // Execute blockchain operations SEQUENTIALLY
+      if (name != null && name != creator.name) {
+        final verification = MemoVerifier(name).verifyUserName();
+        if (verification != MemoVerificationResponse.valid) {
+          return {'result': verification.toString()};
+        }
+
+        final result = await _updateNameOnBlockchain(name);
+        if (result == MemoAccountantResponse.yes) {
+          successfulChanges['name'] = true;
+          hasChanges = true;
+        } else {
+          failedChanges['name'] = result;
+        }
+      }
+
+      if (text != null && text != creator.profileText) {
+        await Future.delayed(Duration(seconds: 1));
+        final verification = MemoVerifier(text).verifyProfileText();
+        if (verification != MemoVerificationResponse.valid) {
+          return {'result': verification.toString()};
+        }
+
+        final result = await _updateTextOnBlockchain(text);
+        if (result == MemoAccountantResponse.yes) {
+          successfulChanges['text'] = true;
+          hasChanges = true;
+        } else {
+          failedChanges['text'] = result;
+        }
+      }
+
+      if (avatar != null && avatar != creator.profileImgurUrl) {
+        await Future.delayed(Duration(seconds: 1));
+        avatar = await MemoVerifier(avatar).verifyAndBuildImgurUrl();
+        if (avatar == MemoVerificationResponse.noImageNorVideo.toString()) {
+          return {'result': avatar};
+        }
+
+        final result = await _updateAvatarOnBlockchain(avatar);
+        if (result == MemoAccountantResponse.yes) {
+          successfulChanges['avatar'] = true;
+          hasChanges = true;
+        } else {
+          failedChanges['avatar'] = result;
+        }
+      }
+
+      if (!hasChanges) {
+        return {'result': "no_changes"};
+      }
+
+      // Apply successful changes to creator object
+      updatedCreator = updatedCreator.copyWith(
+        name: (successfulChanges.containsKey('name')) ? name : creator.name,
+        profileText: (successfulChanges.containsKey('text')) ? text : creator.profileText,
+        profileImgurUrl: (successfulChanges.containsKey('avatar')) ? avatar : creator.profileImgurUrl,
+      );
+
+      // Save to Firebase if ANY changes were successful
+      if (hasChanges) {
+        await saveToCache(updatedCreator, saveToFirebase: true);
+      }
+
+      // Return both result and updated creator
+      if (successfulChanges.isNotEmpty && failedChanges.isEmpty) {
+        return {'result': "success", 'updatedCreator': updatedCreator};
+      } else if (successfulChanges.isNotEmpty && failedChanges.isNotEmpty) {
+        return {'result': "partial_success: failed: ${failedChanges.keys.join(', ')}", 'updatedCreator': updatedCreator};
+      } else {
+        return {
+          'result': "all_failed: ${failedChanges.values.join(', ')}",
+          'updatedCreator': creator, // Return original creator since no changes
+        };
+      }
+    } catch (e) {
+      _print("Error updating profile: $e");
+      return {'result': "error: $e"};
+    }
+  }
+
+  Future<MemoAccountantResponse> _updateNameOnBlockchain(String name) async {
+    final accountant = ref.read(memoAccountantProvider);
+    return await accountant.profileSetName(name);
+  }
+
+  Future<MemoAccountantResponse> _updateTextOnBlockchain(String text) async {
+    final accountant = ref.read(memoAccountantProvider);
+    return await accountant.profileSetText(text);
+  }
+
+  Future<MemoAccountantResponse> _updateAvatarOnBlockchain(String avatar) async {
+    final accountant = ref.read(memoAccountantProvider);
+    return await accountant.profileSetAvatar(avatar);
+  }
+
+  Future<void> refreshUserHasRegistered(MemoModelCreator creator) async {
+    creator.refreshUserHasRegistered(ref, this);
+  }
+}
+
+void _print(String s) {
+  if (kDebugMode) print(s);
+}
+
+final getCreatorProvider = FutureProvider.family<MemoModelCreator?, String>((ref, creatorId) async {
+  final repository = ref.watch(creatorRepositoryProvider);
+  return await repository.getCreator(creatorId);
+});
+
+final creatorRepositoryProvider = Provider((ref) => CreatorRepository(ref));
+
+==== END: lib/repositories/creator_repository.dart ====
+
+================================================================
+==== FILE [215/340]: lib/repositories/feed_post_cache.dart (6159 bytes)
+================================================================
+// Updated feed_post_cache.dart
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:isar_community/isar.dart';
+
+import '../main.dart';
+import '../memo/isar/memo_model_post_db.dart';
+import '../memo/model/memo_model_post.dart';
+import '../provider/mute_creator_provider.dart';
+
+final feedPostCacheProvider = Provider((ref) => FeedPostCache(ref));
+
+class FeedPostCache {
+  final Ref ref;
+  int _totalLoadedItemsFromCache = 0;
+
+  FeedPostCache(this.ref) {
+    _print('🔄 FPC: FeedPostCache constructor called');
+  }
+
+  // Separate database getters
+  Future<Isar> get _feedIsar async {
+    _print('💾 FPC: Getting Feed Isar instance');
+    final isar = ref.read(isarProvider);
+    _print('💾 FPC: Feed Isar instance obtained');
+    return isar;
+  }
+
+  static const int _maxDiskCacheSizeFeed = 10000;
+  static const int _diskCleanupThresholdFeed = 12000;
+
+  // Get muted creators list
+  List<String> get _mutedCreators {
+    return ref.read(muteCreatorProvider);
+  }
+
+  // Check if we can load more items
+  // bool get canLoadMore {
+  //   return _totalLoadedItemsFromCache < _currentFeedLimit;
+  // }
+
+  // Reset loaded items counter (call this when feed is rebuilt)
+  void resetLoadedItems() {
+    _print('🔄 FPC: Resetting loaded items counter');
+    _totalLoadedItemsFromCache = 0;
+  }
+
+  // --- Feed Posts Operations ---
+
+  Future<void> saveFeedPosts(List<MemoModelPost> posts) async {
+    _print('💾 FPC: saveFeedPosts called with ${posts.length} posts');
+    final validPosts = posts.where((post) => post.id != null && post.id!.isNotEmpty).toList();
+
+    if (validPosts.isEmpty) {
+      _print('❌ FPC: No valid posts to save (all muted or invalid)');
+      return;
+    }
+    _print('💾 FPC: Saving ${validPosts.length} valid posts to feed cache (filtered from ${posts.length})');
+
+    final isar = await _feedIsar;
+    final postsDb = validPosts.map((post) => MemoModelPostDb.fromAppModel(post, postType: PostTypes.feed)).toList();
+
+    try {
+      _print('💾 FPC: Starting Isar transaction for saveFeedPosts');
+      await isar.writeTxn(() async {
+        // Delete existing posts then insert new ones
+        final postIds = postsDb.map((p) => p.postId).toList();
+
+        _print('💾 FPC: Removing any existing feed posts with same IDs');
+        for (final postId in postIds) {
+          await isar.memoModelPostDbs.where().postIdPostTypeEqualTo(postId, PostTypes.feed.id).deleteAll();
+        }
+
+        _print('💾 FPC: Inserting ${postsDb.length} posts to feed cache');
+        await isar.memoModelPostDbs.putAll(postsDb);
+
+        _print('✅ FPC: Successfully saved ${postsDb.length} posts to feed cache');
+
+        await _enforceFeedDiskSizeLimit(isar);
+      });
+      _print('✅ FPC: saveFeedPosts transaction completed successfully');
+    } catch (e, stack) {
+      _print('❌ FPC: ERROR in saveFeedPosts transaction: $e');
+      _print('❌ FPC: Stack trace: $stack');
+    }
+  }
+
+  Future<List<MemoModelPost>?> getFeedPage(int pageNumber, int limit) async {
+    _print('📄 FPC: getFeedPage called - page: $pageNumber');
+
+    // Check if we can load more items
+    if (_totalLoadedItemsFromCache >= limit) {
+      _print('🚫 FPC: Maximum load limit reached, current {$_totalLoadedItemsFromCache} (max $limit items)');
+      return null;
+    }
+
+    // If not in memory, try disk cache
+    final isar = await _feedIsar;
+    var count = await isar.memoModelPostDbs.count();
+    _print('📄 FPC: total count isar: $count');
+    try {
+      // Calculate the offset for pagination
+      // final offset = (pageNumber - 1) * FeedPostsNotifier.pageSize;
+
+      // Get muted creators for filtering
+      final mutedCreators = _mutedCreators;
+
+      final postsDb;
+      // If there are muted creators, filter them out
+      if (mutedCreators.isNotEmpty) {
+        postsDb = await isar.memoModelPostDbs
+            .filter()
+            .not()
+            .anyOf(mutedCreators, (q, String creatorId) => q.creatorIdEqualTo(creatorId))
+            .sortByCreatedDateTimeDesc()
+            // .offset(offset)
+            // .limit(FeedPostsNotifier.pageSize)
+            .findAll();
+      } else {
+        postsDb = await isar.memoModelPostDbs
+            .where()
+            .sortByCreatedDateTimeDesc()
+            // .offset(offset)
+            // .limit(FeedPostsNotifier.pageSize)
+            .findAll();
+      }
+
+      // final posts = postsDb.map((db) => db.toAppModel()).toList();
+
+      final List<MemoModelPost> posts = [];
+      for (final db in postsDb) {
+        posts.add(db.toAppModel());
+      }
+
+      if (posts.isNotEmpty) {
+        _totalLoadedItemsFromCache += posts.length;
+        _print('✅ FPC: Returning feed page from disk cache: ${posts.length} posts (total loaded: $_totalLoadedItemsFromCache/$limit)');
+        return posts;
+      }
+    } catch (e) {
+      _print('❌ FPC: Error loading feed page from disk: $e');
+    }
+
+    _print('❌ FPC: Feed page not found in cache: $pageNumber');
+    return null;
+  }
+
+  // --- Size Limit Enforcement ---
+
+  Future<void> _enforceFeedDiskSizeLimit(Isar isar) async {
+    _print('🧹 FPC: Checking feed disk size limit');
+    final currentSize = await isar.memoModelPostDbs.where().postTypeEqualTo(PostTypes.feed.id).count();
+    _print('🧹 FPC: Current feed disk cache size: $currentSize, threshold: $_diskCleanupThresholdFeed');
+
+    if (currentSize <= _diskCleanupThresholdFeed) {
+      _print('ℹ️ FPC: Feed disk size within limits, no cleanup needed');
+      return;
+    }
+
+    final entriesToRemove = currentSize - _maxDiskCacheSizeFeed;
+    _print('🧹 FPC: Need to remove $entriesToRemove entries from feed cache');
+
+    final oldEntries = await isar.memoModelPostDbs.where().postTypeEqualTo(PostTypes.feed.id).sortByCachedAt().limit(entriesToRemove).findAll();
+
+    _print('🧹 FPC: Found ${oldEntries.length} old feed entries to remove');
+    await isar.memoModelPostDbs.deleteAll(oldEntries.map((e) => e.id).toList());
+
+    _print('🧹 FPC: Removed $entriesToRemove entries from feed cache (was $currentSize)');
+  }
+
+  void _print(String s) {
+    if (kDebugMode) print(s);
+  }
+}
+
+==== END: lib/repositories/feed_post_cache.dart ====
+
+================================================================
+==== FILE [216/340]: lib/repositories/post_repository.dart (1617 bytes)
+================================================================
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/memo/firebase/post_service_feed.dart';
+import 'package:mahakka/memo/firebase/post_service_profile.dart';
+import 'package:mahakka/memo/model/memo_model_post.dart';
+
+import '../memo/base/memo_accountant.dart';
+import '../memo/base/memo_verifier.dart';
+
+final postServiceProfileProvider = Provider((ref) => PostServiceProfile());
+final postServiceFeedProvider = Provider((ref) => PostServiceFeed());
+final postRepositoryProvider = Provider((ref) => PostRepository(ref));
+
+class PostRepository {
+  final Ref ref;
+
+  PostRepository(this.ref);
+
+  Future<dynamic> publishReplyTopic(MemoModelPost post) async {
+    MemoVerificationResponse verifier = MemoVerifier(post.text!).checkAllPostValidations(ref);
+    if (verifier == MemoVerificationResponse.valid) {
+      return ref.read(memoAccountantProvider).publishReplyTopic(post);
+    } else {
+      return verifier;
+    }
+  }
+
+  Future<dynamic> publishReplyHashtags(MemoModelPost post) async {
+    MemoVerificationResponse verifier = MemoVerifier(post.text!).checkAllPostValidations(ref);
+    if (verifier != MemoVerificationResponse.valid) return verifier;
+    return ref.read(memoAccountantProvider).publishReplyHashtags(post);
+  }
+
+  Future<dynamic> publishImageOrVideo(String text, String? topic, {bool validate = false}) async {
+    if (validate) {
+      MemoVerificationResponse res = MemoVerifier(text).checkAllPostValidations(ref);
+      if (res != MemoVerificationResponse.valid) return res;
+    }
+    return ref.read(memoAccountantProvider).publishImgurOrYoutube(topic, text);
+  }
+}
+
+==== END: lib/repositories/post_repository.dart ====
+
+================================================================
+==== FILE [217/340]: lib/repositories/profile_post_cache.dart (4999 bytes)
+================================================================
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:isar_community/isar.dart';
+
+import '../main.dart';
+import '../memo/isar/memo_model_post_db.dart';
+import '../memo/model/memo_model_post.dart';
+
+final profilePostCacheProvider = Provider((ref) => ProfilePostCache(ref));
+
+class ProfilePostCache {
+  final Ref ref;
+
+  ProfilePostCache(this.ref) {
+    _print('🔄 PPC: ProfilePostCache constructor called');
+  }
+
+  Future<Isar> get _profileIsar async {
+    _print('💾 PPC: Getting Profile Isar instance');
+    final isar = ref.read(isarProvider);
+    _print('💾 PPC: Profile Isar instance obtained');
+    return isar;
+  }
+
+  static const int _maxDiskCacheSizeProfile = 10000;
+  static const int _diskCleanupThresholdProfile = 12000;
+
+  Future<void> saveProfilePosts(String creatorId, List<MemoModelPost> posts) async {
+    _print('👤 PPC: saveProfilePosts called for creator: $creatorId, posts: ${posts.length}');
+
+    final validPosts = posts.where((post) => post.id != null && post.id!.isNotEmpty).toList();
+    if (validPosts.isEmpty) {
+      _print('❌ PPC: No valid posts to save');
+      return;
+    }
+
+    _print('💾 PPC: Saving ${validPosts.length} valid posts to profile cache for creator: $creatorId');
+
+    final isar = await _profileIsar;
+    final postsDb = validPosts.map((post) => MemoModelPostDb.fromAppModel(post, postType: PostTypes.profile)).toList();
+
+    try {
+      _print('💾 PPC: Starting Isar transaction for saveProfilePosts');
+      await isar.writeTxn(() async {
+        // Delete existing posts for this creator
+        _print('💾 PPC: Removing existing profile posts for creator: $creatorId');
+        await isar.memoModelPostDbs.where().filter().creatorIdEqualTo(creatorId).postTypeEqualTo(PostTypes.profile.id).deleteAll();
+
+        _print('💾 PPC: Inserting ${postsDb.length} posts to profile cache');
+        await isar.memoModelPostDbs.putAll(postsDb);
+
+        _print('✅ PPC: Successfully saved ${postsDb.length} posts to profile cache for creator: $creatorId');
+
+        await _enforceProfileDiskSizeLimit(isar);
+      });
+      _print('✅ PPC: saveProfilePosts transaction completed successfully');
+    } catch (e, stack) {
+      _print('❌ PPC: ERROR in saveProfilePosts transaction: $e');
+      _print('❌ PPC: Stack trace: $stack');
+    }
+  }
+  //
+  // Future<void> cacheProfilePosts(String creatorId, List<MemoModelPost> posts) async {
+  //   _print('👤 PPC: cacheProfilePosts called for creator: $creatorId, posts: ${posts.length}');
+  //   await saveProfilePosts(creatorId, posts);
+  //   _print('✅ PPC: cacheProfilePosts completed for creator: $creatorId');
+  // }
+
+  Future<List<MemoModelPost>> getCachedProfilePosts(String creatorId, limit) async {
+    _print('👤 PPC: getCachedProfilePosts called for creator: $creatorId');
+    // print("getCachedProfilePosts ref.read(isOwnProfileProvider) ${ref.read(profileLimitProvider)}");
+
+    final isar = await _profileIsar;
+    try {
+      final postsDb = await isar.memoModelPostDbs
+          .where()
+          .filter()
+          .creatorIdEqualTo(creatorId)
+          .postTypeEqualTo(PostTypes.profile.id)
+          .sortByCreatedDateTimeDesc()
+          .limit(limit)
+          // .limit(ref.read(profileLimitProvider))
+          .findAll();
+
+      final posts = postsDb.map((db) => db.toAppModel()).toList();
+      _print('💾 PPC: Found ${posts.length} profile posts in disk cache for creator: $creatorId');
+
+      _print('✅ PPC: getCachedProfilePosts completed');
+      return posts;
+    } catch (e) {
+      _print('❌ PPC: Error loading profile posts from disk: $e');
+      return [];
+    }
+  }
+
+  // --- Size Limit Enforcement ---
+  Future<void> _enforceProfileDiskSizeLimit(Isar isar) async {
+    _print('🧹 PPC: Checking profile disk size limit');
+    final currentSize = await isar.memoModelPostDbs.where().postTypeEqualTo(PostTypes.profile.id).count();
+    _print('🧹 PPC: Current profile disk cache size: $currentSize, threshold: $_diskCleanupThresholdProfile');
+
+    if (currentSize <= _diskCleanupThresholdProfile) {
+      _print('ℹ️ PPC: Profile disk size within limits, no cleanup needed');
+      return;
+    }
+
+    final entriesToRemove = currentSize - _maxDiskCacheSizeProfile;
+    _print('🧹 PPC: Need to remove $entriesToRemove entries from profile cache');
+
+    // Remove oldest entries based on createdDateTime
+    final oldEntries = await isar.memoModelPostDbs
+        .where()
+        .postTypeEqualTo(PostTypes.profile.id)
+        .sortByCachedAt()
+        .limit(entriesToRemove)
+        .findAll();
+
+    _print('🧹 PPC: Found ${oldEntries.length} old profile entries to remove');
+    await isar.writeTxn(() async {
+      await isar.memoModelPostDbs.deleteAll(oldEntries.map((e) => e.id).toList());
+    });
+
+    _print('🧹 PPC: Removed ${oldEntries.length} entries from profile cache (was $currentSize)');
+  }
+
+  void _print(String s) {
+    if (kDebugMode) print(s);
+  }
+}
+
+==== END: lib/repositories/profile_post_cache.dart ====
+
+================================================================
+==== FILE [218/340]: lib/resources/auth_method.dart (7826 bytes)
+================================================================
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:encrypt/encrypt.dart' as encrypt;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:mahakka/memo/base/memo_verifier.dart';
+import 'package:mahakka/memo/model/memo_model_user.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
+
+import '../main.dart';
+import '../provider/user_provider.dart';
+
+// 1. (Optional but good practice) Define a provider for AuthChecker itself
+final authCheckerProvider = Provider<AuthChecker>((ref) {
+  return AuthChecker(ref);
+});
+
+// // Provider for the mnemonic hash to make it easily accessible
+// final mnemonicHashProvider = FutureProvider<String?>((ref) async {
+//   final authChecker = ref.read(authCheckerProvider);
+//   return await authChecker.getCurrentUserMnemonicHash();
+// });
+
+class AuthChecker {
+  // Add a Ref member to access other providers
+  final Ref _ref;
+  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
+
+  AuthChecker(this._ref);
+
+  // Generate or retrieve encryption key from secure storage
+  Future<encrypt.Key> _getEncryptionKey() async {
+    String? keyString = await _secureStorage.read(key: "encryption_key");
+
+    if (keyString == null) {
+      // Generate a new random key
+      final random = Random.secure();
+      final keyBytes = List<int>.generate(32, (_) => random.nextInt(256));
+      keyString = base64Url.encode(keyBytes);
+      await _secureStorage.write(key: "encryption_key", value: keyString);
+    }
+
+    return encrypt.Key.fromBase64(keyString);
+  }
+
+  // Encrypt mnemonic before storage
+  Future<String> _encryptString(String s) async {
+    final key = await _getEncryptionKey();
+    final iv = encrypt.IV.fromLength(16); // Initialization vector
+    final encrypter = encrypt.Encrypter(encrypt.AES(key));
+
+    final encrypted = encrypter.encrypt(s, iv: iv);
+    return "${iv.base64}:${encrypted.base64}";
+  }
+
+  // Decrypt mnemonic after retrieval
+  Future<String?> _decryptMnemonic(String? encryptedData) async {
+    if (encryptedData == null) return null;
+
+    final key = await _getEncryptionKey();
+    final parts = encryptedData.split(':');
+    if (parts.length != 2) {
+      throw FormatException('Invalid encrypted data format');
+    }
+
+    final iv = encrypt.IV.fromBase64(parts[0]);
+    final encrypted = encrypt.Encrypted.fromBase64(parts[1]);
+    final encrypter = encrypt.Encrypter(encrypt.AES(key));
+
+    return encrypter.decrypt(encrypted, iv: iv);
+  }
+  //
+  // // Create a unique hash from mnemonic (cannot be used to decipher it)
+  // String createMnemonicHash(String mnemonic) {
+  //   // Combine mnemonic with a fixed salt and hash multiple times
+  //   // This makes it computationally infeasible to reverse
+  //   const salt = "mahakka_mnemonic_hash_salt_v1"; // Fixed application salt
+  //
+  //   // First hash: mnemonic + salt
+  //   var bytes = utf8.encode(mnemonic + salt);
+  //   var digest = sha256.convert(bytes);
+  //
+  //   // Second hash: first hash + reversed salt for additional security
+  //   var secondBytes = utf8.encode(digest.toString() + salt.split('').reversed.join());
+  //   var finalDigest = sha256.convert(secondBytes);
+  //
+  //   // Return the hash as a string
+  //   return finalDigest.toString();
+  // }
+
+  Future<MemoModelUser?> createUserFromMnemonic() async {
+    final prefs = _ref.read(sharedPreferencesProvider);
+    String? encryptedMnemonic = prefs.getString("encrypted_mnemonic");
+    String? encryptedWif = prefs.getString("encrypted_wif");
+
+    try {
+      return MemoModelUser.fromBackup(mnemonic: await _decryptMnemonic(encryptedMnemonic), wif: await _decryptMnemonic(encryptedWif));
+    } catch (e) {
+      Sentry.captureException(e);
+      Sentry.logger.error("Error decrypting mnemonic or wif: $e");
+      return null;
+    }
+  }
+
+  // // Get the mnemonic hash for the current user (if exists)
+  // Future<String?> getCurrentUserMnemonicHash() async {
+  //   final prefs = _ref.read(sharedPreferencesProvider);
+  //   String? encryptedMnemonic = prefs.getString("encrypted_mnemonic");
+  //
+  //   if (encryptedMnemonic == null || encryptedMnemonic.isEmpty) return null;
+  //
+  //   try {
+  //     String mnemonic = await _decryptMnemonic(encryptedMnemonic);
+  //     return createMnemonicHash(mnemonic);
+  //   } catch (e) {
+  //     print("Error getting mnemonic hash: $e");
+  //     return null;
+  //   }
+  // }
+
+  // Get cached mnemonic hash from SharedPreferences (faster, for frequent access)
+  // Future<String?> getCachedMnemonicHash() async {
+  //   final prefs = _ref.read(sharedPreferencesProvider);
+  //   return prefs.getString("mnemonic_hash");
+  // }
+
+  Future<String> loginInWithMnemonic({String? mnemonic, String? wif}) async {
+    try {
+      // Encrypt and save to SharedPreferences
+      if (mnemonic != null) {
+        String verificationMsg = MemoVerifier(mnemonic).verifyMnemonic();
+        if (verificationMsg != "success") {
+          return verificationMsg;
+        }
+        String encryptedMnemonic = await _encryptString(mnemonic);
+        final prefs = _ref.read(sharedPreferencesProvider);
+        await prefs.setString("encrypted_mnemonic", encryptedMnemonic);
+      } else if (wif != null) {
+        if (MemoVerifier(wif).isValidWif()) {
+          String encryptedWif = await _encryptString(wif);
+          final prefs = _ref.read(sharedPreferencesProvider);
+          await prefs.setString("encrypted_wif", encryptedWif);
+        } else
+          return "invalid wif";
+      }
+
+      // // Also store the hash for quick access (cached)
+      // String mnemonicHash = createMnemonicHash(mnemonic);
+      // await prefs.setString("mnemonic_hash", mnemonicHash);
+
+      // Trigger user refresh using the UserNotifier from Riverpod
+      await _ref.read(userNotifierProvider.notifier).refreshUser(true);
+
+      // Invalidate the hash provider to refresh any listeners
+      // _ref.invalidate(mnemonicHashProvider);
+
+      return "success";
+    } catch (err) {
+      print("Error during loginInWithMnemonic: $err");
+      return err.toString();
+    }
+  }
+
+  Future<String> logOut() async {
+    try {
+      final prefs = _ref.read(sharedPreferencesProvider);
+      // Remove encrypted mnemonic and cached hash
+      await prefs.remove("encrypted_mnemonic");
+      await prefs.remove("encrypted_wif");
+      // await prefs.remove("mnemonic_hash");
+
+      // Remove encryption key from secure storage (optional - makes old data unrecoverable)
+      await _secureStorage.delete(key: "encryption_key");
+
+      _ref.read(userNotifierProvider.notifier).clearUser();
+      // _ref.read(profileTargetIdProvider.notifier).state = null;
+      // _ref.read(tabIndexProvider.notifier).setTab(AppTab.feed.tabIndex);
+
+      // Invalidate the hash provider
+      // _ref.invalidate(mnemonicHashProvider);
+
+      return "success";
+    } catch (err) {
+      print("Error during logOut: $err");
+      return err.toString();
+    }
+  }
+
+  // Utility method to verify if a given hash matches the current user's mnemonic
+  // Future<bool> verifyMnemonicHash(String hashToVerify) async {
+  //   final currentHash = await getCurrentUserMnemonicHash();
+  //   return currentHash == hashToVerify;
+  // }
+
+  // Check if user is logged in (has a mnemonic)
+  // Future<bool> isUserLoggedIn() async {
+  //   final prefs = _ref.read(sharedPreferencesProvider);
+  //   return prefs.containsKey("encrypted_mnemonic");
+  // }
+
+  // Clear all secure data (for debugging or complete reset)
+  // Future<void> clearAllSecureData() async {
+  //   final prefs = _ref.read(sharedPreferencesProvider);
+  //   await prefs.remove("encrypted_mnemonic");
+  //   // await prefs.remove("mnemonic_hash");
+  //   await _secureStorage.delete(key: "encryption_key");
+  //   // _ref.invalidate(mnemonicHashProvider);
+  // }
+}
+
+==== END: lib/resources/auth_method.dart ====
+
+================================================================
+==== FILE [219/340]: lib/route handling/auth_page.dart (2278 bytes)
+================================================================
+import 'package:flutter/material.dart';
+import 'package:flutter_native_splash/flutter_native_splash.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/memo/model/memo_model_user.dart';
+// Import your Riverpod user providers
+import 'package:mahakka/provider/user_provider.dart'; // Ensure userProvider and userIsLoadingProvider are defined here
+import 'package:mahakka/providers/token_limits_provider.dart';
+import 'package:mahakka/screens/home.dart';
+import 'package:mahakka/screens/login_screen.dart';
+
+import '../provider/mute_creator_provider.dart';
+
+class AuthPage extends ConsumerWidget {
+  const AuthPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 1. Watch the derived provider for the user object
+    final MemoModelUser? user = ref.watch(userProvider);
+    // 2. Watch the derived provider specifically for the loading state
+    final bool isLoading = ref.watch(userIsLoadingProvider);
+    // 3. (Optional) Watch for errors if you have a derived error provider
+    // final String? error = ref.watch(userErrorProvider);
+
+    // Watch the initializer - it will automatically run when user is available
+    final muteCreatorInit = ref.watch(muteCreatorInitializerProvider);
+    int limit = ref.watch(muteLimitProvider) ?? 0;
+
+    if (isLoading) {
+      // While user state is loading, show a loading screen.
+      // Splash screen is ideally removed after this initial loading state is resolved.
+      return Scaffold(body: Center(child: Image.asset('assets/icon_round_200.png', height: 120)));
+    } else
+      FlutterNativeSplash.remove();
+
+    // (Optional) Check for and handle errors if you have an error provider
+    // and the error should block navigation or show a specific error UI here.
+    // if (error != null && user == null) { // Condition might vary based on your error handling logic
+    //   print("AuthPage: User fetch error - $error");
+    //   // return Scaffold(body: Center(child: Text("Error: $error. Please try again.")));
+    //   // Or proceed to login/register, logging the error
+    // }
+
+    if (user != null && user.hasInit) {
+      return HomeSceen(key: ValueKey("home${user.id}_$limit"));
+    } else {
+      return const LoginScreen();
+    }
+    // }
+  }
+}
+
+==== END: lib/route handling/auth_page.dart ====
+
+================================================================
+==== FILE [220/340]: lib/route handling/login_or_registed.dart (789 bytes)
+================================================================
+// import 'package:flutter/material.dart';
+// import 'package:mahakka/screens/login_screen.dart';
+//
+// class LoginOrRegister extends StatefulWidget {
+//   const LoginOrRegister({super.key});
+//
+//   @override
+//   State<LoginOrRegister> createState() => _LoginOrRegisterState();
+// }
+//
+// class _LoginOrRegisterState extends State<LoginOrRegister> {
+//   //initially show login page
+//   bool showLoginPage = true;
+//
+//   //toggle between login and register page
+//   void togglePage() {
+//     setState(() {
+//       showLoginPage = !showLoginPage;
+//     });
+//   }
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     // if (showLoginPage) {
+//     return LoginScreen();
+//     // } else {
+//     //   return SignUpScreen(onToggle: togglePage);
+//     // }
+//   }
+// }
+
+==== END: lib/route handling/login_or_registed.dart ====
+
+================================================================
+==== FILE [221/340]: lib/screens/add/add_post_providers.dart (728 bytes)
+================================================================
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
+
+// State providers for each media type
+final imgurUrlProvider = StateProvider<String>((ref) => '');
+final youtubeVideoIdProvider = StateProvider<String>((ref) => '');
+final ipfsCidProvider = StateProvider<String>((ref) => '');
+// final odyseeUrlProvider = StateProvider<String>((ref) => '');
+
+// Provider for YouTube controller
+// final youtubeControllerProvider = StateProvider<YoutubePlayerController?>((ref) => null);
+
+// Provider to track publishing state
+final isPublishingProvider = StateProvider<bool>((ref) => false);
+
+// Provider for tag controller text
+final tagTextProvider = StateProvider<String>((ref) => '');
+
+==== END: lib/screens/add/add_post_providers.dart ====
+
+================================================================
+==== FILE [222/340]: lib/screens/add/clipboard_monitoring_dialog.dart (6232 bytes)
+================================================================
+// // clipboard_monitoring_dialog.dart
+// import 'dart:async';
+//
+// import 'package:flutter/material.dart';
+// import 'package:flutter_riverpod/flutter_riverpod.dart';
+// import 'package:mahakka/screens/add/media_placeholder_widget.dart';
+// import 'package:mahakka/screens/add/text_input_add.dart';
+// import 'package:mahakka/utils/snackbar.dart';
+//
+// import '../../provider/url_input_verification_notifier.dart';
+// import 'add_post_providers.dart';
+// import 'clipboard_provider.dart';
+//
+// class ClipboardMonitoringDialog extends ConsumerStatefulWidget {
+//   final String title;
+//   final String hint;
+//   final ThemeData theme;
+//   final TextTheme textTheme;
+//   final VoidCallback? onCreate;
+//   final VoidCallback? onReuse;
+//
+//   const ClipboardMonitoringDialog({
+//     Key? key,
+//     required this.title,
+//     required this.hint,
+//     required this.theme,
+//     required this.textTheme,
+//     this.onCreate,
+//     this.onReuse,
+//   }) : super(key: key);
+//
+//   @override
+//   ConsumerState<ClipboardMonitoringDialog> createState() => _ClipboardMonitoringDialogState();
+// }
+//
+// class _ClipboardMonitoringDialogState extends ConsumerState<ClipboardMonitoringDialog> {
+//   Timer? _clipboardTimer;
+//   bool _dialogOpen = true;
+//   late TextEditingController _controller;
+//
+//   @override
+//   void initState() {
+//     super.initState();
+//     _controller = TextEditingController();
+//     _controller.addListener(_onInputChanged);
+//     _setupClipboardMonitoring();
+//   }
+//
+//   void _onInputChanged() {
+//     final text = _controller.text;
+//     if (text.isNotEmpty) {
+//       ref.read(urlInputVerificationProvider.notifier).verifyAndProcessInput(ref, text);
+//     }
+//   }
+//
+//   void _setupClipboardMonitoring() {
+//     _clipboardTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+//       if (_dialogOpen && mounted) {
+//         ref.read(clipboardNotifierProvider.notifier).checkClipboard(ref);
+//       } else {
+//         timer.cancel();
+//       }
+//     });
+//   }
+//
+//   void _handleProviderChange(previous, next) {
+//     if (next is String && next.isNotEmpty && _dialogOpen && mounted) {
+//       WidgetsBinding.instance.addPostFrameCallback((_) {
+//         if (mounted && Navigator.canPop(_dialogCtx)) {
+//           Navigator.of(_dialogCtx).pop();
+//         }
+//       });
+//     }
+//   }
+//
+//   @override
+//   void dispose() {
+//     _dialogOpen = false;
+//     _clipboardTimer?.cancel();
+//     _controller.removeListener(_onInputChanged);
+//     _controller.dispose();
+//     super.dispose();
+//   }
+//
+//   late BuildContext _dialogCtx;
+//
+//   @override
+//   Widget build(BuildContext dialogCtx) {
+//     _dialogCtx = dialogCtx;
+//
+//     final hasValidInput = ref.watch(urlInputVerificationProvider.select((state) => state.hasValidInput));
+//
+//     // Listen to media provider changes
+//     ref.listen(youtubeVideoIdProvider, _handleProviderChange);
+//     ref.listen(imgurUrlProvider, _handleProviderChange);
+//     ref.listen(ipfsCidProvider, _handleProviderChange);
+//     ref.listen(odyseeUrlProvider, _handleProviderChange);
+//
+//     final hasOptions = widget.onCreate != null || widget.onReuse != null;
+//     final theme = Theme.of(context);
+//     final colorScheme = theme.colorScheme;
+//
+//     return AlertDialog(
+//       title: Text(widget.title, style: theme.textTheme.titleLarge!.copyWith(fontWeight: FontWeight.w400, letterSpacing: 1)),
+//       backgroundColor: widget.theme.scaffoldBackgroundColor,
+//       contentPadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+//       content: Column(
+//         mainAxisSize: MainAxisSize.min,
+//         children: [
+//           if (hasOptions) _buildOptionsRow(theme, colorScheme),
+//           if (hasOptions) const SizedBox(height: 16),
+//           TextInputFieldAddDialog(
+//             textEditingController: _controller,
+//             hintText: widget.hint,
+//             textInputType: TextInputType.url,
+//             borderColor: hasValidInput ? null : Colors.red,
+//             errorText: hasValidInput
+//                 ? null
+//                 : 'Paste a valid' + (widget.title.toLowerCase().contains("ipfs") ? " Ipfs Content Id" : " Url link"),
+//           ),
+//           const SizedBox(height: 8),
+//         ],
+//       ),
+//       actions: <Widget>[
+//         TextButton(
+//           onPressed: () => Navigator.of(_dialogCtx).pop(),
+//           child: Text('CLOSE', style: widget.textTheme.labelMedium!.copyWith(color: widget.theme.colorScheme.error)),
+//         ),
+//         TextButton(
+//           onPressed: () {
+//             _controller.clear();
+//             ref.read(urlInputVerificationProvider.notifier).reset(ref);
+//           },
+//           child: Text('RESET', style: widget.textTheme.labelMedium!.copyWith(color: Colors.yellow[900])),
+//         ),
+//         TextButton(
+//           onPressed: hasValidInput
+//               ? () => Navigator.of(_dialogCtx).pop()
+//               : () => showSnackBar("Go and copy a valid link, then paste it here!", context, type: SnackbarType.error),
+//           child: Text(
+//             'DONE',
+//             style: widget.textTheme.labelLarge!.copyWith(
+//               color: hasValidInput ? widget.theme.colorScheme.primary : widget.theme.colorScheme.onSurface.withOpacity(0.38),
+//             ),
+//           ),
+//         ),
+//       ],
+//     );
+//   }
+//
+//   Widget _buildOptionsRow(ThemeData theme, ColorScheme colorScheme) {
+//     return Row(
+//       children: [
+//         if (widget.onCreate != null)
+//           MediaPlaceholderWidget(
+//             label: "CREATE",
+//             iconData: Icons.add,
+//             onTap: () {
+//               Navigator.of(_dialogCtx).pop();
+//               widget.onCreate!();
+//             },
+//           ),
+//         if (widget.onCreate != null && widget.onReuse != null) const SizedBox(width: 12),
+//         if (widget.onReuse != null)
+//           MediaPlaceholderWidget(
+//             label: "GALLERY",
+//             iconData: Icons.image_search,
+//             onTap: () {
+//               Navigator.of(_dialogCtx).pop();
+//               widget.onReuse!();
+//             },
+//           ),
+//       ],
+//     );
+//   }
+// }
+
+==== END: lib/screens/add/clipboard_monitoring_dialog.dart ====
+
+================================================================
+==== FILE [223/340]: lib/screens/add/clipboard_monitoring_widget.dart (4720 bytes)
+================================================================
+// clipboard_monitoring_widget.dart
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/provider/translation_service.dart';
+import 'package:mahakka/screens/add/media_placeholder_widget.dart';
+import 'package:mahakka/screens/add/text_input_add.dart';
+import 'package:mahakka/utils/snackbar.dart';
+
+import '../../provider/url_input_verification_notifier.dart';
+import 'add_post_providers.dart';
+import 'clipboard_provider.dart';
+
+class ClipboardMonitoringWidget extends ConsumerStatefulWidget {
+  final String title;
+  final String hint;
+  final VoidCallback? onCreate;
+  final VoidCallback? onGallery;
+
+  const ClipboardMonitoringWidget({Key? key, required this.title, required this.hint, this.onCreate, this.onGallery}) : super(key: key);
+
+  @override
+  ConsumerState<ClipboardMonitoringWidget> createState() => _ClipboardMonitoringWidgetState();
+}
+
+class _ClipboardMonitoringWidgetState extends ConsumerState<ClipboardMonitoringWidget> {
+  Timer? _clipboardTimer;
+  late TextEditingController _controller;
+  bool _hasAutoClosed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController();
+    _controller.addListener(_onInputChanged);
+    _setupClipboardMonitoring();
+  }
+
+  void _onInputChanged() {
+    final text = _controller.text;
+    if (text.isNotEmpty) {
+      ref.read(urlInputVerificationProvider.notifier).verifyAndProcessInput(ref, text);
+    }
+  }
+
+  void _setupClipboardMonitoring() {
+    _clipboardTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (mounted) {
+        ref.read(clipboardNotifierProvider.notifier).checkClipboard(ref);
+      }
+    });
+  }
+
+  void _handleProviderChange(previous, next) {
+    if (next is String && next.isNotEmpty && mounted && !_hasAutoClosed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          setState(() {
+            _hasAutoClosed = true;
+          });
+          // Show success feedback instead of closing
+          ref.read(snackbarServiceProvider).showTranslatedSnackBar("Media detected successfully!", type: SnackbarType.success);
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _clipboardTimer?.cancel();
+    _controller.removeListener(_onInputChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasValidInput = ref.watch(urlInputVerificationProvider.select((state) => state.hasValidInput));
+    String error = hasValidInput ? "" : 'Paste a valid' + (widget.title.toLowerCase().contains("ipfs") ? " Ipfs Content Id" : " Url link");
+    String displayError = ref.watch(autoTranslationTextProvider(error)).value ?? error;
+    String displayTitle = ref.watch(autoTranslationTextProvider(widget.title)).value ?? widget.title;
+
+    // Listen to media provider changes for auto-success feedback
+    ref.listen(youtubeVideoIdProvider, _handleProviderChange);
+    ref.listen(imgurUrlProvider, _handleProviderChange);
+    ref.listen(ipfsCidProvider, _handleProviderChange);
+    // ref.listen(odyseeUrlProvider, _handleProviderChange);
+
+    final hasOptions = widget.onCreate != null || widget.onGallery != null;
+    final theme = Theme.of(context);
+
+    return Padding(
+      padding: EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12.0),
+            child: Text(displayTitle, style: theme.textTheme.titleMedium),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextInputFieldAddDialog(
+                  textEditingController: _controller,
+                  hintText: widget.hint,
+                  textInputType: TextInputType.url,
+                  errorText: displayError,
+                ),
+              ),
+            ],
+          ),
+
+          if (hasOptions) ...[_buildOptionsRow(theme), const SizedBox(height: 12)],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOptionsRow(ThemeData theme) {
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 16, horizontal: 0),
+      child: Row(
+        children: [
+          if (widget.onCreate != null) MediaPlaceholderWidget(label: "UPLOAD", iconData: Icons.cloud_upload_outlined, onTap: widget.onCreate!),
+          if (widget.onCreate != null && widget.onGallery != null) const SizedBox(width: 12),
+          if (widget.onGallery != null) MediaPlaceholderWidget(label: "GALLERY", iconData: Icons.image_search, onTap: widget.onGallery!),
+        ],
+      ),
+    );
+  }
+}
+
+==== END: lib/screens/add/clipboard_monitoring_widget.dart ====
+
+================================================================
+==== FILE [224/340]: lib/screens/add/clipboard_provider.dart (2446 bytes)
+================================================================
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
+import 'package:mahakka/providers/navigation_providers.dart';
+
+import '../../provider/url_input_verification_notifier.dart';
+import '../../tab_item_data.dart';
+
+// State to track clipboard status
+class ClipboardState {
+  final bool isChecking;
+  final String? lastClipboardContent;
+  final bool hasValidClipboardData;
+
+  ClipboardState({this.isChecking = false, this.lastClipboardContent, this.hasValidClipboardData = false});
+
+  ClipboardState copyWith({bool? isChecking, String? lastClipboardContent, bool? hasValidClipboardData}) {
+    return ClipboardState(
+      isChecking: isChecking ?? this.isChecking,
+      lastClipboardContent: lastClipboardContent ?? this.lastClipboardContent,
+      hasValidClipboardData: hasValidClipboardData ?? this.hasValidClipboardData,
+    );
+  }
+}
+
+// Clipboard Notifier (simplified)
+class ClipboardNotifier extends StateNotifier<ClipboardState> {
+  ClipboardNotifier() : super(ClipboardState());
+
+  Future<void> checkClipboard(WidgetRef ref) async {
+    if (state.isChecking) return;
+
+    final currentTab = ref.read(currentTabIndexProvider);
+    if (currentTab != AppTab.add.tabIndex) return;
+
+    try {
+      state = state.copyWith(isChecking: true);
+
+      final clipboardData = await Clipboard.getData(Clipboard.kTextPlain);
+      if (clipboardData?.text != null) {
+        final urlFromClipboard = clipboardData!.text!;
+
+        if (urlFromClipboard == state.lastClipboardContent) {
+          state = state.copyWith(isChecking: false);
+          return;
+        }
+
+        // Use the new verification notifier
+        await ref.read(urlInputVerificationProvider.notifier).verifyAndProcessInput(ref, urlFromClipboard);
+
+        final hasValidData = ref.read(urlInputVerificationProvider).hasValidInput;
+
+        if (hasValidData) {
+          await Clipboard.setData(const ClipboardData(text: ''));
+        }
+
+        state = state.copyWith(lastClipboardContent: urlFromClipboard, hasValidClipboardData: hasValidData);
+      }    } catch (e) {
+      print('Error checking clipboard: $e');
+      state = state.copyWith(hasValidClipboardData: false);
+    } finally {
+      state = state.copyWith(isChecking: false);
+    }
+  }
+}
+
+// Provider
+final clipboardNotifierProvider = StateNotifierProvider<ClipboardNotifier, ClipboardState>((ref) => ClipboardNotifier());
+
+==== END: lib/screens/add/clipboard_provider.dart ====
+
+================================================================
+==== FILE [225/340]: lib/screens/add/imgur_media_widget.dart (3495 bytes)
+================================================================
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/provider/translation_service.dart';
+import 'package:mahakka/widgets/red_action_button.dart';
+
+import 'add_post_providers.dart';
+
+class ImgurMediaWidget extends ConsumerWidget {
+  final ThemeData theme;
+  final ColorScheme colorScheme;
+  final TextTheme textTheme;
+  final String? imgurUrl;
+
+  const ImgurMediaWidget({super.key, required this.theme, required this.colorScheme, required this.textTheme, this.imgurUrl});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final imgUrl = imgurUrl ?? ref.watch(imgurUrlProvider)!;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AspectRatio(
+          aspectRatio: 16 / 9,
+          child: Container(
+            decoration: BoxDecoration(
+              color: colorScheme.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colorScheme.outline.withOpacity(0.3), width: 1),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(11.5),
+              child: Image.network(
+                imgUrl,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    ref.read(imgurUrlProvider.notifier).state = '';
+                  });
+                  return Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.broken_image_outlined, color: colorScheme.error, size: 36),
+                        const SizedBox(height: 8),
+                        Consumer(
+                          builder: (context, ref, child) {
+                            var s = "Error loading image";
+                            String text = ref.watch(autoTranslationTextProvider(s)).value ?? s;
+                            return Text(text, style: textTheme.bodyMedium?.copyWith(color: colorScheme.error));
+                          },
+                        ),
+                      ],
+                    ),
+                  );
+                },
+                loadingBuilder: (context, child, loadingProgress) {
+                  if (loadingProgress == null) return child;
+                  return Center(
+                    child: CircularProgressIndicator(
+                      value: loadingProgress.expectedTotalBytes != null
+                          ? loadingProgress.cumulativeBytesLoaded / loadingProgress.expectedTotalBytes!
+                          : null,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        imgurUrl == null
+            ? Column(
+                children: [
+                  ChangeImageButton(
+                    onPressed: () {
+                      ref.read(imgurUrlProvider.notifier).state = '';
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    "Image Url: $imgUrl",
+                    style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              )
+            : SizedBox.shrink(),
+      ],
+    );
+  }
+}
+
+==== END: lib/screens/add/imgur_media_widget.dart ====
+
+================================================================
+==== FILE [226/340]: lib/screens/add/ipfs_media_widget.dart (3142 bytes)
+================================================================
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/widgets/red_action_button.dart';
+
+import '../../provider/translation_service.dart';
+import '../../widgets/unified_image_widget.dart';
+import 'add_post_providers.dart';
+
+class IpfsMediaWidget extends ConsumerWidget {
+  final ThemeData theme;
+  final ColorScheme colorScheme;
+  final TextTheme textTheme;
+  final String? ipfsCid;
+
+  const IpfsMediaWidget({super.key, required this.theme, required this.colorScheme, required this.textTheme, this.ipfsCid});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cid = ipfsCid ?? ref.watch(ipfsCidProvider);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AspectRatio(
+          aspectRatio: 16 / 9,
+          child: Container(
+            decoration: BoxDecoration(
+              color: colorScheme.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colorScheme.outline.withOpacity(0.3), width: 1),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(11.5),
+              child: UnifiedImageWidget(
+                imageUrl: cid!,
+                sourceType: ImageSourceType.ipfs,
+                fitMode: ImageFitMode.contain,
+                aspectRatio: 16 / 9,
+                border: Border(),
+                backgroundColor: colorScheme.surface,
+                showLoadingProgress: true,
+                errorWidget: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.cloud_off_outlined, color: colorScheme.error.withAlpha(153), size: 36),
+                    const SizedBox(height: 8),
+                    Consumer(
+                      builder: (context, ref, child) {
+                        var s = "Error loading IPFS content";
+                        String text = ref.watch(autoTranslationTextProvider(s)).value ?? s;
+                        return Text(text, style: textTheme.bodyMedium?.copyWith(color: colorScheme.error));
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    Text("$cid", style: textTheme.bodySmall!.copyWith(color: theme.colorScheme.onSurface)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        ipfsCid == null
+            ? Column(
+                children: [
+                  ChangeMediaButton(
+                    onPressed: () {
+                      ref.read(ipfsCidProvider.notifier).state = '';
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    "Inter Planetary File System - Content Identifier: $cid",
+                    style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              )
+            : SizedBox.shrink(),
+      ],
+    );
+  }
+}
+
+==== END: lib/screens/add/ipfs_media_widget.dart ====
+
+================================================================
+==== FILE [227/340]: lib/screens/add/media_placeholder_widget.dart (2085 bytes)
+================================================================
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../provider/translation_service.dart';
+
+class MediaPlaceholderWidget extends ConsumerWidget {
+  final String label;
+  final IconData iconData;
+  final VoidCallback onTap;
+  final double iconSize;
+  final double borderRadius;
+  final double borderWidth;
+
+  const MediaPlaceholderWidget({
+    super.key,
+    required this.label,
+    required this.iconData,
+    required this.onTap,
+    this.iconSize = 50,
+    this.borderRadius = 12,
+    this.borderWidth = 1,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colorScheme = theme.colorScheme;
+    final TextTheme textTheme = theme.textTheme;
+    String displayLabel = ref.watch(autoTranslationTextProvider(label)).value ?? label;
+
+    return Expanded(
+      child: Material(
+        color: Colors.transparent,
+        child: Ink(
+          decoration: BoxDecoration(
+            color: colorScheme.surface,
+            borderRadius: BorderRadius.circular(borderRadius),
+            border: Border.all(color: colorScheme.onSurface, width: borderWidth),
+          ),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(borderRadius),
+            splashColor: colorScheme.primary.withOpacity(0.3),
+            highlightColor: colorScheme.primary.withOpacity(0.1),
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(iconData, size: iconSize, color: colorScheme.onSurface),
+                  const SizedBox(height: 8),
+                  Text(
+                    displayLabel,
+                    style: textTheme.labelMedium?.copyWith(color: colorScheme.onSurfaceVariant),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+==== END: lib/screens/add/media_placeholder_widget.dart ====
+
+================================================================
+==== FILE [228/340]: lib/screens/add/media_selector_widget.dart (1843 bytes)
+================================================================
+// import 'package:flutter/material.dart';
+//
+// class MediaSelectorWidget extends StatelessWidget {
+//   final String label;
+//   final IconData iconData;
+//   final VoidCallback onTap;
+//   final double iconSize;
+//   final double borderRadius;
+//   final double borderWidth;
+//
+//   const MediaSelectorWidget({
+//     Key? key,
+//     required this.label,
+//     required this.iconData,
+//     required this.onTap,
+//     this.iconSize = 40,
+//     this.borderRadius = 8,
+//     this.borderWidth = 2,
+//   }) : super(key: key);
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     final ThemeData theme = Theme.of(context);
+//     final ColorScheme colorScheme = theme.colorScheme;
+//     final TextTheme textTheme = theme.textTheme;
+//
+//     return Expanded(
+//       child: Material(
+//         color: Colors.transparent, // Move background color here
+//         shape: RoundedRectangleBorder(
+//           borderRadius: BorderRadius.circular(borderRadius),
+//           side: BorderSide(color: colorScheme.primary, width: borderWidth),
+//         ),
+//         child: InkWell(
+//           onTap: onTap,
+//           borderRadius: BorderRadius.circular(borderRadius),
+//           child: AspectRatio(
+//             aspectRatio: 1,
+//             child: Column(
+//               mainAxisAlignment: MainAxisAlignment.center,
+//               children: [
+//                 Icon(iconData, size: iconSize, color: colorScheme.primary),
+//                 const SizedBox(height: 4),
+//                 Text(
+//                   label,
+//                   style: textTheme.labelLarge?.copyWith(color: colorScheme.surface, fontWeight: FontWeight.w500),
+//                   textAlign: TextAlign.center,
+//                 ),
+//               ],
+//             ),
+//           ),
+//         ),
+//       ),
+//     );
+//   }
+// }
+
+==== END: lib/screens/add/media_selector_widget.dart ====
+
+================================================================
+==== FILE [229/340]: lib/screens/add/odysee_media_widget.dart (2696 bytes)
+================================================================
+// import 'package:flutter/material.dart';
+// import 'package:flutter_riverpod/flutter_riverpod.dart';
+// import 'package:mahakka/widgets/red_action_button.dart';
+// import 'package:mahakka/widgets/unified_video_player.dart';
+//
+// import 'add_post_providers.dart';
+//
+// class OdyseeMediaWidget extends ConsumerWidget {
+//   final ThemeData theme;
+//   final ColorScheme colorScheme;
+//   final TextTheme textTheme;
+//   final String? videoUrl;
+//
+//   const OdyseeMediaWidget({super.key, required this.theme, required this.colorScheme, required this.textTheme, this.videoUrl});
+//
+//   @override
+//   Widget build(BuildContext context, WidgetRef ref) {
+//     final odyseeUrl = videoUrl ?? ref.watch(odyseeUrlProvider);
+//
+//     return Column(
+//       mainAxisSize: MainAxisSize.min,
+//       children: [
+//         AspectRatio(
+//           aspectRatio: 16 / 9,
+//           child: Container(
+//             decoration: BoxDecoration(
+//               color: colorScheme.surface,
+//               borderRadius: BorderRadius.circular(12),
+//               border: Border.all(color: colorScheme.outline.withOpacity(0.3), width: 1),
+//             ),
+//             child: ClipRRect(
+//               borderRadius: BorderRadius.circular(11.5),
+//               child: UnifiedVideoPlayer(
+//                 showControls: true,
+//                 videoUrl: odyseeUrl,
+//                 type: VideoPlayerType.odysee,
+//                 aspectRatio: 16 / 9,
+//                 autoPlay: false,
+//               ),
+//             ),
+//           ),
+//         ),
+//         const SizedBox(height: 12),
+//         videoUrl == null
+//             ? Column(
+//                 children: [
+//                   ChangeVideoButton(
+//                     onPressed: () {
+//                       ref.read(odyseeUrlProvider.notifier).state = '';
+//                     },
+//                   ),
+//                   const SizedBox(height: 8),
+//                   Text(
+//                     "${odyseeUrl}",
+//                     style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+//                     textAlign: TextAlign.center,
+//                     maxLines: 1,
+//                     overflow: TextOverflow.ellipsis,
+//                   ),
+//                 ],
+//               )
+//             : SizedBox.shrink(),
+//       ],
+//     );
+//   }
+//
+//   // // Function to extract content name and claim ID
+//   // Map<String, String?>? getOdyseeVideoInfo(String url) {
+//   //   final match = MemoRegExp(url).firstMatch(url);
+//   //   if (match == null) return null;
+//   //
+//   //   return {'contentName': match.group(1), 'claimId': match.group(2)};
+//   // }
+// }
+
+==== END: lib/screens/add/odysee_media_widget.dart ====
+
+================================================================
+==== FILE [230/340]: lib/screens/add_post_controller.dart (8146 bytes)
+================================================================
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
+import 'package:mahakka/app_utils.dart';
+import 'package:mahakka/memo/base/memo_accountant.dart';
+import 'package:mahakka/memo/memo_reg_exp.dart';
+import 'package:mahakka/provider/url_input_verification_notifier.dart';
+import 'package:mahakka/provider/user_provider.dart';
+import 'package:mahakka/utils/snackbar.dart';
+import 'package:mahakka/views_taggable/taggable_providers.dart';
+import 'package:mahakka/views_taggable/widgets/qr_code_dialog.dart';
+import 'package:mahakka/widgets/memo_confetti.dart';
+
+import '../config_ipfs.dart';
+import '../memo/base/memo_verifier.dart';
+import '../memo/base/text_input_verifier.dart';
+import '../memo/model/memo_model_post.dart';
+import '../provider/telegram_bot_publisher.dart';
+import '../provider/translation_service.dart';
+import '../repositories/post_repository.dart';
+import '../widgets/add/publish_confirmation_activity.dart';
+import 'add/add_post_providers.dart';
+import 'ipfs_gallery_screen.dart';
+import 'ipfs_pin_claim_screen.dart';
+
+// Provider for AddPostController
+final addPostControllerProvider = StateNotifierProvider<AddPostController, void>((ref) {
+  return AddPostController(ref: ref);
+});
+
+class AddPostController extends StateNotifier<void> {
+  final Ref ref;
+  late BuildContext _context;
+
+  AddPostController({required this.ref}) : super(null);
+
+  void setContext(BuildContext context) {
+    _context = context;
+  }
+
+  // Helper method to show snackbars
+  void _showSnackBar(String message, {bool isError = false}) {
+    if (_context.mounted) {
+      ref.read(snackbarServiceProvider).showTranslatedSnackBar(message, type: isError ? SnackbarType.error : SnackbarType.success);
+    }
+  }
+
+  // Publish functionality
+  Future<void> publishPost() async {
+    String textContent = ref.read(taggableControllerProvider).text;
+    if (ref.read(isPublishingProvider)) return;
+    ref.read(isPublishingProvider.notifier).state = true;
+
+    try {
+      var verification = _handleVerification(textContent);
+
+      if (verification != MemoVerificationResponse.valid) {
+        _showSnackBar(verification.message, isError: true);
+        return;
+      }
+
+      final topics = MemoRegExp.extractTopics(textContent);
+      final topic = topics.isNotEmpty ? topics.first : "";
+      final post = createPostFromCurrentState(textContent, topic);
+      post.parseUrlsTagsTopicClearText();
+      //save ipfs cid whatever happens
+      ref.read(userNotifierProvider.notifier).addIpfsUrlAndUpdate(ref.read(ipfsCidProvider));
+
+      final shouldPublish = await PublishConfirmationActivity.show(_context, post: post, isPostCreationNotReply: true);
+      if (shouldPublish != true) {
+        if (shouldPublish == false) {
+          ref.read(snackbarServiceProvider).showTranslatedSnackBar(type: SnackbarType.info, 'Publication canceled');
+        }
+        return;
+      }
+
+      final user = ref.read(userProvider)!;
+      // MemoModelPost copyPost = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(post: post, ref: ref);
+      MemoModelPost copyPost = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(post: post, mediaUrl: getMediaUrl());
+
+      copyPost.appendTagsTopicToText();
+
+      //VERIFY AGAIN THAT TEXT FITS AFTER TRANSLATION
+      verification = _handleVerification(copyPost.text!);
+      if (verification != MemoVerificationResponse.valid) {
+        _showSnackBar(verification.message, isError: true);
+        return;
+      }
+
+      copyPost.appendUrlsToText();
+
+      final response = await ref.read(postRepositoryProvider).publishImageOrVideo(copyPost.text!, topic, validate: false);
+
+      if (response == MemoAccountantResponse.yes) {
+        MemoConfetti().launch(_context);
+        ref.read(urlInputVerificationProvider.notifier).reset();
+        _showSnackBar('Successfully published!');
+        ref.read(taggableControllerProvider).text = '';
+        ref.read(telegramBotPublisherProvider).publishPost(postText: copyPost.text!, mediaUrl: null);
+        clearMediaAfterPublish();
+      } else {
+        _showSnackBar('Publish failed: ${response.message}', isError: true);
+        if (response != MemoAccountantResponse.connectionError) showQrCodeDialog(ctx: _context, user: user, memoOnly: true, withDelay: true);
+      }
+    } catch (e, s) {
+      print("Error during publish: $e\n$s");
+      _showSnackBar('Error during publish: $e', isError: true);
+    } finally {
+      ref.read(translationServiceProvider).resetTranslationStateAfterPublish();
+      ref.read(isPublishingProvider.notifier).state = false;
+    }
+  }
+
+  MemoModelPost createPostFromCurrentState(String textContent, String? topic) {
+    final imgurUrl = ref.read(imgurUrlProvider);
+    final youtubeId = ref.read(youtubeVideoIdProvider);
+    final ipfsCid = ref.read(ipfsCidProvider);
+    // final odyseeUrl = ref.read(odyseeUrlProvider);
+
+    return MemoModelPost(
+      id: null,
+      text: textContent,
+      imgurUrl: imgurUrl.isNotEmpty ? imgurUrl : null,
+      youtubeId: youtubeId.isNotEmpty ? youtubeId : null,
+      imageUrl: null,
+      // videoUrl: odyseeUrl.isNotEmpty ? odyseeUrl : null,
+      ipfsCid: ipfsCid.isNotEmpty ? ipfsCid : null,
+      tagIds: MemoRegExp.extractHashtags(textContent),
+      topicId: topic ?? "",
+      created: DateTime.now().toUtc().toString(),
+      creatorId: ref.read(userProvider)!.id,
+    );
+  }
+
+  MemoVerificationResponse _handleVerification(String textContent) {
+    final verifier = MemoVerifierDecorator(textContent)
+        .addValidator(InputValidators.verifyPostLength)
+        .addValidator(InputValidators.verifyMinWordCount)
+        .addValidator(InputValidators.verifyHashtags)
+        .addValidator(InputValidators.verifyNoTopicNorTag)
+        .addValidator(InputValidators.verifyTopics)
+        // .addValidator(InputValidators.verifyUrl)
+        .addValidator(InputValidators.verifyOffensiveWords);
+
+    return verifier.getResult();
+  }
+
+  String getMediaUrl() {
+    final imgurUrl = ref.read(imgurUrlProvider);
+    final youtubeId = ref.read(youtubeVideoIdProvider);
+    final ipfsCid = ref.read(ipfsCidProvider);
+    // final odyseeUrl = ref.read(odyseeUrlProvider);
+
+    if (youtubeId.isNotEmpty) {
+      return " https://youtu.be/$youtubeId";
+    } else if (imgurUrl.isNotEmpty) {
+      return " $imgurUrl";
+    } else if (ipfsCid.isNotEmpty) {
+      return " ${IpfsConfig.rewriteUrl}$ipfsCid";
+    // } else if (odyseeUrl.isNotEmpty) {
+    //   return " $odyseeUrl";
+    }
+    return "";
+  }
+
+  void clearMediaAfterPublish() {
+    _context.afterLayout(refreshUI: true, () {
+      ref.read(imgurUrlProvider.notifier).state = '';
+      ref.read(youtubeVideoIdProvider);
+      ref.read(ipfsCidProvider);
+      // ref.read(odyseeUrlProvider);
+    });
+  }
+
+  bool hasAddedMediaToPublish() {
+    final imgurUrl = ref.read(imgurUrlProvider);
+    final youtubeId = ref.read(youtubeVideoIdProvider);
+    final ipfsCid = ref.read(ipfsCidProvider);
+    // final odyseeUrl = ref.read(odyseeUrlProvider);
+
+    return imgurUrl.isNotEmpty || youtubeId.isNotEmpty || ipfsCid.isNotEmpty; // || odyseeUrl.isNotEmpty;
+  }
+
+  int mediaUrlLength() {
+    final imgurUrl = ref.read(imgurUrlProvider);
+    final youtubeId = ref.read(youtubeVideoIdProvider);
+    final ipfsCid = ref.read(ipfsCidProvider);
+    // final odyseeUrl = ref.read(odyseeUrlProvider);
+
+    return imgurUrl.isNotEmpty
+        ? imgurUrl.length
+        : youtubeId.isNotEmpty
+        ? youtubeId.length
+        : ipfsCid.isNotEmpty
+        ? ipfsCid.length
+        // : odyseeUrl.isNotEmpty
+        // ? odyseeUrl.length
+        : 0;
+  }
+
+  // In AddPostController class
+  void showIpfsUploadScreen() {
+    IpfsPinClaimScreen.show(_context);
+  }
+
+  void showIpfsGallery() {
+    final user = ref.read(userProvider);
+    if (user == null || user.ipfsCids.isEmpty) {
+      _showSnackBar('No IPFS images found in your gallery', isError: true);
+      return;
+    }
+
+    Navigator.push(_context, MaterialPageRoute(builder: (context) => IPFSGalleryScreen(ipfsCids: user.ipfsCids)));
+  }
+}
+
+==== END: lib/screens/add_post_controller.dart ====
+
+================================================================
+==== FILE [231/340]: lib/screens/add_screen.dart (5838 bytes)
+================================================================
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/app_bar_burn_mahakka_theme.dart';
+import 'package:mahakka/app_utils.dart';
+import 'package:mahakka/widgets/animations/animated_grow_fade_in.dart';
+import 'package:mahakka/widgets/circular_loading_overlay.dart';
+
+import '../provider/media_selection_notifier.dart';
+import '../views_taggable/taggable_providers.dart';
+import '../widgets/media_type_selector.dart';
+import 'add/add_post_providers.dart';
+import 'add/clipboard_monitoring_widget.dart';
+import 'add/clipboard_provider.dart';
+import 'add/imgur_media_widget.dart';
+import 'add/ipfs_media_widget.dart';
+// import 'add/odysee_media_widget.dart';
+import 'add/taggable_input_widget.dart';
+import 'add/youtube_media_widget.dart';
+import 'add_post_controller.dart';
+
+void _log(String message) => print('[AddPost] $message');
+
+class AddPost extends ConsumerStatefulWidget {
+  const AddPost({Key? key}) : super(key: key);
+
+  @override
+  ConsumerState<AddPost> createState() => _AddPostState();
+}
+
+class _AddPostState extends ConsumerState<AddPost> with TickerProviderStateMixin {
+  String _title = "Select a media type or paste a link";
+  String _hint = "paste any media url or ipfs content id";
+  var _onCreateCallback;
+  var _onGalleryCallback;
+  @override
+  void initState() {
+    super.initState();
+    _log("initState started");
+
+    context.afterBuild(refreshUI: false, () {
+      ref.read(clipboardNotifierProvider.notifier).checkClipboard(ref);
+      final controller = ref.read(addPostControllerProvider.notifier);
+      controller.setContext(context);
+    });
+
+    _log("initState completed");
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colorScheme = theme.colorScheme;
+    final TextTheme textTheme = theme.textTheme;
+    final MediaQueryData mediaQuery = MediaQuery.of(context);
+    final bool isKeyboardVisible = mediaQuery.viewInsets.bottom > 0;
+    bool isPublishing = ref.watch(isPublishingProvider);
+
+    return GestureDetector(
+      onTap: () {
+        _unfocusNodes(context);
+      },
+      behavior: HitTestBehavior.opaque,
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: theme.scaffoldBackgroundColor,
+            appBar: AppBarBurnMahakkaTheme(false),
+            body: Column(
+              children: [
+                _buildMediaInputSection(theme, colorScheme, textTheme),
+                AnimGrowFade(
+                  show: !_hasAddedMediaToPublish(),
+                  child: ClipboardMonitoringWidget(title: _title, hint: _hint, onCreate: _onCreateCallback, onGallery: _onGalleryCallback),
+                ),
+                if (_hasAddedMediaToPublish())
+                  Padding(
+                    padding: EdgeInsets.only(bottom: isKeyboardVisible ? 0 : mediaQuery.padding.bottom + 2, left: 4, right: 4, top: 8),
+                    child: TaggableInputWidget(),
+                  ),
+              ],
+            ),
+          ),
+          if (isPublishing) CircularLoadingOverlay(),
+        ],
+      ),
+    );
+  }
+
+  void _unfocusNodes(BuildContext context) {
+    final focusNode = ref.read(focusNodeProvider);
+    focusNode.unfocus();
+    FocusScope.of(context).unfocus();
+  }
+
+  Widget _buildMediaInputSection(ThemeData theme, ColorScheme colorScheme, TextTheme textTheme) {
+    final imgurUrl = ref.watch(imgurUrlProvider);
+    final youtubeId = ref.watch(youtubeVideoIdProvider);
+    final ipfsCid = ref.watch(ipfsCidProvider);
+    // final odyseeUrl = ref.watch(odyseeUrlProvider);
+    ref.watch(mediaSelectionProvider);
+
+    // Check for media content and return appropriate widget
+    final mediaWidget = _getMediaWidget(imgurUrl, youtubeId, ipfsCid, theme, colorScheme, textTheme);
+    if (mediaWidget != null) {
+      // Clear selection when media is actually loaded
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(mediaSelectionProvider.notifier).clearSelection();
+      });
+      return Expanded(
+        child: Padding(padding: EdgeInsets.fromLTRB(9, 9, 9, 0), child: mediaWidget),
+      );
+    }
+
+    // All are empty, show media type selector
+    return MediaTypeSelector(
+      onMediaTypeSelected: (mediaType) {
+        updateTitleAndHint(mediaType);
+      },
+    );
+  }
+
+  // Helper method to get the appropriate media widget
+  Widget? _getMediaWidget(
+    String imgurUrl,
+    String youtubeId,
+    String ipfsCid,
+    // String odyseeUrl,
+    ThemeData theme,
+    ColorScheme colorScheme,
+    TextTheme textTheme,
+  ) {
+    if (imgurUrl.isNotEmpty) {
+      return ImgurMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme);
+    }
+    if (youtubeId.isNotEmpty) {
+      return YouTubeMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme);
+    }
+    if (ipfsCid.isNotEmpty) {
+      return IpfsMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme);
+    }
+    // if (odyseeUrl.isNotEmpty) {
+    //   return OdyseeMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme);
+    // }
+    return null;
+  }
+
+  void updateTitleAndHint(MediaType type) {
+    setState(() {
+      _title = type.title;
+      _hint = type.hint;
+      if (type == MediaType.ipfs) {
+        _onCreateCallback = _showIpfsUploadScreen;
+        _onGalleryCallback = _showIpfsGallery;
+      } else {
+        _onCreateCallback = null;
+        _onGalleryCallback = null;
+      }
+    });
+  }
+
+  void _showIpfsGallery() {
+    ref.read(addPostControllerProvider.notifier).showIpfsGallery();
+  }
+
+  void _showIpfsUploadScreen() {
+    ref.read(addPostControllerProvider.notifier).showIpfsUploadScreen();
+  }
+
+  bool _hasAddedMediaToPublish() {
+    return ref.read(addPostControllerProvider.notifier).hasAddedMediaToPublish();
+  }
+}
+
+==== END: lib/screens/add_screen.dart ====
+
+================================================================
+==== FILE [232/340]: lib/screens/add/taggable_input_widget.dart (3442 bytes)
+================================================================
+// widgets/taggable_input_widget.dart
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/provider/translation_service.dart';
+import 'package:mahakka/screens/add_post_controller.dart';
+import 'package:mahakka/views_taggable/view_models/search_view_model.dart';
+import 'package:mahakka/views_taggable/widgets/search_result_overlay.dart';
+
+import '../../custom_tagger.dart';
+import '../../views_taggable/taggable_providers.dart';
+import '../../views_taggable/widgets/post_composer_widget.dart';
+
+class TaggableInputWidget extends ConsumerWidget {
+  const TaggableInputWidget({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final searchViewModel = ref.read(searchViewModelProvider.notifier);
+    final postController = ref.watch(addPostControllerProvider.notifier);
+    int mediaUrlLength = postController.mediaUrlLength();
+    final textInputController = ref.watch(taggableControllerProvider);
+    final focusNode = ref.watch(focusNodeProvider);
+    final viewInsets = MediaQuery.of(context).viewInsets;
+    var s = "Tap here to write the description for the media";
+    var hintTextTranslated = ref.read(autoTranslationTextProvider(s)).value ?? s;
+
+    return Material(
+      elevation: 3.0,
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(9),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+        child: CustomFlutterTagger(
+          triggerStrategy: TriggerStrategy.eager,
+          controller: textInputController, // ADD: widget. prefix
+          // animationController: animationController, // ADD: widget. prefix
+          onSearch: (query, triggerChar) {
+            if (triggerChar == "@") {
+              searchViewModel.searchTopic(query);
+            } else if (triggerChar == "#") {
+              searchViewModel.searchHashtag(query);
+            }
+          },
+          triggerCharacterAndStyles: _buildTriggerStyles(theme),
+          tagTextFormatter: (id, tag, triggerChar) => "$triggerChar$id#$tag#",
+          // overlayHeight: 350, // ADD: widget. prefix
+          // CHANGE: Pass dismissal callback to overlay
+          overlay: SearchResultBox(),
+          builder: (context, containerKey) {
+            return PostComposerWidget(
+              onInputText: (value) {
+                if (value.contains('\n')) {
+                  textInputController.text = value.replaceAll("\n", ""); // ADD: widget. prefix
+                  postController.publishPost(); // ADD: widget. prefix
+                }
+              },
+              mediaUrlLength: mediaUrlLength,
+              focusNode: focusNode, // ADD: widget. prefix
+              containerKey: containerKey,
+              insets: viewInsets, // ADD: widget. prefix
+              controller: textInputController, // ADD: widget. prefix
+              hintText: hintTextTranslated,
+              onSend: postController.publishPost, // ADD: widget. prefix
+            );
+          },
+        ),
+      ),
+      // ),
+    );
+  }
+
+  Map<String, TextStyle> _buildTriggerStyles(ThemeData theme) {
+    return {
+      "@": theme.textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
+      "#": theme.textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
+    };
+  }
+}
+
+==== END: lib/screens/add/taggable_input_widget.dart ====
+
+================================================================
+==== FILE [233/340]: lib/screens/add/text_input_add.dart (1389 bytes)
+================================================================
+import 'package:flutter/material.dart';
+
+class TextInputFieldAddDialog extends StatelessWidget {
+  final TextEditingController textEditingController;
+  final String hintText;
+  final TextInputType textInputType;
+  final Color? borderColor;
+  final String? errorText;
+
+  const TextInputFieldAddDialog({
+    required this.textEditingController,
+    required this.hintText,
+    required this.textInputType,
+    this.borderColor,
+    this.errorText,
+    Key? key,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    var colorScheme = Theme.of(context).colorScheme;
+    return TextField(
+      controller: textEditingController,
+      decoration: InputDecoration(
+        hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(color: colorScheme.onSurface.withAlpha(153)),
+        filled: true,
+        fillColor: colorScheme.surface,
+        hintText: hintText,
+        border: const OutlineInputBorder(),
+        focusedBorder: borderColor != null ? OutlineInputBorder(borderSide: BorderSide(color: borderColor!, width: 2.0)) : null,
+        enabledBorder: borderColor != null ? OutlineInputBorder(borderSide: BorderSide(color: borderColor!, width: 1.0)) : null,
+        // errorText: errorText,
+        errorStyle: Theme.of(context).textTheme.bodySmall!.copyWith(color: colorScheme.error, height: 2),
+      ),
+      keyboardType: textInputType,
+    );
+  }
+}
+
+==== END: lib/screens/add/text_input_add.dart ====
+
+================================================================
+==== FILE [234/340]: lib/screens/add/youtube_media_widget.dart (2217 bytes)
+================================================================
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/widgets/red_action_button.dart';
+import 'package:mahakka/widgets/unified_video_player.dart';
+
+import 'add_post_providers.dart';
+
+class YouTubeMediaWidget extends ConsumerStatefulWidget {
+  final ThemeData theme;
+  final ColorScheme colorScheme;
+  final TextTheme textTheme;
+  final String? youtubeId;
+
+  const YouTubeMediaWidget({super.key, required this.theme, required this.colorScheme, required this.textTheme, this.youtubeId});
+
+  @override
+  ConsumerState<YouTubeMediaWidget> createState() => _YouTubeMediaWidgetState();
+}
+
+class _YouTubeMediaWidgetState extends ConsumerState<YouTubeMediaWidget> {
+  @override
+  Widget build(BuildContext context) {
+    final videoId = ref.watch(youtubeVideoIdProvider);
+
+    if (videoId.isEmpty) {
+      return const SizedBox();
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AspectRatio(
+          aspectRatio: 16 / 9,
+          child: Container(
+            decoration: BoxDecoration(
+              color: widget.colorScheme.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: widget.colorScheme.outline.withOpacity(0.3), width: 1),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(11.5),
+              child: UnifiedVideoPlayer(type: VideoPlayerType.youtube, videoId: videoId),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        widget.youtubeId == null
+            ? Column(
+                children: [
+                  ChangeVideoButton(
+                    onPressed: () {
+                      ref.read(youtubeVideoIdProvider.notifier).state = '';
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    "Video: $videoId",
+                    style: widget.textTheme.bodySmall?.copyWith(color: widget.colorScheme.onSurfaceVariant),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              )
+            : const SizedBox.shrink(),
+      ],
+    );
+  }
+}
+
+==== END: lib/screens/add/youtube_media_widget.dart ====
+
+================================================================

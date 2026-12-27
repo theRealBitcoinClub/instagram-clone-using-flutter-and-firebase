@@ -6,6 +6,7 @@ import 'package:mahakka/intros/intro_enums.dart';
 import 'package:mahakka/intros/intro_state_notifier.dart';
 import 'package:mahakka/main.dart';
 import 'package:mahakka/memo/isar/isar_shared_preferences.dart';
+import 'package:mahakka/memo/providers/ingest_providers.dart';
 import 'package:mahakka/provider/profile_balance_provider.dart';
 import 'package:mahakka/providers/navigation_providers.dart';
 import 'package:mahakka/screens/add_screen.dart';
@@ -65,7 +66,7 @@ class _HomeSceenState extends ConsumerState<HomeSceen> with TickerProviderStateM
 
     _animationController.forward(from: 0.0);
     // _tabController.addListener(_tabControllerListener);
-    ref.read(backgroundScraperManagerProvider);
+    // ref.read(backgroundScraperManagerProvider);
 
     // 👇 Start the periodic profile/balance refresh now that the shell is alive.
     // This used to happen inside ProfileBalanceProvider.build(), which created
@@ -74,6 +75,7 @@ class _HomeSceenState extends ConsumerState<HomeSceen> with TickerProviderStateM
     ref.read(profileBalanceProvider.notifier).startAutoRefreshBalanceProfile();
 
     context.afterBuildAsync(refreshUI: false, () async {
+      ref.read(subscriptionManagerProvider).start();
       final bitcoinBase = await ref.read(electrumServiceProvider.future);
       final ipfsService = IpfsPinClaimService(bitcoinBase: bitcoinBase, serverUrl: 'https://file-stage.fullstack.cash');
       ipfsService.executeFakeApiRequestForWakeUp();

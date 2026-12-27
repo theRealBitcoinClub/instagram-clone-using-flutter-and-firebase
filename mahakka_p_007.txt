@@ -1,0 +1,2964 @@
+MAHAKKA SOURCE BUNDLE
+generated: 2026-12-27T12:43:04Z
+files: 340
+repo: /var/tmp/mahakka
+
+
+================================================================
+
+### PART 7 of 23 — files 128 through 138 of 340 ###
+==== FILE [128/340]: lib/memo/firebase/tag_service.dart (11166 bytes)
+================================================================
+import 'dart:async';
+import 'dart:collection';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+import 'package:mahakka/config.dart';
+import 'package:mahakka/memo/model/memo_model_tag.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
+
+import '../model/memo_model_tag_light.dart';
+
+class TagService {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  static const String _tagsCollection = FirestoreCollections.tag;
+  final String _tagListCollectionAndDocumentId = "${FirestoreCollections.tag}_map";
+
+  // FIFO cache for tracking persisted tag IDs
+  static final _persistedTagIds = Queue<String>();
+  static const int _maxCacheSize = 10000;
+
+  // Batch processing variables
+  static final _batchQueue = Queue<MemoModelTag>();
+  static Timer? _batchTimer;
+  static const int _maxBatchSize = 500;
+  static const Duration _batchTimeout = Duration(minutes: 5);
+  static Function(bool success, int processedCount, List<String>? failedTagIds)? _currentOnFinishCallback;
+
+  // Check if tag is already persisted
+  static bool _isTagAlreadyPersisted(String tagId) {
+    return _persistedTagIds.contains(tagId);
+  }
+
+  // Add tag ID to cache with FIFO eviction
+  static void _addToPersistedCache(String tagId) {
+    if (_persistedTagIds.length >= _maxCacheSize) {
+      _persistedTagIds.removeFirst();
+    }
+    _persistedTagIds.add(tagId);
+  }
+
+  // Remove tag ID from cache
+  static void _removeFromPersistedCache(String tagId) {
+    _persistedTagIds.remove(tagId);
+  }
+
+  // Clear entire cache
+  static void clearPersistedCache() {
+    _persistedTagIds.clear();
+  }
+
+  // Get current cache size
+  static int getPersistedCacheSize() {
+    return _persistedTagIds.length;
+  }
+
+  // Batch processing methods
+  static int getBatchQueueSize() {
+    return _batchQueue.length;
+  }
+
+  void clearBatchQueue() {
+    _batchQueue.clear();
+    _cancelTimer();
+    _print("Tag batch queue cleared");
+  }
+
+  /// Manually forces the batch to process immediately
+  void forceProcessBatch() {
+    if (_batchQueue.isEmpty) {
+      _print("Tag batch queue is empty, nothing to process");
+      _executeCallbackIfNeeded(true, 0, null);
+      return;
+    }
+
+    _print("🔄 Manually forcing tag batch processing with ${_batchQueue.length} tags...");
+    _processBatch();
+  }
+
+  /// Saves tags using batching with timeout and duplicate prevention
+  void saveTagsBatch(List<MemoModelTag> tags, {Function(bool success, int processedCount, List<String>? failedTagIds)? onFinish}) {
+    if (_currentOnFinishCallback == null && onFinish != null) {
+      _currentOnFinishCallback = onFinish;
+    }
+
+    final newTags = _filterDuplicates(tags);
+
+    if (newTags.isEmpty) {
+      _print("All tags in the batch are duplicates, skipping...");
+      _executeCallbackIfNeeded(true, 0, null);
+      return;
+    }
+
+    _addToBatchQueue(newTags);
+    _startOrResetTimer();
+
+    if (_batchQueue.length >= _maxBatchSize) {
+      _processBatch();
+    }
+  }
+
+  /// Filters out duplicates from both memory cache and Firebase persistence
+  List<MemoModelTag> _filterDuplicates(List<MemoModelTag> tags) {
+    final uniqueTags = <MemoModelTag>[];
+    final duplicateIds = <String>[];
+
+    for (final tag in tags) {
+      final tagId = tag.id;
+      if (tagId.isEmpty) {
+        _print("Tag has empty ID, skipping");
+        continue;
+      }
+
+      // Check memory cache first
+      if (_batchQueue.any((t) => t.id == tagId)) {
+        duplicateIds.add(tagId);
+        continue;
+      }
+
+      // Check persisted cache
+      if (_isTagAlreadyPersisted(tagId)) {
+        duplicateIds.add(tagId);
+        continue;
+      }
+
+      uniqueTags.add(tag);
+    }
+
+    if (duplicateIds.isNotEmpty) {
+      if (kDebugMode) _print("Filtered out ${duplicateIds.length} duplicate tags: ${duplicateIds.join(', ')}");
+    }
+
+    return uniqueTags;
+  }
+
+  void _addToBatchQueue(List<MemoModelTag> tags) {
+    for (final tag in tags) {
+      _batchQueue.add(tag);
+    }
+    _print("Added ${tags.length} tags to batch queue. Queue size: ${_batchQueue.length}");
+  }
+
+  void _startOrResetTimer() {
+    _cancelTimer();
+
+    _batchTimer = Timer(_batchTimeout, () {
+      _print("Tag batch timeout reached after ${_batchTimeout.inMinutes} minutes");
+      if (_batchQueue.isNotEmpty) {
+        _processBatch();
+      } else {
+        _executeCallbackIfNeeded(true, 0, null);
+      }
+    });
+
+    // _print("Tag batch timer started/reset (${_batchTimeout.inMinutes} minutes)");
+  }
+
+  void _cancelTimer() {
+    _batchTimer?.cancel();
+    _batchTimer = null;
+  }
+
+  Future<void> _processBatch() async {
+    if (_batchQueue.isEmpty) {
+      _print("Tag batch queue is empty, nothing to process");
+      _executeCallbackIfNeeded(true, 0, null);
+      return;
+    }
+
+    _cancelTimer();
+
+    final tagsToProcess = _batchQueue.toList();
+    _batchQueue.clear();
+
+    _print("Processing tag batch of ${tagsToProcess.length} tags...");
+
+    try {
+      final batch = _firestore.batch();
+      final failedTagIds = <String>[];
+      int successfulSaves = 0;
+
+      for (final tag in tagsToProcess) {
+        final tagId = tag.id;
+        if (tagId.isEmpty) {
+          _print("Skipping tag with empty ID");
+          failedTagIds.add('empty_id_${tagsToProcess.indexOf(tag)}');
+          continue;
+        }
+
+        try {
+          final docRef = _firestore.collection(_tagsCollection).doc(tagId);
+          batch.set(docRef, tag.toJson(), SetOptions(merge: true));
+          successfulSaves++;
+        } catch (e) {
+          Sentry.captureException(e);
+          _print("Error adding tag $tagId to batch: $e");
+          failedTagIds.add(tagId);
+        }
+      }
+
+      if (successfulSaves > 0) {
+        await batch.commit();
+        _print("✅ Tag batch commit successful! Saved $successfulSaves tags in 1 write operation");
+
+        // Add successful tags to persistence cache
+        for (final tag in tagsToProcess) {
+          final tagId = tag.id;
+          if (tagId.isNotEmpty && !failedTagIds.contains(tagId)) {
+            _addToPersistedCache(tagId);
+          }
+        }
+
+        // ✅ NEW: Update the tag list with successfully processed tags
+        final successfulTags = tagsToProcess.where((t) => t.id.isNotEmpty && !failedTagIds.contains(t.id)).toList();
+        await _updateTagListCountAndAddNewIds(successfulTags);
+      } else {
+        _print("❌ No tags were successfully added to the batch");
+      }
+
+      _executeCallbackIfNeeded(true, successfulSaves, failedTagIds.isNotEmpty ? failedTagIds : null);
+    } catch (e) {
+      Sentry.captureException(e);
+      _print("❌ Tag batch commit failed: $e");
+
+      final failedIds = tagsToProcess.where((t) => t.id.isNotEmpty).map((t) => t.id).toList();
+      _executeCallbackIfNeeded(false, 0, failedIds.isNotEmpty ? failedIds : null);
+    }
+  }
+
+  Future<void> _updateTagListCountAndAddNewIds(List<MemoModelTag> newTags) async {
+    if (newTags.isEmpty) return;
+
+    try {
+      final tagListDocRef = _firestore.collection(_tagListCollectionAndDocumentId).doc(_tagListCollectionAndDocumentId);
+
+      // Get current document WITHOUT transaction
+      final docSnapshot = await tagListDocRef.get();
+
+      Map<String, dynamic> existingTags = {};
+      if (docSnapshot.exists) {
+        final data = docSnapshot.data();
+        if (data != null && data.containsKey('tags')) {
+          final tagsList = List<Map<String, dynamic>>.from(data['tags'] ?? []);
+          for (final tagData in tagsList) {
+            existingTags[tagData['id']] = tagData['count'];
+          }
+        }
+      }
+
+      // Update with new tags
+      for (final tag in newTags) {
+        existingTags[tag.id] = tag.postCount;
+      }
+
+      // Convert back to list format
+      final updatedTagsList = existingTags.entries.map((entry) => {'id': entry.key, 'count': entry.value}).toList();
+
+      // Update WITHOUT transaction
+      await tagListDocRef.set({
+        'tags': updatedTagsList,
+        'last_updated': FieldValue.serverTimestamp(),
+        'total_count': updatedTagsList.length,
+      }, SetOptions(merge: true));
+
+      _print("✅ Tag list updated with ${newTags.length} new tags");
+    } catch (e) {
+      Sentry.captureException(e);
+      _print("❌ Error updating tag list: $e");
+    }
+  }
+
+  /// Retrieves all lightweight tags from the tag list document
+  /// Automatically initializes the document if it doesn't exist
+  Future<List<MemoModelTagLight>> getLightweightTags() async {
+    try {
+      final tagListDocRef = _firestore.collection(_tagListCollectionAndDocumentId).doc(_tagListCollectionAndDocumentId);
+      final tagListDoc = await tagListDocRef.get();
+
+      //TODO this is created during batch process
+      // Initialize document if it doesn't exist
+      // if (!tagListDoc.exists) {
+      //   _print("🔄 Tag list document not found, initializing with existing tags...");
+      //
+      //   // Get all existing tags from the collection
+      //   final allTags = await getAllTags();
+      //
+      //   if (allTags.isEmpty) {
+      //     _print("No existing tags found to initialize the tag list");
+      //     return [];
+      //   }
+      //
+      //   // Convert to lightweight format for the tag list
+      //   final lightTags = allTags.map((tag) => {'id': tag.id, 'count': tag.postCount}).toList();
+      //
+      //   // Create the tag list document
+      //   await tagListDocRef.set({'tags': lightTags, 'last_updated': FieldValue.serverTimestamp(), 'total_count': lightTags.length});
+      //
+      //   _print("✅ Tag list document initialized with ${lightTags.length} existing tags");
+      // }
+
+      // Document exists, proceed with normal retrieval
+      final data = tagListDoc.data();
+      if (data == null || !data.containsKey('tags')) {
+        return [];
+      }
+
+      final tagsList = List<Map<String, dynamic>>.from(data['tags'] ?? []);
+      final lightTags = tagsList.map((tagData) => MemoModelTagLight(id: tagData['id'] ?? '', count: tagData['count'] ?? 0)).toList();
+
+      _print("Retrieved ${lightTags.length} lightweight tags from tag list");
+      return lightTags;
+    } catch (e) {
+      Sentry.captureException(e);
+      _print("Error retrieving lightweight tags: $e");
+      return [];
+    }
+  }
+
+  void _executeCallbackIfNeeded(bool success, int processedCount, List<String>? failedTagIds) {
+    final callback = _currentOnFinishCallback;
+    if (callback != null) {
+      callback(success, processedCount, failedTagIds);
+      _currentOnFinishCallback = null;
+    }
+  }
+
+  // Existing methods remain unchanged below...
+  Future<List<MemoModelTag>> getAllTags() async {
+    try {
+      QuerySnapshot querySnapshot = await _firestore.collection(_tagsCollection).get();
+
+      if (querySnapshot.docs.isEmpty) {
+        return [];
+      }
+      return querySnapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return MemoModelTag.fromJson(data)..id = doc.id;
+      }).toList();
+    } catch (e, s) {
+      Sentry.captureException(e);
+      _print("Error fetching all tags: $e");
+      print(s);
+      return [];
+    }
+  }
+
+  void _print(String s) {
+    if (kDebugMode) print("TAGSERVICE: " + s);
+  }
+}
+
+==== END: lib/memo/firebase/tag_service.dart ====
+
+================================================================
+==== FILE [129/340]: lib/memo/firebase/test.dart (9956 bytes)
+================================================================
+// import 'package:flutter/material.dart';
+// import 'package:mahakka/memo/model/memo_model_creator.dart'; // YOUR ACTUAL PATH
+//
+// import 'creator_service.dart';
+//
+// class CreatorDisplayPage extends StatefulWidget {
+//   final String creatorId;
+//   final CreatorService creatorService; // Pass your actual service instance
+//
+//   const CreatorDisplayPage({super.key, required this.creatorId, required this.creatorService});
+//
+//   @override
+//   State<CreatorDisplayPage> createState() => _CreatorDisplayPageState();
+// }
+//
+// class _CreatorDisplayPageState extends State<CreatorDisplayPage> {
+//   late Stream<MemoModelCreator?> _creatorStream;
+//
+//   @override
+//   void initState() {
+//     super.initState();
+//     // Initialize the stream from the service passed via the widget
+//     _creatorStream = widget.creatorService.getCreatorStream(widget.creatorId);
+//   }
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return Scaffold(
+//       appBar: AppBar(title: Text('Creator: ${widget.creatorId} (Simple Model)')),
+//       body: StreamBuilder<MemoModelCreator?>(
+//         stream: _creatorStream,
+//         builder: (context, snapshot) {
+//           // Handle loading state
+//           if (snapshot.connectionState == ConnectionState.waiting) {
+//             return const Center(child: CircularProgressIndicator());
+//           }
+//
+//           // Handle error state
+//           if (snapshot.hasError) {
+//             print("StreamBuilder error in CreatorDisplayPage: ${snapshot.error}");
+//             return Center(child: Text('Error: ${snapshot.error}'));
+//           }
+//
+//           // Handle no data (document doesn't exist or stream returned null for other reasons)
+//           if (!snapshot.hasData || snapshot.data == null) {
+//             return Center(child: Text('Creator with ID "${widget.creatorId}" not found.'));
+//           }
+//
+//           // Data is available, build the UI
+//           final MemoModelCreator creator = snapshot.data!;
+//
+//           // Example of calling a method on your creator model if needed for display
+//           // This assumes your MemoModelCreator has such methods.
+//           // String avatarUrl = creator.profileImageAvatar(); // Call after potential _checkProfileImageAvatar if it's async
+//           // String detailUrl = creator.profileImageDetail();
+//
+//           return Padding(
+//             padding: const EdgeInsets.all(16.0),
+//             child: ListView(
+//               // Use ListView for potentially long content
+//               children: <Widget>[
+//                 // if (avatarUrl.isNotEmpty)
+//                 //   Center(
+//                 //     child: CircleAvatar(
+//                 //       radius: 50,
+//                 //       backgroundImage: NetworkImage(avatarUrl),
+//                 //       onBackgroundImageError: (exception, stackTrace) {
+//                 //         print("Error loading avatar image: $exception");
+//                 //       },
+//                 //     ),
+//                 //   ),
+//                 // if (avatarUrl.isEmpty)
+//                 //   const Center(child: CircleAvatar(radius: 50, child: Icon(Icons.person))),
+//                 // const SizedBox(height: 16),
+//                 _buildInfoCard(context, "ID", creator.id),
+//                 _buildInfoCard(context, "Name", creator.name, isTitle: true),
+//                 if (creator.profileText.isNotEmpty) _buildInfoCard(context, "Profile Text", creator.profileText, maxLines: 5),
+//                 _buildInfoCard(context, "Follower Count", creator.followerCount.toString()),
+//                 _buildInfoCard(context, "Actions", creator.actions.toString()),
+//                 _buildInfoCard(context, "Created", _formatDate(creator.created)),
+//                 _buildInfoCard(context, "Last Action", _formatDate(creator.lastActionDate)),
+//
+//                 const SizedBox(height: 20),
+//                 Text("Posts", style: Theme.of(context).textTheme.titleMedium),
+//                 const SizedBox(height: 8),
+//                 // Section for posts would now require a separate StreamBuilder
+//                 // or FutureBuilder to fetch posts associated with this creator.id
+//                 // from a different collection or based on a relation.
+//                 Container(
+//                   padding: const EdgeInsets.all(12),
+//                   decoration: BoxDecoration(
+//                     border: Border.all(color: Colors.grey.shade300),
+//                     borderRadius: BorderRadius.circular(8),
+//                   ),
+//                   child: const Text(
+//                     "Posts for this creator would be loaded separately here using creator.id to query another collection (e.g., 'posts' where 'creatorId' == creator.id).",
+//                     textAlign: TextAlign.center,
+//                     style: TextStyle(fontStyle: FontStyle.italic),
+//                   ),
+//                 ),
+//
+//                 // Example placeholder for where posts would go:
+//                 // FutureBuilder<List<MemoModelPost>>( // Assuming MemoModelPost exists
+//                 //   future: somePostService.fetchPostsForCreator(creator.id), // You'd need this function/service
+//                 //   builder: (context, postSnapshot) {
+//                 //     if (postSnapshot.connectionState == ConnectionState.waiting) return Center(child: CircularProgressIndicator());
+//                 //     if (postSnapshot.hasError) return Text('Error loading posts: ${postSnapshot.error}');
+//                 //     if (!postSnapshot.hasData || postSnapshot.data!.isEmpty) return Text("No posts found for this creator.");
+//                 //     return Column(
+//                 //        children: postSnapshot.data!.map((post) => ListTile(title: Text(post.text ?? ""))).toList()
+//                 //     );
+//                 //   },
+//                 // ),
+//                 const SizedBox(height: 30),
+//                 ElevatedButton(
+//                   style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12)),
+//                   onPressed: () {
+//                     // Example of updating the creator
+//                     // Create a new instance or modify a copy
+//                     final updatedCreator = MemoModelCreator(); // Assuming default constructor
+//                     updatedCreator.id = creator.id; // ID must remain the same for update
+//                     updatedCreator.name = "${creator.name} (Updated via UI!)";
+//                     updatedCreator.profileText = creator.profileText;
+//                     updatedCreator.followerCount = creator.followerCount + 1;
+//                     updatedCreator.actions = creator.actions + 1;
+//                     updatedCreator.created = creator.created; // Usually created date doesn't change
+//                     updatedCreator.lastActionDate = DateTime.now().toIso8601String();
+//                     // No posts to manage here
+//
+//                     widget.creatorService
+//                         .saveCreator(updatedCreator)
+//                         .then((_) {
+//                           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Update requested for ${creator.id}")));
+//                           print("Update requested for ${creator.id} (simpler model)");
+//                         })
+//                         .catchError((e) {
+//                           ScaffoldMessenger.of(
+//                             context,
+//                           ).showSnackBar(SnackBar(content: Text("Failed to request update: $e"), backgroundColor: Colors.red));
+//                           print("Failed to request update: $e");
+//                         });
+//                   },
+//                   child: const Text("Simulate Update & Save to Firestore"),
+//                 ),
+//               ],
+//             ),
+//           );
+//         },
+//       ),
+//     );
+//   }
+//
+//   Widget _buildInfoCard(BuildContext context, String label, String value, {bool isTitle = false, int? maxLines}) {
+//     return Card(
+//       margin: const EdgeInsets.symmetric(vertical: 6.0),
+//       elevation: 2,
+//       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+//       child: Padding(
+//         padding: const EdgeInsets.all(12.0),
+//         child: Column(
+//           crossAxisAlignment: CrossAxisAlignment.start,
+//           children: [
+//             Text(
+//               label,
+//               style: Theme.of(
+//                 context,
+//               ).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
+//             ),
+//             const SizedBox(height: 4),
+//             Text(
+//               value.isEmpty ? "N/A" : value,
+//               style: isTitle
+//                   ? Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)
+//                   : Theme.of(context).textTheme.bodyLarge,
+//               maxLines: maxLines,
+//               overflow: maxLines != null ? TextOverflow.ellipsis : null,
+//             ),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
+//
+//   String _formatDate(String dateString) {
+//     if (dateString.isEmpty) return "N/A";
+//     try {
+//       final dateTime = DateTime.parse(dateString);
+//       // For more robust formatting, consider the 'intl' package
+//       // Example: return intl.DateFormat.yMMMd().add_jm().format(dateTime);
+//       return "${dateTime.year}-${dateTime.month.toString().padLeft(2, '0')}-${dateTime.day.toString().padLeft(2, '0')} ${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}";
+//     } catch (e) {
+//       print("Error formatting date string '$dateString': $e");
+//       return dateString; // Return original if parsing fails
+//     }
+//   }
+// }
+
+==== END: lib/memo/firebase/test.dart ====
+
+================================================================
+==== FILE [130/340]: lib/memo/firebase/topic_admin.dart (6647 bytes)
+================================================================
+import 'package:flutter/material.dart';
+import 'package:mahakka/memo/firebase/topic_service_admin.dart';
+import 'package:mahakka/memo/model/memo_model_topic.dart';
+
+// Callback type definition (can be shared or defined per page)
+typedef CountChangedCallback = void Function(int count);
+
+class AdminTopicsListPage extends StatefulWidget {
+  final CountChangedCallback onCountChanged;
+
+  const AdminTopicsListPage({super.key, required this.onCountChanged});
+
+  @override
+  State<AdminTopicsListPage> createState() => _AdminTopicsListPageState();
+}
+
+class _AdminTopicsListPageState extends State<AdminTopicsListPage> {
+  final TopicServiceAdmin _topicService = TopicServiceAdmin();
+
+  Future<void> _deleteTopic(BuildContext context, String topicId, String? topicName) async {
+    final confirmDelete = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('Confirm Delete'),
+          content: Text('Are you sure you want to delete topic "${topicName ?? 'N/A'}" (ID: $topicId)? This action cannot be undone.'),
+          actions: <Widget>[
+            TextButton(child: const Text('Cancel'), onPressed: () => Navigator.of(dialogContext).pop(false)),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              child: const Text('Delete'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmDelete == true) {
+      try {
+        await _topicService.deleteTopic(topicId);
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Topic "$topicId" deleted successfully'), backgroundColor: Colors.green));
+        }
+      } catch (e) {
+        print("Error deleting topic: $e");
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Failed to delete topic "$topicId": $e'), backgroundColor: Colors.red));
+        }
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<MemoModelTopic>>(
+      stream: _topicService.getAllTopicsStream(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          // widget.onCountChanged(0); // Optionally report 0 during load
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          widget.onCountChanged(0);
+          print("Error in StreamBuilder (Topics): ${snapshot.error}");
+          return Center(child: Text('Error loading topics: ${snapshot.error}'));
+        }
+        if (!snapshot.hasData || snapshot.data!.isEmpty) {
+          widget.onCountChanged(0);
+          return const Center(child: Text('No topics found.'));
+        }
+
+        final List<MemoModelTopic> topics = snapshot.data!;
+        // Call the callback with the current count
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            widget.onCountChanged(topics.length);
+          }
+        });
+
+        return ListView.builder(
+          itemCount: topics.length,
+          itemBuilder: (context, index) {
+            final topic = topics[index];
+            return Card(
+              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              elevation: 2,
+              child: Padding(
+                padding: const EdgeInsets.all(12.0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 12.0),
+                      child: CircleAvatar(
+                        radius: 30,
+                        backgroundColor: Theme.of(context).primaryColorLight,
+                        child: Icon(Icons.topic_outlined, size: 30, color: Theme.of(context).primaryColorDark),
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text("${index + 1}. ${topic.header}", style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 4),
+                          Text('ID: ${topic.id}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                          const SizedBox(height: 6),
+                          _buildPropertyRow('Url:', topic.url, maxLines: 2),
+                          _buildPropertyRow('Posts:', topic.postCount?.toString() ?? 'N/A'),
+                          _buildPropertyRow('Follower:', topic.followerCount?.toString() ?? 'N/A'),
+                          _buildPropertyRow('Last Post:', _formatDateSafe(topic.lastPost)),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.delete, color: Colors.red[700]),
+                      tooltip: 'Delete Topic',
+                      onPressed: () => _deleteTopic(context, topic.id, topic.header),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildPropertyRow(String label, String? value, {int? maxLines}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2.0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              value ?? 'N/A',
+              maxLines: maxLines,
+              overflow: maxLines != null ? TextOverflow.ellipsis : null,
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatDateSafe(String? dateString) {
+    if (dateString == null || dateString.isEmpty) return "N/A";
+    try {
+      final dateTime = DateTime.parse(dateString);
+      final localDateTime = dateTime.toLocal();
+      return "${localDateTime.year}-${localDateTime.month.toString().padLeft(2, '0')}-${localDateTime.day.toString().padLeft(2, '0')} ${localDateTime.hour.toString().padLeft(2, '0')}:${localDateTime.minute.toString().padLeft(2, '0')}";
+    } catch (e) {
+      print("Error parsing date: $dateString, Error: $e");
+      return dateString;
+    }
+  }
+}
+
+==== END: lib/memo/firebase/topic_admin.dart ====
+
+================================================================
+==== FILE [131/340]: lib/memo/firebase/topic_service_admin.dart (1909 bytes)
+================================================================
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:mahakka/config.dart';
+import 'package:mahakka/memo/model/memo_model_topic.dart';
+
+class TopicServiceAdmin {
+  final FirebaseFirestore _firestore;
+  final String _collectionName;
+
+  TopicServiceAdmin({FirebaseFirestore? firestore, String collectionName = FirestoreCollections.topic})
+    : _firestore = firestore ?? FirebaseFirestore.instance,
+      _collectionName = collectionName;
+
+  String sanitizeFirestoreId(String id) {
+    return id.replaceAll('/', '__');
+  }
+
+  String desanitizeFirestoreId(String firestoreId) {
+    return firestoreId.replaceAll('__', '/');
+  }
+
+  // Existing methods remain unchanged below...
+  Future<void> deleteTopic(String topicId) async {
+    try {
+      final String safeTopicId = sanitizeFirestoreId(topicId);
+      await _firestore.collection(_collectionName).doc(safeTopicId).delete();
+      print("Topic $topicId deleted successfully.");
+    } catch (e) {
+      print("Error deleting topic $topicId: $e");
+      rethrow;
+    }
+  }
+
+  Stream<List<MemoModelTopic>> getAllTopicsStream({String orderByField = 'followerCount', bool descending = true}) {
+    try {
+      Query query = _firestore.collection(_collectionName);
+
+      if (orderByField.isNotEmpty) {
+        query = query.orderBy(orderByField, descending: descending);
+      }
+
+      return query
+          .snapshots()
+          .map((querySnapshot) {
+            return querySnapshot.docs.map((doc) {
+              return MemoModelTopic.fromJson(doc.data()! as Map<String, dynamic>);
+            }).toList();
+          })
+          .handleError((error) {
+            print("Error in all topics stream: $error. Ensure Firestore index exists for field '$orderByField'.");
+            return [];
+          });
+    } catch (e) {
+      print("Error getting all topics stream: $e");
+      return Stream.value([]);
+    }
+  }
+}
+
+==== END: lib/memo/firebase/topic_service_admin.dart ====
+
+================================================================
+==== FILE [132/340]: lib/memo/firebase/topic_service.dart (13121 bytes)
+================================================================
+import 'dart:async';
+import 'dart:collection';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+import 'package:mahakka/config.dart';
+import 'package:mahakka/memo/model/memo_model_topic.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
+
+import '../model/memo_model_topic_light.dart';
+
+class TopicService {
+  final FirebaseFirestore _firestore;
+  final String _collectionName;
+  static const String _topicListCollectionAndDocumentId = "${FirestoreCollections.topic}_map";
+
+  // FIFO cache for tracking persisted topic IDs
+  static final _persistedTopicIds = Queue<String>();
+  static const int _maxCacheSize = 10000;
+
+  // Batch processing variables
+  static final _batchQueue = Queue<MemoModelTopic>();
+  static Timer? _batchTimer;
+  static const int _maxBatchSize = 500;
+  static const Duration _batchTimeout = Duration(minutes: 5);
+  static Function(bool success, int processedCount, List<String>? failedTopicIds)? _currentOnFinishCallback;
+
+  TopicService({FirebaseFirestore? firestore, String collectionName = FirestoreCollections.topic})
+    : _firestore = firestore ?? FirebaseFirestore.instance,
+      _collectionName = collectionName;
+
+  /// Retrieves all lightweight topics from the topic list document
+  /// Automatically initializes the document if it doesn't exist
+  Future<List<MemoModelTopicLight>> getLightweightTopics() async {
+    try {
+      final topicListDocRef = _firestore.collection(_topicListCollectionAndDocumentId).doc(_topicListCollectionAndDocumentId);
+      final topicListDoc = await topicListDocRef.get();
+
+      // Initialize document if it doesn't exist
+      if (!topicListDoc.exists) {
+        print("🔄 Topic list document not found, initializing with existing topics...");
+
+        // Get all existing topics from the collection
+        final allTopics = await getAllTopics();
+
+        if (allTopics.isEmpty) {
+          print("No existing topics found to initialize the topic list");
+          return [];
+        }
+
+        // Convert to lightweight format for the topic list
+        final lightTopics = allTopics
+            .where((topic) {
+              return topic.isValidId();
+            })
+            .map((topic) => {'id': topic.id, 'count': topic.postCount})
+            .toList();
+
+        // Create the topic list document
+        await topicListDocRef.set({'topics': lightTopics, 'last_updated': FieldValue.serverTimestamp(), 'total_count': lightTopics.length});
+
+        print("✅ Topic list document initialized with ${lightTopics.length} existing topics");
+      }
+
+      // Document exists, proceed with normal retrieval
+      final data = topicListDoc.data();
+      if (data == null || !data.containsKey('topics')) {
+        return [];
+      }
+
+      final topicsList = List<Map<String, dynamic>>.from(data['topics'] ?? []);
+      final lightTopics = topicsList
+          .map((topicData) => MemoModelTopicLight(id: topicData['id'] ?? '', count: topicData['count'] ?? 0))
+          .toList();
+
+      print("Retrieved ${lightTopics.length} lightweight topics from topic list");
+      return lightTopics;
+    } catch (e) {
+      Sentry.captureException(e);
+      print("Error retrieving lightweight topics: $e");
+      return [];
+    }
+  }
+
+  Future<void> _updateTopicListWithNewIds(List<MemoModelTopic> newTopics) async {
+    if (newTopics.isEmpty) return;
+
+    try {
+      final topicListDocRef = _firestore.collection(_topicListCollectionAndDocumentId).doc(_topicListCollectionAndDocumentId);
+
+      final docSnapshot = await topicListDocRef.get();
+
+      Map<String, dynamic> existingTopics = {};
+      if (docSnapshot.exists) {
+        final data = docSnapshot.data();
+        if (data != null && data.containsKey('topics')) {
+          // Convert list to map for easier updates
+          final topicsList = List<Map<String, dynamic>>.from(data['topics'] ?? []);
+          for (final topicData in topicsList) {
+            existingTopics[topicData['id']] = topicData['count'];
+          }
+        }
+      }
+
+      // Update with new topics (overwrite existing counts if topics already exist)
+      for (final topic in newTopics) {
+        // final sanitizedId = sanitizeFirestoreId(topic.id);
+        // final sanitizedId = topic.url!;
+        existingTopics[topic.id] = topic.postCount;
+      }
+
+      // Convert back to list format for Firestore
+      final updatedTopicsList = existingTopics.entries.map((entry) => {'id': entry.key, 'count': entry.value}).toList();
+
+      topicListDocRef.set({
+        'topics': updatedTopicsList,
+        'last_updated': FieldValue.serverTimestamp(),
+        'total_count': updatedTopicsList.length,
+      }, SetOptions(merge: true));
+
+      print("✅ Topic list updated with ${newTopics.length} new topics");
+    } catch (e) {
+      Sentry.captureException(e);
+      print("❌ Error updating topic list: $e");
+    }
+  }
+
+  // Check if topic is already persisted
+  static bool _isTopicAlreadyPersisted(String topicId) {
+    return _persistedTopicIds.contains(topicId);
+  }
+
+  // Add topic ID to cache with FIFO eviction
+  static void _addToPersistedCache(String topicId) {
+    if (_persistedTopicIds.length >= _maxCacheSize) {
+      _persistedTopicIds.removeFirst();
+    }
+    _persistedTopicIds.add(topicId);
+  }
+
+  // Remove topic ID from cache
+  static void _removeFromPersistedCache(String topicId) {
+    _persistedTopicIds.remove(topicId);
+  }
+
+  // Clear entire cache
+  static void clearPersistedCache() {
+    _persistedTopicIds.clear();
+  }
+
+  // Get current cache size
+  static int getPersistedCacheSize() {
+    return _persistedTopicIds.length;
+  }
+
+  // Batch processing methods
+  static int getBatchQueueSize() {
+    return _batchQueue.length;
+  }
+
+  void clearBatchQueue() {
+    _batchQueue.clear();
+    _cancelTimer();
+    print("Topic batch queue cleared");
+  }
+
+  /// Manually forces the batch to process immediately
+  void forceProcessBatch(keyTopic, cacheId, prefs) {
+    if (_batchQueue.isEmpty) {
+      print("Topic batch queue is empty, nothing to process");
+      _executeCallbackIfNeeded(true, 0, null);
+      return;
+    }
+
+    print("🔄 Manually forcing topic batch processing with ${_batchQueue.length} topics...");
+    _processBatch(keyTopic, cacheId, prefs);
+  }
+
+  /// Saves topics using batching with timeout and duplicate prevention
+  void saveTopicsBatch(
+    keyTopic,
+    cacheId,
+    prefs,
+    List<MemoModelTopic> topics, {
+    Function(bool success, int processedCount, List<String>? failedTopicIds)? onFinish,
+  }) {
+    if (_currentOnFinishCallback == null && onFinish != null) {
+      _currentOnFinishCallback = onFinish;
+    }
+
+    final newTopics = _filterDuplicates(topics);
+
+    if (newTopics.isEmpty) {
+      print("All topics in the batch are duplicates, skipping...");
+      _executeCallbackIfNeeded(true, 0, null);
+      return;
+    }
+
+    _addToBatchQueue(newTopics);
+    _startOrResetTimer(keyTopic, cacheId, prefs);
+
+    if (_batchQueue.length >= _maxBatchSize) {
+      _processBatch(keyTopic, cacheId, prefs);
+    }
+  }
+
+  /// Filters out duplicates from both memory cache and Firebase persistence
+  List<MemoModelTopic> _filterDuplicates(List<MemoModelTopic> topics) {
+    final uniqueTopics = <MemoModelTopic>[];
+    final duplicateIds = <String>[];
+
+    for (final topic in topics) {
+      final topicUrlId = topic.url!;
+      // if (topicUrlId.isEmpty) {
+      //   print("Topic has empty ID, skipping");
+      //   continue;
+      // }
+
+      // final sanitizedId = sanitizeFirestoreId(topicUrlId);
+      final sanitizedId = topicUrlId;
+
+      // Check memory cache first
+      // if (_batchQueue.any((t) => sanitizeFirestoreId(t.id) == sanitizedId)) {
+      if (_batchQueue.any((t) => t.url! == sanitizedId)) {
+        duplicateIds.add(topicUrlId);
+        continue;
+      }
+
+      // Check persisted cache
+      if (_isTopicAlreadyPersisted(sanitizedId)) {
+        duplicateIds.add(topicUrlId);
+        continue;
+      }
+
+      uniqueTopics.add(topic);
+    }
+
+    if (duplicateIds.isNotEmpty) {
+      if (kDebugMode) print("Filtered out ${duplicateIds.length} duplicate topics: ${duplicateIds.join(', ')}");
+    }
+
+    return uniqueTopics;
+  }
+
+  void _addToBatchQueue(List<MemoModelTopic> topics) {
+    for (final topic in topics) {
+      _batchQueue.add(topic);
+    }
+    print("Added ${topics.length} topics to batch queue. Queue size: ${_batchQueue.length}");
+  }
+
+  void _startOrResetTimer(keyTopic, cacheId, prefs) {
+    _cancelTimer();
+
+    _batchTimer = Timer(_batchTimeout, () {
+      print("Topic batch timeout reached after ${_batchTimeout.inMinutes} minutes");
+      if (_batchQueue.isNotEmpty) {
+        _processBatch(keyTopic, cacheId, prefs);
+      } else {
+        _executeCallbackIfNeeded(true, 0, null);
+      }
+    });
+
+    // print("Topic batch timer started/reset (${_batchTimeout.inMinutes} minutes)");
+  }
+
+  void _cancelTimer() {
+    _batchTimer?.cancel();
+    _batchTimer = null;
+  }
+
+  Future<void> _processBatch(keyTopic, cacheId, prefs) async {
+    if (_batchQueue.isEmpty) {
+      print("Topic batch queue is empty, nothing to process");
+      _executeCallbackIfNeeded(true, 0, null);
+      return;
+    }
+
+    _cancelTimer();
+
+    final topicsToProcess = _batchQueue.toList();
+    _batchQueue.clear();
+
+    print("Processing topic batch of ${topicsToProcess.length} topics...");
+
+    try {
+      final batch = _firestore.batch();
+      final failedTopicIds = <String>[];
+      int successfulSaves = 0;
+
+      for (final topic in topicsToProcess) {
+        final topicId = topic.url!;
+        // if (topicId.isEmpty) {
+        //   print("Skipping topic with empty ID");
+        //   failedTopicIds.add('empty_id_${topicsToProcess.indexOf(topic)}');
+        //   continue;
+        // }
+
+        try {
+          final String safeTopicId = sanitizeFirestoreId(topicId);
+          // final String safeTopicId = topicId;
+          final docRef = _firestore.collection(_collectionName).doc(safeTopicId);
+          batch.set(docRef, topic.toJson(), SetOptions(merge: true));
+          successfulSaves++;
+        } catch (e) {
+          Sentry.captureException(e);
+          print("Error adding topic $topicId to batch: $e");
+          failedTopicIds.add(topicId);
+        }
+      }
+
+      if (successfulSaves > 0) {
+        await batch.commit();
+        print("✅ Topic batch commit successful! Saved $successfulSaves topics in 1 write operation");
+        // ✅ NEW: Update the topic list with successfully processed topics
+        final successfulTopics = topicsToProcess.where((t) => !failedTopicIds.contains(t.url)).toList();
+        // final successfulTopics = topicsToProcess.where((t) => t.id.isNotEmpty && !failedTopicIds.contains(t.id)).toList();
+        await _updateTopicListWithNewIds(successfulTopics);
+        // Add successful topics to persistence cache
+        for (final topic in topicsToProcess) {
+          final topicId = topic.url!;
+          // final topicId = topic.id;
+          if (topicId.isNotEmpty && !failedTopicIds.contains(topicId)) {
+            _addToPersistedCache(topicId);
+            // _addToPersistedCache(sanitizeFirestoreId(topicId));
+          }
+
+          // Save the updated post count to SharedPreferences
+          final topicKey = "$keyTopic$cacheId${topic.url}";
+          await prefs.setString(topicKey, topic.postCount.toString());
+        }
+      } else {
+        print("❌ No topics were successfully added to the batch");
+      }
+
+      _executeCallbackIfNeeded(true, successfulSaves, failedTopicIds.isNotEmpty ? failedTopicIds : null);
+    } catch (e) {
+      Sentry.captureException(e);
+      print("❌ Topic batch commit failed: $e");
+
+      final failedIds = topicsToProcess.where((t) => t.url!.isNotEmpty).map((t) => t.url!).toList();
+      // final failedIds = topicsToProcess.where((t) => t.id.isNotEmpty).map((t) => t.id).toList();
+      _executeCallbackIfNeeded(false, 0, failedIds.isNotEmpty ? failedIds : null);
+    }
+  }
+
+  void _executeCallbackIfNeeded(bool success, int processedCount, List<String>? failedTopicIds) {
+    final callback = _currentOnFinishCallback;
+    if (callback != null) {
+      callback(success, processedCount, failedTopicIds);
+      _currentOnFinishCallback = null;
+    }
+  }
+
+  String sanitizeFirestoreId(String id) {
+    return id.replaceAll('/', '__').replaceAll('.', '__dot__').replaceAll(r'\', '__backslash__');
+  }
+
+  String desanitizeFirestoreId(String firestoreId) {
+    return firestoreId.replaceAll('__', '/').replaceAll('.', '__dot__').replaceAll(r'\', '__backslash__');
+  }
+
+  Future<List<MemoModelTopic>> getAllTopics() async {
+    try {
+      QuerySnapshot querySnapshot = await _firestore.collection(_collectionName).get();
+
+      if (querySnapshot.docs.isEmpty) {
+        return [];
+      }
+      return querySnapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return MemoModelTopic.fromJson(data);
+        // return MemoModelTopic.fromJson(data)..id = doc.id;
+      }).toList();
+    } catch (e, s) {
+      Sentry.captureException(e);
+      print("Error fetching all topics: $e");
+      print(s);
+      return [];
+    }
+  }
+}
+
+==== END: lib/memo/firebase/topic_service.dart ====
+
+================================================================
+==== FILE [133/340]: lib/memo/firebase/user_admin.dart (8999 bytes)
+================================================================
+// lib/admin/admin_user.dart
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/memo/firebase/user_service.dart';
+import 'package:mahakka/memo/model/memo_model_creator.dart';
+import 'package:mahakka/memo/model/memo_model_user.dart';
+import 'package:mahakka/repositories/creator_repository.dart';
+
+typedef CountChangedCallback = void Function(int count);
+
+class AdminUsersListPage extends ConsumerStatefulWidget {
+  final CountChangedCallback onCountChanged;
+
+  const AdminUsersListPage({super.key, required this.onCountChanged});
+
+  @override
+  ConsumerState<AdminUsersListPage> createState() => _AdminUsersListPageState();
+}
+
+class _AdminUsersListPageState extends ConsumerState<AdminUsersListPage> {
+  final UserService _userService = UserService();
+
+  Future<void> _deleteUser(BuildContext context, String userId) async {
+    final confirmDelete = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('Confirm Delete'),
+          content: Text('Are you sure you want to delete user with ID: $userId? This action cannot be undone.'),
+          actions: <Widget>[
+            TextButton(child: const Text('Cancel'), onPressed: () => Navigator.of(dialogContext).pop(false)),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              child: const Text('Delete'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmDelete == true) {
+      try {
+        await _userService.deleteUser(userId);
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('User $userId deleted successfully'), backgroundColor: Colors.green));
+        }
+      } catch (e) {
+        print("Error deleting user: $e");
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to delete user $userId: $e'), backgroundColor: Colors.red));
+        }
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<MemoModelUser>>(
+      stream: _userService.getAllUsersStream(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          widget.onCountChanged(0);
+          print("Error in StreamBuilder (Users): ${snapshot.error}");
+          return Center(child: Text('Error loading users: ${snapshot.error}'));
+        }
+        if (!snapshot.hasData || snapshot.data!.isEmpty) {
+          widget.onCountChanged(0);
+          return const Center(child: Text('No users found.'));
+        }
+
+        final List<MemoModelUser> users = snapshot.data!;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            widget.onCountChanged(users.length);
+          }
+        });
+
+        return ListView.builder(
+          itemCount: users.length,
+          itemBuilder: (context, index) {
+            final user = users[index];
+            return FutureBuilder<MemoModelCreator?>(
+              future: ref.read(creatorRepositoryProvider).getCreator(user.id),
+              builder: (context, creatorSnapshot) {
+                final creator = creatorSnapshot.data;
+
+                return Card(
+                  margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  elevation: 2,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Title row with avatar and main info
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            CircleAvatar(
+                              radius: 30,
+                              backgroundImage: creator?.profileImageAvatar().isNotEmpty == true
+                                  ? NetworkImage(creator!.profileImageAvatar()) as ImageProvider
+                                  : const AssetImage("assets/images/default_profile.png"),
+                              onBackgroundImageError: (exception, stackTrace) {
+                                print("Error loading creator avatar for ${user.id}: $exception");
+                              },
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text("${index + 1}. User ID: ${user.id}", style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                  _buildPropertyRow('Creator Name:', creator?.name ?? 'N/A', maxLines: 1),
+                                  _buildPropertyRow('Profile Text:', creator?.profileText ?? 'N/A', maxLines: 2),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: Icon(Icons.delete, color: Colors.red[700]),
+                              tooltip: 'Delete User',
+                              onPressed: () => _deleteUser(context, user.id),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        const Divider(height: 1, thickness: 1),
+                        const SizedBox(height: 12),
+
+                        // Section for all available user fields
+                        const Text(
+                          'User Data',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.grey),
+                        ),
+                        // _buildPropertyRow('Mnemonic:', user.mnemonic ?? 'N/A'),
+                        _buildPropertyRow('Is Authenticated:', user.hasInit.toString()),
+                        // _buildPropertyRow('Legacy WIF:', user.wifLegacy ?? 'N/A'),
+                        _buildPropertyRow('Legacy Address:', user.legacyAddressMemoBch),
+                        _buildPropertyRow('CashToken Address:', user.bchAddressCashtokenAware),
+                        // _buildPropertyRow('Balance (BCH):', user.balanceBchDevPath145),
+                        // _buildPropertyRow('Balance (Tokens):', user.balanceCashtokensDevPath145),
+                        // _buildPropertyRow('Balance (Memo BCH):', user.balanceBchDevPath0Memo),
+                        _buildPropertyRow('Tip Amount:', user.tipAmount.toString()),
+
+                        const SizedBox(height: 12),
+                        const Divider(height: 1, thickness: 1),
+                        const SizedBox(height: 12),
+
+                        // Section for all available creator fields
+                        const Text(
+                          'Creator Data',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.grey),
+                        ),
+                        _buildPropertyRow('Followers:', creator?.followerCount.toString() ?? 'N/A'),
+                        // _buildPropertyRow('Posts:', creator?.posts?.toString() ?? 'N/A'),
+                        _buildPropertyRow('Actions:', creator?.actions.toString() ?? 'N/A'),
+                        // _buildPropertyRow('Imgur URL:', creator?.profileImgurUrl ?? 'N/A', maxLines: 1),
+                        // _buildPropertyRow('YouTube URL:', creator?.profileYoutubeId ?? 'N/A', maxLines: 1),
+                        _buildPropertyRow('Timestamp:', creator?.created.toString() ?? 'N/A'),
+                        _buildPropertyRow('Has Registered:', creator?.hasRegisteredAsUserFixed.toString() ?? 'N/A'),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildPropertyRow(String label, String? value, {int? maxLines}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2.0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              value ?? 'N/A',
+              maxLines: maxLines,
+              overflow: maxLines != null ? TextOverflow.ellipsis : null,
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+==== END: lib/memo/firebase/user_admin.dart ====
+
+================================================================
+==== FILE [134/340]: lib/memo/firebase/user_service.dart (2223 bytes)
+================================================================
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:mahakka/memo/model/memo_model_user.dart';
+
+import '../../config.dart';
+
+class UserService {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  static const String _usersCollection = FirestoreCollections.user;
+
+  Future<void> saveUser(MemoModelUser user) async {
+    try {
+      final DocumentReference docRef = _firestore.collection(_usersCollection).doc(user.id);
+      await docRef.set(user.toJson(), SetOptions(merge: true));
+      print("UserService: User ${user.id} saved successfully to Firestore.");
+    } catch (e) {
+      print("UserService: Error saving user ${user.id} to Firestore: $e");
+      rethrow;
+    }
+  }
+
+  Future<void> deleteUser(String userId) async {
+    try {
+      await _firestore.collection(_usersCollection).doc(userId).delete();
+      print("UserService: User ${userId} deleted successfully from Firestore.");
+    } catch (e) {
+      print("UserService: Error deleting user ${userId} from Firestore: $e");
+      rethrow;
+    }
+  }
+
+  Future<MemoModelUser?> getUserOnce(String userId) async {
+    try {
+      final DocumentReference docRef = _firestore.collection(_usersCollection).doc(userId);
+      final DocumentSnapshot snapshot = await docRef.get();
+
+      if (snapshot.exists && snapshot.data() != null) {
+        return MemoModelUser.fromJson(snapshot.data()! as Map<String, dynamic>);
+      } else {
+        return null;
+      }
+    } catch (e) {
+      print("UserService: Error fetching user $userId once: $e");
+      return null;
+    }
+  }
+
+  Stream<List<MemoModelUser>> getAllUsersStream() {
+    try {
+      final CollectionReference colRef = _firestore.collection(_usersCollection);
+      return colRef
+          .snapshots()
+          .map((querySnapshot) {
+            return querySnapshot.docs.map((doc) {
+              return MemoModelUser.fromJson(doc.data()! as Map<String, dynamic>);
+            }).toList();
+          })
+          .handleError((error) {
+            print("UserService: Error in all users stream: $error");
+            return [];
+          });
+    } catch (e) {
+      print("UserService: Error getting all users stream: $e");
+      return Stream.value([]);
+    }
+  }
+}
+
+==== END: lib/memo/firebase/user_service.dart ====
+
+================================================================
+==== FILE [135/340]: lib/memo/isar/cached_translation_db.dart (1478 bytes)
+================================================================
+// models/cached_translation_db.dart
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:isar_community/isar.dart';
+
+part 'cached_translation_db.g.dart';
+
+// Helper function to generate a hash key for cache
+String shaCacheKey(String text, String targetLang, String salt) {
+  final key = '$text|$targetLang|$salt';
+  final bytes = utf8.encode(key);
+  final digest = sha256.convert(bytes);
+  return digest.toString();
+}
+
+@Collection()
+class CachedTranslationDb {
+  Id id = Isar.autoIncrement; // Fast FIFO with primary key sort
+
+  @Index(unique: true) // Fast lookups by cacheKey
+  late String cacheKey;
+
+  late String postId;
+  late String languageCode;
+  late String translatedText;
+
+  CachedTranslationDb();
+
+  // Factory constructor that generates the cacheKey
+  factory CachedTranslationDb.fromTranslation(String postId, String languageCode, String translatedText) {
+    return CachedTranslationDb()
+      ..cacheKey = CachedTranslationDb.generateCacheKey(postId, languageCode)
+      ..postId = postId
+      ..languageCode = languageCode
+      ..translatedText = translatedText;
+  }
+
+  // Public static method to generate cache key
+  static String generateCacheKey(String key, String languageCode) {
+    String salt = "u3efjr";
+    return key.length > 60 ? shaCacheKey(key, languageCode, salt) : '$key|$languageCode|$salt';
+  }
+
+  @override
+  String toString() {
+    return 'CachedTranslationDb(id: $id, postId: $postId, lang: $languageCode)';
+  }
+}
+
+==== END: lib/memo/isar/cached_translation_db.dart ====
+
+================================================================
+==== FILE [136/340]: lib/memo/isar/cached_translation_db.g.dart (34629 bytes)
+================================================================
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'cached_translation_db.dart';
+
+// **************************************************************************
+// IsarCollectionGenerator
+// **************************************************************************
+
+// coverage:ignore-file
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types, experimental_member_use
+
+extension GetCachedTranslationDbCollection on Isar {
+  IsarCollection<CachedTranslationDb> get cachedTranslationDbs =>
+      this.collection();
+}
+
+const CachedTranslationDbSchema = CollectionSchema(
+  name: r'CachedTranslationDb',
+  id: 3702366925611836459,
+  properties: {
+    r'cacheKey': PropertySchema(
+      id: 0,
+      name: r'cacheKey',
+      type: IsarType.string,
+    ),
+    r'languageCode': PropertySchema(
+      id: 1,
+      name: r'languageCode',
+      type: IsarType.string,
+    ),
+    r'postId': PropertySchema(id: 2, name: r'postId', type: IsarType.string),
+    r'translatedText': PropertySchema(
+      id: 3,
+      name: r'translatedText',
+      type: IsarType.string,
+    ),
+  },
+
+  estimateSize: _cachedTranslationDbEstimateSize,
+  serialize: _cachedTranslationDbSerialize,
+  deserialize: _cachedTranslationDbDeserialize,
+  deserializeProp: _cachedTranslationDbDeserializeProp,
+  idName: r'id',
+  indexes: {
+    r'cacheKey': IndexSchema(
+      id: 5885332021012296610,
+      name: r'cacheKey',
+      unique: true,
+      replace: false,
+      properties: [
+        IndexPropertySchema(
+          name: r'cacheKey',
+          type: IndexType.hash,
+          caseSensitive: true,
+        ),
+      ],
+    ),
+  },
+  links: {},
+  embeddedSchemas: {},
+
+  getId: _cachedTranslationDbGetId,
+  getLinks: _cachedTranslationDbGetLinks,
+  attach: _cachedTranslationDbAttach,
+  version: '3.4.1',
+);
+
+int _cachedTranslationDbEstimateSize(
+  CachedTranslationDb object,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  var bytesCount = offsets.last;
+  bytesCount += 3 + object.cacheKey.length * 3;
+  bytesCount += 3 + object.languageCode.length * 3;
+  bytesCount += 3 + object.postId.length * 3;
+  bytesCount += 3 + object.translatedText.length * 3;
+  return bytesCount;
+}
+
+void _cachedTranslationDbSerialize(
+  CachedTranslationDb object,
+  IsarWriter writer,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  writer.writeString(offsets[0], object.cacheKey);
+  writer.writeString(offsets[1], object.languageCode);
+  writer.writeString(offsets[2], object.postId);
+  writer.writeString(offsets[3], object.translatedText);
+}
+
+CachedTranslationDb _cachedTranslationDbDeserialize(
+  Id id,
+  IsarReader reader,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  final object = CachedTranslationDb();
+  object.cacheKey = reader.readString(offsets[0]);
+  object.id = id;
+  object.languageCode = reader.readString(offsets[1]);
+  object.postId = reader.readString(offsets[2]);
+  object.translatedText = reader.readString(offsets[3]);
+  return object;
+}
+
+P _cachedTranslationDbDeserializeProp<P>(
+  IsarReader reader,
+  int propertyId,
+  int offset,
+  Map<Type, List<int>> allOffsets,
+) {
+  switch (propertyId) {
+    case 0:
+      return (reader.readString(offset)) as P;
+    case 1:
+      return (reader.readString(offset)) as P;
+    case 2:
+      return (reader.readString(offset)) as P;
+    case 3:
+      return (reader.readString(offset)) as P;
+    default:
+      throw IsarError('Unknown property with id $propertyId');
+  }
+}
+
+Id _cachedTranslationDbGetId(CachedTranslationDb object) {
+  return object.id;
+}
+
+List<IsarLinkBase<dynamic>> _cachedTranslationDbGetLinks(
+  CachedTranslationDb object,
+) {
+  return [];
+}
+
+void _cachedTranslationDbAttach(
+  IsarCollection<dynamic> col,
+  Id id,
+  CachedTranslationDb object,
+) {
+  object.id = id;
+}
+
+extension CachedTranslationDbByIndex on IsarCollection<CachedTranslationDb> {
+  Future<CachedTranslationDb?> getByCacheKey(String cacheKey) {
+    return getByIndex(r'cacheKey', [cacheKey]);
+  }
+
+  CachedTranslationDb? getByCacheKeySync(String cacheKey) {
+    return getByIndexSync(r'cacheKey', [cacheKey]);
+  }
+
+  Future<bool> deleteByCacheKey(String cacheKey) {
+    return deleteByIndex(r'cacheKey', [cacheKey]);
+  }
+
+  bool deleteByCacheKeySync(String cacheKey) {
+    return deleteByIndexSync(r'cacheKey', [cacheKey]);
+  }
+
+  Future<List<CachedTranslationDb?>> getAllByCacheKey(
+    List<String> cacheKeyValues,
+  ) {
+    final values = cacheKeyValues.map((e) => [e]).toList();
+    return getAllByIndex(r'cacheKey', values);
+  }
+
+  List<CachedTranslationDb?> getAllByCacheKeySync(List<String> cacheKeyValues) {
+    final values = cacheKeyValues.map((e) => [e]).toList();
+    return getAllByIndexSync(r'cacheKey', values);
+  }
+
+  Future<int> deleteAllByCacheKey(List<String> cacheKeyValues) {
+    final values = cacheKeyValues.map((e) => [e]).toList();
+    return deleteAllByIndex(r'cacheKey', values);
+  }
+
+  int deleteAllByCacheKeySync(List<String> cacheKeyValues) {
+    final values = cacheKeyValues.map((e) => [e]).toList();
+    return deleteAllByIndexSync(r'cacheKey', values);
+  }
+
+  Future<Id> putByCacheKey(CachedTranslationDb object) {
+    return putByIndex(r'cacheKey', object);
+  }
+
+  Id putByCacheKeySync(CachedTranslationDb object, {bool saveLinks = true}) {
+    return putByIndexSync(r'cacheKey', object, saveLinks: saveLinks);
+  }
+
+  Future<List<Id>> putAllByCacheKey(List<CachedTranslationDb> objects) {
+    return putAllByIndex(r'cacheKey', objects);
+  }
+
+  List<Id> putAllByCacheKeySync(
+    List<CachedTranslationDb> objects, {
+    bool saveLinks = true,
+  }) {
+    return putAllByIndexSync(r'cacheKey', objects, saveLinks: saveLinks);
+  }
+}
+
+extension CachedTranslationDbQueryWhereSort
+    on QueryBuilder<CachedTranslationDb, CachedTranslationDb, QWhere> {
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterWhere> anyId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(const IdWhereClause.any());
+    });
+  }
+}
+
+extension CachedTranslationDbQueryWhere
+    on QueryBuilder<CachedTranslationDb, CachedTranslationDb, QWhereClause> {
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterWhereClause>
+  idEqualTo(Id id) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(IdWhereClause.between(lower: id, upper: id));
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterWhereClause>
+  idNotEqualTo(Id id) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(
+              IdWhereClause.lessThan(upper: id, includeUpper: false),
+            )
+            .addWhereClause(
+              IdWhereClause.greaterThan(lower: id, includeLower: false),
+            );
+      } else {
+        return query
+            .addWhereClause(
+              IdWhereClause.greaterThan(lower: id, includeLower: false),
+            )
+            .addWhereClause(
+              IdWhereClause.lessThan(upper: id, includeUpper: false),
+            );
+      }
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterWhereClause>
+  idGreaterThan(Id id, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.greaterThan(lower: id, includeLower: include),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterWhereClause>
+  idLessThan(Id id, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.lessThan(upper: id, includeUpper: include),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterWhereClause>
+  idBetween(
+    Id lowerId,
+    Id upperId, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.between(
+          lower: lowerId,
+          includeLower: includeLower,
+          upper: upperId,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterWhereClause>
+  cacheKeyEqualTo(String cacheKey) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.equalTo(indexName: r'cacheKey', value: [cacheKey]),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterWhereClause>
+  cacheKeyNotEqualTo(String cacheKey) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'cacheKey',
+                lower: [],
+                upper: [cacheKey],
+                includeUpper: false,
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'cacheKey',
+                lower: [cacheKey],
+                includeLower: false,
+                upper: [],
+              ),
+            );
+      } else {
+        return query
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'cacheKey',
+                lower: [cacheKey],
+                includeLower: false,
+                upper: [],
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'cacheKey',
+                lower: [],
+                upper: [cacheKey],
+                includeUpper: false,
+              ),
+            );
+      }
+    });
+  }
+}
+
+extension CachedTranslationDbQueryFilter
+    on
+        QueryBuilder<
+          CachedTranslationDb,
+          CachedTranslationDb,
+          QFilterCondition
+        > {
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  cacheKeyEqualTo(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'cacheKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  cacheKeyGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'cacheKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  cacheKeyLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'cacheKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  cacheKeyBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'cacheKey',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  cacheKeyStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'cacheKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  cacheKeyEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'cacheKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  cacheKeyContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'cacheKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  cacheKeyMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'cacheKey',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  cacheKeyIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'cacheKey', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  cacheKeyIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'cacheKey', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  idEqualTo(Id value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'id', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  idGreaterThan(Id value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  idLessThan(Id value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  idBetween(
+    Id lower,
+    Id upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'id',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  languageCodeEqualTo(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'languageCode',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  languageCodeGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'languageCode',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  languageCodeLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'languageCode',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  languageCodeBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'languageCode',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  languageCodeStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'languageCode',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  languageCodeEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'languageCode',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  languageCodeContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'languageCode',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  languageCodeMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'languageCode',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  languageCodeIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'languageCode', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  languageCodeIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'languageCode', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  postIdEqualTo(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'postId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  postIdGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'postId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  postIdLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'postId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  postIdBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'postId',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  postIdStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'postId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  postIdEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'postId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  postIdContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'postId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  postIdMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'postId',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  postIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'postId', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  postIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'postId', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  translatedTextEqualTo(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'translatedText',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  translatedTextGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'translatedText',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  translatedTextLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'translatedText',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  translatedTextBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'translatedText',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  translatedTextStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'translatedText',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  translatedTextEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'translatedText',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  translatedTextContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'translatedText',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  translatedTextMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'translatedText',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  translatedTextIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'translatedText', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterFilterCondition>
+  translatedTextIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'translatedText', value: ''),
+      );
+    });
+  }
+}
+
+extension CachedTranslationDbQueryObject
+    on
+        QueryBuilder<
+          CachedTranslationDb,
+          CachedTranslationDb,
+          QFilterCondition
+        > {}
+
+extension CachedTranslationDbQueryLinks
+    on
+        QueryBuilder<
+          CachedTranslationDb,
+          CachedTranslationDb,
+          QFilterCondition
+        > {}
+
+extension CachedTranslationDbQuerySortBy
+    on QueryBuilder<CachedTranslationDb, CachedTranslationDb, QSortBy> {
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  sortByCacheKey() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'cacheKey', Sort.asc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  sortByCacheKeyDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'cacheKey', Sort.desc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  sortByLanguageCode() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'languageCode', Sort.asc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  sortByLanguageCodeDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'languageCode', Sort.desc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  sortByPostId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'postId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  sortByPostIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'postId', Sort.desc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  sortByTranslatedText() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'translatedText', Sort.asc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  sortByTranslatedTextDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'translatedText', Sort.desc);
+    });
+  }
+}
+
+extension CachedTranslationDbQuerySortThenBy
+    on QueryBuilder<CachedTranslationDb, CachedTranslationDb, QSortThenBy> {
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  thenByCacheKey() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'cacheKey', Sort.asc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  thenByCacheKeyDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'cacheKey', Sort.desc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  thenById() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  thenByIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'id', Sort.desc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  thenByLanguageCode() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'languageCode', Sort.asc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  thenByLanguageCodeDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'languageCode', Sort.desc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  thenByPostId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'postId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  thenByPostIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'postId', Sort.desc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  thenByTranslatedText() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'translatedText', Sort.asc);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QAfterSortBy>
+  thenByTranslatedTextDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'translatedText', Sort.desc);
+    });
+  }
+}
+
+extension CachedTranslationDbQueryWhereDistinct
+    on QueryBuilder<CachedTranslationDb, CachedTranslationDb, QDistinct> {
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QDistinct>
+  distinctByCacheKey({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'cacheKey', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QDistinct>
+  distinctByLanguageCode({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'languageCode', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QDistinct>
+  distinctByPostId({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'postId', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, CachedTranslationDb, QDistinct>
+  distinctByTranslatedText({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(
+        r'translatedText',
+        caseSensitive: caseSensitive,
+      );
+    });
+  }
+}
+
+extension CachedTranslationDbQueryProperty
+    on QueryBuilder<CachedTranslationDb, CachedTranslationDb, QQueryProperty> {
+  QueryBuilder<CachedTranslationDb, int, QQueryOperations> idProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'id');
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, String, QQueryOperations>
+  cacheKeyProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'cacheKey');
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, String, QQueryOperations>
+  languageCodeProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'languageCode');
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, String, QQueryOperations> postIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'postId');
+    });
+  }
+
+  QueryBuilder<CachedTranslationDb, String, QQueryOperations>
+  translatedTextProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'translatedText');
+    });
+  }
+}
+
+==== END: lib/memo/isar/cached_translation_db.g.dart ====
+
+================================================================
+==== FILE [137/340]: lib/memo/isar/isar_shared_preferences.dart (5887 bytes)
+================================================================
+// lib/storage/isar_shared_preferences.dart
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:isar_community/isar.dart';
+
+import 'isar_shared_preferences_model.dart';
+
+class IsarSharedPreferences {
+  static Isar? _isar;
+  static final Map<String, dynamic> _memoryCache = {};
+  static bool _isInitialized = false;
+  static final Completer<void> _initCompleter = Completer<void>();
+
+  /// Initialize Isar database
+  static Future<void> initialize({required Isar isar}) async {
+    if (_isInitialized) return;
+
+    try {
+      _isar = isar;
+
+      // Preload all preferences into memory cache for fast access
+      final allPrefs = await _isar!.isarPreferences.where().findAll();
+      for (final pref in allPrefs) {
+        _memoryCache[pref.key] = _deserializeValue(pref);
+      }
+
+      _isInitialized = true;
+      _initCompleter.complete();
+      if (kDebugMode) {
+        print('🗄️ IsarSharedPreferences initialized with ${_memoryCache.length} entries');
+      }
+    } catch (e) {
+      _initCompleter.completeError(e);
+      rethrow;
+    }
+  }
+
+  /// Ensure Isar is initialized
+  static Future<void> _ensureInitialized() async {
+    if (!_isInitialized) {
+      await _initCompleter.future;
+    }
+  }
+
+  /// Get an instance (mimics SharedPreferences.getInstance())
+  static Future<IsarSharedPreferences> getInstance() async {
+    await _ensureInitialized();
+    return IsarSharedPreferences._();
+  }
+
+  IsarSharedPreferences._();
+
+  // Original SharedPreferences interface methods
+
+  Set<String> getKeys() => _memoryCache.keys.toSet();
+
+  dynamic get(String key) => _memoryCache[key];
+
+  bool? getBool(String key) => _memoryCache[key] as bool?;
+
+  int? getInt(String key) => _memoryCache[key] as int?;
+
+  double? getDouble(String key) => _memoryCache[key] as double?;
+
+  String? getString(String key) => _memoryCache[key] as String?;
+
+  bool containsKey(String key) => _memoryCache.containsKey(key);
+
+  List<String>? getStringList(String key) {
+    final value = _memoryCache[key];
+    return value is List<String> ? List<String>.from(value) : null;
+  }
+
+  // Write methods with Isar persistence
+  Future<bool> setBool(String key, bool value) async {
+    await _ensureInitialized();
+    return _setValue(key, value, boolValue: value);
+  }
+
+  Future<bool> setInt(String key, int value) async {
+    await _ensureInitialized();
+    return _setValue(key, value, intValue: value);
+  }
+
+  Future<bool> setDouble(String key, double value) async {
+    await _ensureInitialized();
+    return _setValue(key, value, doubleValue: value);
+  }
+
+  Future<bool> setString(String key, String value) async {
+    await _ensureInitialized();
+    return _setValue(key, value);
+  }
+
+  Future<bool> setStringList(String key, List<String> value) async {
+    await _ensureInitialized();
+    return _setValue(key, value.toString(), stringListValue: value);
+  }
+
+  Future<bool> remove(String key) async {
+    await _ensureInitialized();
+
+    try {
+      // Remove from Isar
+      await _isar!.writeTxn(() async {
+        await _isar!.isarPreferences.deleteByKey(key);
+      });
+
+      // Remove from memory cache
+      _memoryCache.remove(key);
+
+      return true;
+    } catch (e) {
+      if (kDebugMode) {
+        print('❌ Error removing key $key: $e');
+      }
+      return false;
+    }
+  }
+
+  Future<bool> commit() async {
+    // Isar auto-commits, so this is just for interface compatibility
+    return true;
+  }
+
+  Future<void> reload() async {
+    await _ensureInitialized();
+
+    // Clear cache and reload from Isar
+    _memoryCache.clear();
+    final allPrefs = await _isar!.isarPreferences.where().findAll();
+    for (final pref in allPrefs) {
+      _memoryCache[pref.key] = _deserializeValue(pref);
+    }
+  }
+
+  // Internal helper methods
+  Future<bool> _setValue(
+    String key,
+    dynamic value, {
+    bool? boolValue,
+    int? intValue,
+    double? doubleValue,
+    List<String>? stringListValue,
+  }) async {
+    try {
+      final pref = IsarPreference(
+        key: key,
+        value: value.toString(),
+        intValue: intValue,
+        doubleValue: doubleValue,
+        boolValue: boolValue,
+        stringListValue: stringListValue,
+        timestamp: DateTime.now().millisecondsSinceEpoch,
+      );
+
+      await _isar!.writeTxn(() async {
+        await _isar!.isarPreferences.putByKey(pref);
+      });
+
+      // Update memory cache
+      _memoryCache[key] = value;
+
+      return true;
+    } catch (e) {
+      if (kDebugMode) {
+        print('❌ Error setting key $key: $e');
+      }
+      return false;
+    }
+  }
+
+  static dynamic _deserializeValue(IsarPreference pref) {
+    if (pref.boolValue != null) return pref.boolValue;
+    if (pref.intValue != null) return pref.intValue;
+    if (pref.doubleValue != null) return pref.doubleValue;
+    if (pref.stringListValue != null) return pref.stringListValue;
+    return pref.value;
+  }
+
+  // Additional utility methods
+  Future<int> get entryCount async {
+    await _ensureInitialized();
+    return await _isar!.isarPreferences.count();
+  }
+
+  Future<void> clear() async {
+    await _ensureInitialized();
+
+    await _isar!.writeTxn(() async {
+      await _isar!.isarPreferences.clear();
+    });
+
+    _memoryCache.clear();
+  }
+
+  Future<void> close() async {
+    await _isar?.close();
+    _isInitialized = false;
+    _memoryCache.clear();
+  }
+}
+
+// Extension for backward compatibility
+extension IsarSharedPreferencesExtensions on IsarSharedPreferences {
+  // Alias methods to match exact SharedPreferences interface
+  Future<bool> setBool(String key, bool value) => setBool(key, value);
+  Future<bool> setInt(String key, int value) => setInt(key, value);
+  Future<bool> setDouble(String key, double value) => setDouble(key, value);
+  Future<bool> setString(String key, String value) => setString(key, value);
+  Future<bool> setStringList(String key, List<String> value) => setStringList(key, value);
+}
+
+==== END: lib/memo/isar/isar_shared_preferences.dart ====
+
+================================================================
+==== FILE [138/340]: lib/memo/isar/isar_shared_preferences_model.dart (591 bytes)
+================================================================
+// lib/storage/isar_preferences_model.dart
+import 'package:isar_community/isar.dart';
+
+part 'isar_shared_preferences_model.g.dart';
+
+@Collection()
+class IsarPreference {
+  Id id = Isar.autoIncrement;
+
+  @Index(unique: true)
+  late String key;
+
+  late String value;
+  late int? intValue;
+  late double? doubleValue;
+  late bool? boolValue;
+  late List<String>? stringListValue;
+  late int timestamp;
+
+  IsarPreference({
+    required this.key,
+    required this.value,
+    this.intValue,
+    this.doubleValue,
+    this.boolValue,
+    this.stringListValue,
+    required this.timestamp,
+  });
+}
+
+==== END: lib/memo/isar/isar_shared_preferences_model.dart ====
+
+================================================================

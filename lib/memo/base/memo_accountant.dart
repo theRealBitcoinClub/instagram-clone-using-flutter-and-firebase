@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-
+import 'package:mahakka/memo/api/graph_cash/post_popularity_fetcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mahakka/memo/base/memo_code.dart';
 import 'package:mahakka/memo/base/memo_publisher.dart';
@@ -13,7 +13,6 @@ import '../../ipfs/ipfs_pin_claim_service.dart';
 import '../../provider/electrum_provider.dart';
 import '../../provider/user_provider.dart';
 import '../../screens/add/add_post_providers.dart';
-import '../scraper/memo_post_scraper.dart';
 import 'memo_bitcoin_base.dart';
 
 enum MemoAccountType { tokens, bch, memo }
@@ -219,15 +218,49 @@ class MemoAccountant {
   }
 
   Future<MemoAccountantResponse> _executePublishLike(MemoModelPost post) async {
-    MemoModelPost? scrapedPost = await MemoPostScraper().fetchAndParsePost(post.id!, filterOn: false);
-    MemoAccountantResponse response = await _tryPublishLike(post, user.wifLegacy);
+    // Fetch the latest server-side state of the post from Graph.cash before
+    // updating the local cache, so the new score is
+    //   (server popularityScore + creator's share of this tip)
+    // rather than (possibly stale local score + creator's share of this tip).
+    //
+    // `popularityScore` is the *total satoshi amount* of tips received, not
+    // a like count. It can be any non-negative integer, not just +1.
+    final MemoModelPost? scrapedPost = await _fetchLatestPost(post.id!);
+    final MemoAccountantResponse response = await _tryPublishLike(post, user.wifLegacy);
 
     if (response == MemoAccountantResponse.yes) {
-      ref.read(popularityScoreCacheProvider).updatePopularityScore(post.id!, tipAmount: user.tipAmount, scrapedPost: scrapedPost);
+      ref.read(popularityScoreCacheProvider).updatePopularityScore(
+        post.id!,
+        tipAmount: user.tipAmount,
+        scrapedPost: scrapedPost,
+      );
     }
 
     return _memoAccountantResponse(response);
   }
+
+  /// Fetch the latest post state from Graph.cash.
+  ///
+  /// Returns null on any failure — the caller falls back to
+  /// `post.popularityScore` (same as the old scraper path when scraping
+  /// failed). On success, `popularityScore` is set to the sum of all
+  /// `Like.tip` amounts on the post, which is exactly what the old HTML
+  /// scraper read from the `.tip-button` text on memo.cash.
+  Future<MemoModelPost?> _fetchLatestPost(String postId) async {
+    final MemoModelPost? post = await const PostPopularityFetcher().fetch(postId);
+    return post;
+  }
+
+  // Future<MemoAccountantResponse> _executePublishLike(MemoModelPost post) async {
+  //   MemoModelPost? scrapedPost = await MemoPostScraper().fetchAndParsePost(post.id!, filterOn: false);
+  //   MemoAccountantResponse response = await _tryPublishLike(post, user.wifLegacy);
+  //
+  //   if (response == MemoAccountantResponse.yes) {
+  //     ref.read(popularityScoreCacheProvider).updatePopularityScore(post.id!, tipAmount: user.tipAmount, scrapedPost: scrapedPost);
+  //   }
+  //
+  //   return _memoAccountantResponse(response);
+  // }
 
   Future<MemoAccountantResponse> _executePublishReplyHashtags(MemoModelPost post, String text) async {
     return _publishToMemo(

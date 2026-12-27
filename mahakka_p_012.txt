@@ -1,0 +1,2392 @@
+MAHAKKA SOURCE BUNDLE
+generated: 2026-12-27T12:43:04Z
+files: 340
+repo: /var/tmp/mahakka
+
+
+================================================================
+
+### PART 12 of 23 — files 160 through 175 of 340 ###
+==== FILE [160/340]: lib/memo/model/memo_model_user.dart (9141 bytes)
+================================================================
+import 'package:bitcoin_base/bitcoin_base.dart';
+import 'package:json_annotation/json_annotation.dart';
+import 'package:mahakka/memo/base/memo_bitcoin_base.dart';
+import 'package:mahakka/memo/base/memo_verifier.dart';
+
+part 'memo_model_user.g.dart';
+
+@JsonEnum()
+enum TipReceiver {
+  creator('100% Creator', 0.0, 1.0),
+  // burn20Creator80('20% Burn, 80% Creator', 0.2, 0.8),
+  burn25Creator75('25% MKA, 75% Creator', 0.25, 0.75),
+  // burn40Creator60('40% Burn, 60% Creator', 0.4, 0.6),
+  both('50% MKA, 50% Creator', 0.5, 0.5),
+  // burn60Creator40('60% Burn, 40% Creator', 0.6, 0.4),
+  burn75Creator25('75% MKA, 25% Creator', 0.75, 0.25),
+  // burn80Creator20('80% Burn, 20% Creator', 0.8, 0.2),
+  app('100% MKA', 1.0, 0.0);
+
+  final String displayName;
+  final double burnPercentage;
+  final double creatorPercentage;
+
+  const TipReceiver(this.displayName, this.burnPercentage, this.creatorPercentage);
+
+  (int burnAmount, int creatorAmount) calculateAmounts(int totalAmount) {
+    return ((totalAmount * burnPercentage).round(), (totalAmount * creatorPercentage).round());
+  }
+
+  bool get isValidPercentages {
+    return (burnPercentage + creatorPercentage - 1.0).abs() < 0.0001;
+  }
+
+  String get percentagesString {
+    return '${(burnPercentage * 100).round()}% Burned, ${(creatorPercentage * 100).round()}% Creator';
+  }
+}
+
+@JsonEnum()
+enum TipAmount {
+  @JsonValue(4567)
+  survival(4567),
+  @JsonValue(7777)
+  nice(7777),
+  @JsonValue(9999)
+  fren(9999),
+  @JsonValue(12345)
+  wagmi(12345),
+  @JsonValue(21212)
+  moon(21212),
+  @JsonValue(42069)
+  sohigh(42069);
+
+  const TipAmount(this.value);
+  final int value;
+}
+
+@JsonSerializable()
+class MemoModelUser {
+  String get profileIdShort => id.substring(1, 5);
+  String id;
+  @JsonKey(name: 'bchAddressCashTokenAware')
+  String bchAddressCashtokenAware;
+  @JsonKey(name: 'legacyAddressMemoBch')
+  String legacyAddressMemoBch;
+  @JsonKey(name: 'legacyAddressMemoBchAsCashaddress')
+  String legacyAddressMemoBchAsCashaddress;
+
+  // Serialized fields - renamed for clarity but maintaining backwards compatibility
+  @JsonKey(name: 'tipReceiverSerialized')
+  TipReceiver tipReceiverSerialized;
+  @JsonKey(name: 'tipAmountSerialized')
+  TipAmount tipAmountSerialized;
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  TipAmount? temporaryTipAmount;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  TipReceiver? temporaryTipReceiver;
+
+  // Ignored fields
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  late ECPrivate pkBchCashtoken;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  late ECPrivate pkLegacy;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  String? mnemonic;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  late String wifBchCashtoken;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  late String wifLegacy;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  bool hasInit = false;
+
+  @JsonKey(defaultValue: [])
+  List<String> ipfsCids;
+
+  MemoModelUser({
+    required this.id,
+    required this.bchAddressCashtokenAware,
+    required this.legacyAddressMemoBch,
+    required this.legacyAddressMemoBchAsCashaddress,
+    required TipReceiver tipReceiver,
+    required TipAmount tipAmount,
+    List<String>? ipfsCids,
+  }) : tipReceiverSerialized = tipReceiver,
+       tipAmountSerialized = tipAmount,
+       ipfsCids = ipfsCids ?? [];
+
+  factory MemoModelUser.fromBackup({String? mnemonic, String? wif}) {
+    if (mnemonic == null && wif == null) {
+      throw ArgumentError('Either mnemonic or wif must be provided.');
+    }
+    if (mnemonic != null && wif != null) {
+      throw ArgumentError('Only one of mnemonic or wif can be provided.');
+    }
+    if (mnemonic != null) {
+      if (MemoVerifier(mnemonic).verifyMnemonic() != "success") {
+        throw ArgumentError('Invalid mnemonic.');
+      }
+    }
+
+    final pkLegacy = MemoBitcoinBase.createBip44PrivateKey(mnemonic: mnemonic, devPath: MemoBitcoinBase.derivationPathMemoBch, wif: wif);
+    final pkBchCashtoken = MemoBitcoinBase.createBip44PrivateKey(
+      mnemonic: mnemonic,
+      devPath: MemoBitcoinBase.derivationPathCashtoken,
+      wif: wif,
+    );
+
+    final p2pkhWt = P2pkhAddress.fromHash160(addrHash: pkBchCashtoken.getPublic().toHash160Hex(), type: P2pkhAddressType.p2pkhwt);
+    final bchCashtokenAware = p2pkhWt.toAddress(BitcoinCashNetwork.mainnet);
+    final legacyAddress = pkLegacy.getPublic().toAddress().toAddress(BitcoinNetwork.mainnet);
+    final legacyAddressAsCash = pkLegacy.getPublic().toAddress().toAddress(BitcoinCashNetwork.mainnet);
+    final userId = legacyAddress;
+
+    final user = MemoModelUser(
+      id: userId,
+      bchAddressCashtokenAware: bchCashtokenAware,
+      legacyAddressMemoBch: legacyAddress,
+      legacyAddressMemoBchAsCashaddress: legacyAddressAsCash,
+      tipReceiver: TipReceiver.both,
+      tipAmount: TipAmount.survival,
+      ipfsCids: [],
+    );
+
+    user.mnemonic = mnemonic;
+    user.pkLegacy = pkLegacy;
+    user.pkBchCashtoken = pkBchCashtoken;
+    user.wifLegacy = pkLegacy.toWif();
+    user.wifBchCashtoken = pkBchCashtoken.toWif();
+    user.hasInit = true;
+
+    return user;
+  }
+
+  factory MemoModelUser.fromJson(Map<String, dynamic> json) => _$MemoModelUserFromJson(json);
+
+  Map<String, dynamic> toJson() => _$MemoModelUserToJson(this);
+
+  String get profileIdMemoBch {
+    return legacyAddressMemoBch;
+  }
+
+  // Maintain backwards compatibility with existing getter names
+  int get tipAmount {
+    return temporaryTipAmount != null ? temporaryTipAmount!.value : tipAmountSerialized.value;
+  }
+
+  TipAmount get tipAmountEnum {
+    return temporaryTipAmount ?? tipAmountSerialized;
+  }
+
+  TipAmount get tipAmountEnumPersistent {
+    return tipAmountSerialized;
+  }
+
+  TipReceiver get tipReceiverPersistent {
+    return tipReceiverSerialized;
+  }
+
+  TipReceiver get tipReceiver {
+    return temporaryTipReceiver ?? tipReceiverSerialized;
+  }
+
+  MemoModelUser._({
+    required this.id,
+    required this.bchAddressCashtokenAware,
+    required this.legacyAddressMemoBch,
+    required this.legacyAddressMemoBchAsCashaddress,
+    required this.tipReceiverSerialized,
+    required this.tipAmountSerialized,
+    required this.mnemonic,
+    required this.pkBchCashtoken,
+    required this.pkLegacy,
+    required this.wifBchCashtoken,
+    required this.wifLegacy,
+    required this.hasInit,
+    required this.ipfsCids,
+  });
+
+  MemoModelUser copyWith({
+    String? id,
+    String? bchAddressCashtokenAware,
+    String? legacyAddressMemoBch,
+    String? legacyAddressMemoBchAsCashaddress,
+    TipReceiver? tipReceiver,
+    TipAmount? tipAmount,
+    TipAmount? temporaryTipAmount,
+    TipReceiver? temporaryTipReceiver,
+    ECPrivate? pkBchCashtoken,
+    ECPrivate? pkLegacy,
+    String? mnemonic,
+    String? wifBchCashtoken,
+    String? wifLegacy,
+    bool? hasInit,
+    List<String>? ipfsCids,
+  }) {
+    return MemoModelUser._(
+        id: id ?? this.id,
+        bchAddressCashtokenAware: bchAddressCashtokenAware ?? this.bchAddressCashtokenAware,
+        legacyAddressMemoBch: legacyAddressMemoBch ?? this.legacyAddressMemoBch,
+        legacyAddressMemoBchAsCashaddress: legacyAddressMemoBchAsCashaddress ?? this.legacyAddressMemoBchAsCashaddress,
+        tipReceiverSerialized: tipReceiver ?? this.tipReceiverSerialized,
+        tipAmountSerialized: tipAmount ?? this.tipAmountSerialized,
+        pkBchCashtoken: pkBchCashtoken ?? this.pkBchCashtoken,
+        pkLegacy: pkLegacy ?? this.pkLegacy,
+        mnemonic: mnemonic ?? this.mnemonic,
+        wifBchCashtoken: wifBchCashtoken ?? this.wifBchCashtoken,
+        wifLegacy: wifLegacy ?? this.wifLegacy,
+        hasInit: hasInit ?? this.hasInit,
+        ipfsCids: ipfsCids ?? List.from(this.ipfsCids),
+      )
+      ..temporaryTipAmount = temporaryTipAmount ?? this.temporaryTipAmount
+      ..temporaryTipReceiver = temporaryTipReceiver ?? this.temporaryTipReceiver;
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! MemoModelUser) return false;
+
+    return id == other.id &&
+        bchAddressCashtokenAware == other.bchAddressCashtokenAware &&
+        legacyAddressMemoBch == other.legacyAddressMemoBch &&
+        legacyAddressMemoBchAsCashaddress == other.legacyAddressMemoBchAsCashaddress &&
+        tipReceiverSerialized == other.tipReceiverSerialized &&
+        tipAmountSerialized == other.tipAmountSerialized &&
+        temporaryTipAmount == other.temporaryTipAmount &&
+        temporaryTipReceiver == other.temporaryTipReceiver &&
+        hasInit == other.hasInit &&
+        ipfsCids.length == other.ipfsCids.length &&
+        ipfsCids.every((url) => other.ipfsCids.contains(url));
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      id,
+      bchAddressCashtokenAware,
+      legacyAddressMemoBch,
+      legacyAddressMemoBchAsCashaddress,
+      tipReceiverSerialized,
+      tipAmountSerialized,
+      temporaryTipAmount,
+      temporaryTipReceiver,
+      hasInit,
+      Object.hashAll(ipfsCids),
+    );
+  }
+
+  void addIpfsCid(String contentId) {
+    if (!ipfsCids.contains(contentId)) {
+      ipfsCids.add(contentId);
+    }
+  }
+}
+
+==== END: lib/memo/model/memo_model_user.dart ====
+
+================================================================
+==== FILE [161/340]: lib/memo/model/memo_model_user.g.dart (2269 bytes)
+================================================================
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'memo_model_user.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+MemoModelUser _$MemoModelUserFromJson(Map<String, dynamic> json) =>
+    MemoModelUser(
+        id: json['id'] as String,
+        bchAddressCashtokenAware: json['bchAddressCashTokenAware'] as String,
+        legacyAddressMemoBch: json['legacyAddressMemoBch'] as String,
+        legacyAddressMemoBchAsCashaddress:
+            json['legacyAddressMemoBchAsCashaddress'] as String,
+        tipReceiver: $enumDecode(_$TipReceiverEnumMap, json['tipReceiver']),
+        tipAmount: $enumDecode(_$TipAmountEnumMap, json['tipAmount']),
+        ipfsCids:
+            (json['ipfsCids'] as List<dynamic>?)
+                ?.map((e) => e as String)
+                .toList() ??
+            [],
+      )
+      ..tipReceiverSerialized = $enumDecode(
+        _$TipReceiverEnumMap,
+        json['tipReceiverSerialized'],
+      )
+      ..tipAmountSerialized = $enumDecode(
+        _$TipAmountEnumMap,
+        json['tipAmountSerialized'],
+      );
+
+Map<String, dynamic> _$MemoModelUserToJson(MemoModelUser instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'bchAddressCashTokenAware': instance.bchAddressCashtokenAware,
+      'legacyAddressMemoBch': instance.legacyAddressMemoBch,
+      'legacyAddressMemoBchAsCashaddress':
+          instance.legacyAddressMemoBchAsCashaddress,
+      'tipReceiverSerialized':
+          _$TipReceiverEnumMap[instance.tipReceiverSerialized]!,
+      'tipAmountSerialized': _$TipAmountEnumMap[instance.tipAmountSerialized]!,
+      'ipfsCids': instance.ipfsCids,
+      'tipAmount': instance.tipAmount,
+      'tipReceiver': _$TipReceiverEnumMap[instance.tipReceiver]!,
+    };
+
+const _$TipReceiverEnumMap = {
+  TipReceiver.creator: 'creator',
+  TipReceiver.burn25Creator75: 'burn25Creator75',
+  TipReceiver.both: 'both',
+  TipReceiver.burn75Creator25: 'burn75Creator25',
+  TipReceiver.app: 'app',
+};
+
+const _$TipAmountEnumMap = {
+  TipAmount.survival: 4567,
+  TipAmount.nice: 7777,
+  TipAmount.fren: 9999,
+  TipAmount.wagmi: 12345,
+  TipAmount.moon: 21212,
+  TipAmount.sohigh: 42069,
+};
+
+==== END: lib/memo/model/memo_model_user.g.dart ====
+
+================================================================
+==== FILE [162/340]: lib/memo/model/memo_tip.dart (911 bytes)
+================================================================
+import 'package:bitcoin_base/bitcoin_base.dart';
+
+class MemoTip {
+  static const int dust = 777;
+  final String receiverAddress;
+  final int amountInSats;
+  final BasedUtxoNetwork network;
+
+  MemoTip(this.receiverAddress, this.amountInSats, {this.network = BitcoinNetwork.mainnet});
+
+  BigInt get amountAsBigInt {
+    return BigInt.from(amountInSats);
+  }
+
+  BitcoinCashAddress get cashtokenReceiverAsBchAddress {
+    return BitcoinCashAddress(receiverAddress);
+  }
+
+  BitcoinCashAddress get receiverAsBchAddress {
+    if (receiverAddress.startsWith("bitcoincash:")) {
+      return BitcoinCashAddress(receiverAddress);
+    }
+
+    P2pkhAddress legacy = P2pkhAddress.fromAddress(address: receiverAddress, network: network);
+    // String addr = legacyToBchAddress(addressProgram: legacy.addressProgram, network: network, type: P2pkhAddressType.p2pkh);
+    return BitcoinCashAddress.fromBaseAddress(legacy);
+  }
+}
+
+==== END: lib/memo/model/memo_tip.dart ====
+
+================================================================
+==== FILE [163/340]: lib/memo/scraper/brave_scraper_utils.dart (1482 bytes)
+================================================================
+// brave_scraper_utils.dart
+class BraveScraperUtils {
+  static const String braveUserAgent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+
+  // Common Brave headers to mimic browser behavior
+  static Map<String, String> getBraveHeaders({Map<String, String>? additionalCookies}) {
+    final headers = {
+      'User-Agent': braveUserAgent,
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+      'Accept-Language': 'en-US,en;q=0.5',
+      'Accept-Encoding': 'gzip, deflate',
+      'Connection': 'keep-alive',
+      'Upgrade-Insecure-Requests': '1',
+      'Sec-Fetch-Dest': 'document',
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Site': 'none',
+      'Sec-Fetch-User': '?1',
+      'Cache-Control': 'max-age=0',
+    };
+
+    // Add cookies if provided
+    if (additionalCookies != null && additionalCookies.isNotEmpty) {
+      final cookieString = additionalCookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
+      headers['Cookie'] = cookieString;
+    }
+
+    return headers;
+  }
+
+  // Example common cookies you might want to include
+  static Map<String, String> getCommonBraveCookies() {
+    return {
+      'wide': '1',
+      'YSC': 'browser-generated-value', // YouTube session cookie
+      'VISITOR_INFO1_LIVE': 'browser-generated-value', // YouTube
+      'PREF': 'f6=40000000', // YouTube preferences
+      // Add other common cookies as needed
+    };
+  }
+}
+
+==== END: lib/memo/scraper/brave_scraper_utils.dart ====
+
+================================================================
+==== FILE [164/340]: lib/memo/scraper/memo_creator_scraper.dart (4330 bytes)
+================================================================
+import 'dart:async';
+
+import 'package:mahakka/dart_web_scraper/common/enums.dart';
+import 'package:mahakka/dart_web_scraper/common/models/parser_model.dart';
+import 'package:mahakka/dart_web_scraper/common/models/scraper_config_model.dart';
+import 'package:mahakka/memo/api/graph_cash/graph_cash_client.dart';
+import 'package:mahakka/memo/api/graph_cash/graph_cash_error.dart';
+import 'package:mahakka/memo/api/graph_cash/graph_cash_logger.dart';
+import 'package:mahakka/memo/api/mappers/graph_profile_to_memo_model_creator.dart';
+import 'package:mahakka/memo/model/memo_model_creator.dart';
+import 'package:mahakka/memo/scraper/memo_scraper_utils.dart';
+
+class MemoCreatorScraper {
+  MemoCreatorScraper({
+    required GraphCashClient graphClient,
+    GraphCashLogger logger = const DevGraphCashLogger(),
+  })  : _graphClient = graphClient,
+        _logger = logger;
+
+  static const String _profileIdPrefix = 'profile/';
+  static const String _rootParserParent = '_root';
+
+  final GraphCashClient _graphClient;
+  final GraphCashLogger _logger;
+
+  ScraperConfig _buildCreatorsListConfig() => ScraperConfig(
+        parsers: [
+          Parser(
+            id: 'users',
+            parents: [_rootParserParent],
+            type: ParserType.element,
+            selectors: ['tr'],
+            multiple: true,
+          ),
+          Parser(
+            id: 'id',
+            parents: ['users'],
+            type: ParserType.attribute,
+            selectors: ['a::href'],
+          ),
+          Parser(
+            id: 'stats',
+            parents: ['users'],
+            type: ParserType.text,
+            selectors: ['td'],
+            multiple: true,
+          ),
+        ],
+      );
+
+  Future<List<MemoModelCreator>> fetchAndProcessCreators(
+    List<String> orderByCriteria,
+  ) async {
+    final all = <MemoModelCreator>[];
+    for (final order in orderByCriteria) {
+      _logger.info('Scraping creators ordered by: $order');
+      try {
+        final initial = await _fetchCreatorList(order);
+        if (initial.isEmpty) {
+          _logger.warning('No creators for order: $order');
+          continue;
+        }
+        final detailed = await Future.wait(
+          initial.map((c) => _safeFetchDetails(c)),
+        );
+        all.addAll(detailed.whereType<MemoModelCreator>());
+      } catch (e, s) {
+        _logger.error('Failed to process order: $order', e, s);
+      }
+    }
+    return all;
+  }
+
+  Future<MemoModelCreator?> _safeFetchDetails(MemoModelCreator c) async {
+    try {
+      return await fetchCreatorDetails(c);
+    } catch (e, s) {
+      _logger.error('Failed to load details for ${c.id}', e, s);
+      return null;
+    }
+  }
+
+  Future<List<MemoModelCreator>> _fetchCreatorList(String sortedBy) async {
+    final data = await MemoScraperUtil.createScraper(
+      'profiles$sortedBy',
+      _buildCreatorsListConfig(),
+    );
+    if (data.values.isEmpty) return [];
+    final rawItems = data.values.first;
+    if (rawItems is! List) return [];
+    final result = <MemoModelCreator>[];
+    for (final item in rawItems.whereType<Map<String, Object?>>()) {
+      final idRaw = item['id']?.toString();
+      if (idRaw == null || !idRaw.startsWith(_profileIdPrefix)) continue;
+      final id = idRaw.substring(_profileIdPrefix.length);
+      final statsRaw = item['stats'];
+      if (statsRaw is! List || statsRaw.any((s) => s is! String)) continue;
+      final stats = statsRaw.cast<String>();
+      if (stats.length < 5) continue;
+      int? parse(String v) => int.tryParse(v.replaceAll(',', ''));
+      result.add(MemoModelCreator(
+        id: id,
+        name: 'be fetched later',
+        followerCount: parse(stats[2]) ?? 0,
+        actions: parse(stats[1]) ?? 0,
+        created: stats[3],
+        lastActionDate: stats[4],
+      ));
+    }
+    return result;
+  }
+
+  Future<MemoModelCreator> fetchCreatorDetails(MemoModelCreator creator) async {
+    if (creator.id.isEmpty) return creator;
+
+    final List<Profile> profiles;
+    try {
+      profiles = await _graphClient.getProfiles([creator.id]);
+    } on GraphCashException catch (e, s) {
+      _logger.error('Graph.cash profile fetch failed for ${creator.id}', e, s);
+      return creator;
+    }
+
+    if (profiles.isEmpty) return creator;
+
+    return const GraphProfileToMemoModelCreator().map(
+      profiles.first,
+      existing: creator,
+    );
+  }
+}
+
+==== END: lib/memo/scraper/memo_creator_scraper.dart ====
+
+================================================================
+==== FILE [165/340]: lib/memo/scraper/memo_post_scraper.dart (16026 bytes)
+================================================================
+import 'dart:async'; // For potential future concurrency, though not strictly needed here yet
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:mahakka/dart_web_scraper/common/enums.dart';
+import 'package:mahakka/dart_web_scraper/common/models/parser_model.dart';
+import 'package:mahakka/dart_web_scraper/common/models/scraper_config_model.dart';
+import 'package:mahakka/memo/model/memo_model_creator.dart';
+import 'package:mahakka/memo/model/memo_model_post.dart';
+import 'package:mahakka/memo/scraper/memo_scraper_utils.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
+
+import '../../config_hide_on_feed_trigger.dart';
+import '../../memo_data_checker.dart';
+import '../../youtube_video_checker.dart';
+import '../api/memo_model_post_api.dart';
+import '../memo_reg_exp.dart';
+
+const scraperPageSize = 25;
+// Helper for logging - replace with your preferred logging solution
+void _logInfo(String message) => print('INFO: $message');
+void _logWarning(String message) => print('WARNING: $message');
+void _logError(String message, [dynamic error, StackTrace? stackTrace]) {
+  print('ERROR: $message');
+  if (error != null) {
+    print('  Error: $error');
+  }
+  if (stackTrace != null) {
+    print('  StackTrace: $stackTrace');
+  }
+}
+
+class MemoPostScraper {
+  // Renamed for clarity on its purpose
+  static const String _rootParserParent = "_root";
+  static const String _txHashPrefix = "post/";
+  static const int _profileUrlPrefixLength = 8; // Length of "profile/" is 8, adjust if prefix changes
+
+  // --- Configuration Method ---
+
+  ScraperConfig _buildPostsScraperConfig() {
+    return ScraperConfig(
+      parsers: [
+        Parser(id: "posts", parents: [_rootParserParent], type: ParserType.element, selectors: [".post"], multiple: true),
+        Parser(id: "msg", parents: ["posts"], type: ParserType.text, selectors: [".message"]),
+        Parser(id: "profileUrl", parents: ["posts"], type: ParserType.url, selectors: [".profile"]),
+        Parser(id: "age", parents: ["posts"], type: ParserType.text, selectors: [".time-ago"]),
+        Parser(id: "tipsInSatoshi", parents: ["posts"], type: ParserType.text, selectors: [".tip-button"]),
+        Parser(id: "created", parents: ["posts"], type: ParserType.attribute, selectors: [".time-ago::title"]),
+        Parser(id: "txhash", parents: ["posts"], type: ParserType.url, selectors: [".time-ago"]),
+        Parser(id: "creatorName", parents: ["posts"], type: ParserType.text, selectors: [".profile"]),
+        Parser(id: "imgur", parents: ["posts"], type: ParserType.attribute, selectors: [".imgur::href"]),
+        Parser(id: "reply", parents: ["posts"], type: ParserType.text, selectors: [".post-header"]),
+        Parser(id: "topic", parents: ["posts"], type: ParserType.text, selectors: [".topic-link"]),
+        Parser(
+          id: "topicLink",
+          parents: ["posts"],
+          type: ParserType.attribute,
+          selectors: [".topic-link::href"],
+        ), // Renamed for clarity from "topic-link"
+      ],
+    );
+  }
+
+  // --- Core Scraping Logic ---
+
+  /// Scrapes posts from a given URL with pagination.
+  Future<List<MemoModelPost>> scrapePostsPaginated({
+    required String baseUrl,
+    required int initialOffset,
+    required String cacheId,
+    int offsetStep = scraperPageSize,
+    bool useRawUrl = false,
+    int newPostCount = -1,
+    onSkipPost,
+  }) async {
+    final config = _buildPostsScraperConfig();
+    final List<MemoModelPost> allPosts = [];
+
+    _logInfo("Starting post scraping from URL: $baseUrl with initial offset: $initialOffset");
+
+    for (int currentOffset = initialOffset; currentOffset >= 0; currentOffset -= offsetStep) {
+      final String scrapeUrl = useRawUrl ? baseUrl : "$baseUrl?offset=$currentOffset&x=$cacheId";
+      final String apiUrl =
+          "https://beta-api.memo.cash/post/tag?tag=${baseUrl.split("/").last.split("?").first}&offset=$currentOffset&x=$cacheId";
+      _logInfo("Scraping posts scrapeUrl: $scrapeUrl");
+      _logInfo("Scraping posts apiUrl: $apiUrl");
+
+      Iterable<dynamic>? fetchedFromApiList;
+      Map<String, Object>? scrapedData;
+
+      if (cacheId.contains("most")) {
+        _logInfo("skipping api as it is most-scrape not recent");
+      } else {
+        try {
+          var response = await http.get(Uri.parse(apiUrl));
+          if (response.statusCode == 200) {
+            fetchedFromApiList = json.decode(response.body);
+          } else {
+            _logWarning("Api request response.statusCode != 200 $apiUrl, ${response.statusCode}, fallback to scraper");
+          }
+        } catch (e) {
+          _logError("Api request $apiUrl failed, fallback to scraper", e: e);
+        }
+      }
+
+      try {
+        if (fetchedFromApiList == null) scrapedData = await MemoScraperUtil.createScraper(scrapeUrl, config);
+      } catch (e) {
+        _logError("Scraping failed for $scrapeUrl", e: e);
+      }
+      _logInfo("success on api: ${fetchedFromApiList != null}, success on scrape: ${scrapedData != null}");
+
+      try {
+        final List<MemoModelPost> newPosts = await _parseScrapedPostData(
+          scrapedData: scrapedData,
+          skippedPostWasFiltered: onSkipPost,
+          newPostCount: newPostCount,
+          postListFromApiFetch: fetchedFromApiList,
+        );
+
+        if (newPosts.isNotEmpty) {
+          allPosts.addAll(newPosts);
+          _logInfo("Successfully scraped and processed ${newPosts.length} posts from offset $currentOffset.");
+        } else {
+          _logInfo("No new posts found at offset $currentOffset.");
+        }
+      } catch (e, s) {
+        _logError("Failed to scrape posts from $scrapeUrl", e: e);
+      }
+    }
+
+    _logInfo("Finished scraping posts from base URL: $baseUrl. Total posts fetched: ${allPosts.length}");
+    return allPosts;
+  }
+
+  // --- Data Parsing Logic ---
+
+  Future<List<MemoModelPost>> _parseScrapedPostData({
+    Map<String, Object>? scrapedData,
+    skippedPostWasFiltered,
+    newPostCount,
+    Iterable? postListFromApiFetch,
+  }) async {
+    final List<MemoModelPost> postList = [];
+
+    if (scrapedData != null && scrapedData.values.isEmpty) {
+      _logWarning("No data values found in scraped post data.");
+      return postList;
+    }
+
+    if (scrapedData == null && postListFromApiFetch == null) {
+      _logError("No API data nor scrape data)");
+      return postList;
+    }
+
+    final dynamic postDataList = postListFromApiFetch ?? scrapedData!.values.first;
+
+    // Early exit if it's a known non-post page
+    if (postDataList.toString().contains("memo.cash")) {
+      // This check might need refinement
+      _logInfo("Detected a 'memo.cash' redirect or non-post page. Skipping parsing.");
+      return postList;
+    }
+
+    if (postDataList is! Iterable) {
+      _logWarning("Expected iterable post items, but got ${postDataList.runtimeType}. Data: $postDataList");
+      return postList;
+    }
+
+    int index = 0;
+    for (final dynamic postData in postDataList) {
+      MemoModelPost? post = await parsePost(postData, isFromApiFetch: postListFromApiFetch != null);
+      if (newPostCount != -1 && index++ >= newPostCount) return postList;
+
+      if (post != null) {
+        postList.add(post);
+      } else {
+        skippedPostWasFiltered();
+      }
+    }
+    return postList;
+  }
+
+  Future<MemoModelPost?> fetchAndParsePost(String postId, {bool filterOn = true}) async {
+    // First try: Fetch from the new API
+    try {
+      _logInfo("Attempting to fetch post from API for txHash: $postId");
+      final MemoModelPost? apiPost = await _fetchPostFromAPI(postId);
+
+      if (apiPost != null) {
+        _logInfo("Successfully fetched post from API: $postId");
+        return apiPost;
+      } else {
+        _logInfo("API returned null for post: $postId, falling back to scraping");
+      }
+    } catch (e) {
+      _logError("API fetch failed for post $postId: $e");
+      _logInfo("Falling back to scraping for post: $postId");
+    }
+
+    // Fallback: Use the existing scraping strategy
+    try {
+      final String scrapeUrl = "post/$postId";
+      _logInfo("Scraping post from: $scrapeUrl");
+
+      var postData = await MemoScraperUtil.createScraperObj(scrapeUrl, _buildPostsScraperConfig(), nocache: true);
+
+      MemoModelPost? post = await parsePost(postData.values.first, strictFilter: filterOn);
+
+      if (post != null) {
+        _logInfo("Successfully scraped post: $postId");
+      } else {
+        _logError("Scraping also failed to return a post for: $postId");
+      }
+
+      return post;
+    } catch (e) {
+      _logError("Scraping also failed for post $postId: $e");
+      return null;
+    }
+  }
+
+  Future<MemoModelPost?> _fetchPostFromAPI(String txHash) async {
+    try {
+      final String apiUrl = "https://beta-api.memo.cash/post/details?txHash=$txHash";
+      _logInfo("Making API request to: $apiUrl");
+
+      final response = await http.get(Uri.parse(apiUrl));
+
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> responseData = json.decode(response.body);
+
+        // Check if the API returned success and has data
+        if (responseData['tx_hash'] == txHash) {
+          final apiPost = MemoModelPostAPI.fromJson(responseData);
+          return apiPost.toMemoModelPost();
+        } else {
+          _logError("API returned unsuccessful response for $txHash: ${responseData['error'] ?? 'Unknown error'}");
+          return null;
+        }
+      } else {
+        _logError("API request failed with status code: ${response.statusCode} for $txHash");
+        return null;
+      }
+    } catch (e) {
+      _logError("Exception in _fetchPostFromAPI for $txHash: $e");
+      rethrow; // Re-throw to be caught by the outer try-catch
+    }
+  }
+
+  void _logInfo(String message) {
+    // print("MemoPostScraper INFO: $message");
+    Sentry.logger.info("MemoPostScraper: $message");
+  }
+
+  void _logError(String message, {e}) {
+    Sentry.logger.error("MemoPostScraper ERROR: $message error: $e");
+  }
+
+  // Future<MemoModelPost?> fetchAndParsePost(String postId, {bool filterOn = true}) async {
+  //   final String scrapeUrl = "post/$postId";
+  //   _logInfo("Scraping post from: $scrapeUrl");
+  //
+  //   var postData = await MemoScraperUtil.createScraperObj(scrapeUrl, _buildPostsScraperConfig(), nocache: true);
+  //
+  //   MemoModelPost? post = await parsePost(postData.values.first, filterOn: filterOn);
+  //   return post;
+  // }
+
+  Future<MemoModelPost?> parsePost(postData, {bool strictFilter = true, bool isFromApiFetch = false}) async {
+    var item = postData;
+    if (postData is! Map<String, Object?>) {
+      if (postData[0] is Map<String, Object?>) {
+        item = postData[0];
+      } else {
+        _logWarning("Expected post item to be a Map, but got ${postData.runtimeType}. Item: $postData");
+        return null;
+      }
+    }
+
+    // Skip replies based on text content
+    if (item["reply"]?.toString().contains("replied") ?? false) {
+      return null;
+    }
+    MemoModelPost post;
+    if (isFromApiFetch) {
+      post = MemoModelPostAPI.fromJson(item).toMemoModelPost();
+    } else {
+      post = parsePostFromScraperObject(item);
+    }
+
+    if (!(await hitsTheFilter(post, strictFilter))) {
+      return post;
+    } else {
+      return null;
+    }
+  }
+
+  Future<bool> hitsTheFilter(MemoModelPost post, bool strictFilter) async {
+    if (strictFilter && MemoScraperUtil.isTextOnly(post)) {
+      return true;
+    }
+
+    if (post.youtubeId != null && !(await YouTubeVideoChecker().isVideoAvailable(post.youtubeId!))) return true;
+    if (post.imgurUrl != null && !(await MemoDataChecker().isImageValid(url: post.imgurUrl!))) return true;
+
+    //TODO MAKE SURE THAT TWITTER IMAGE POSTS ARE NOT DISMISSED BUT SHALL ONLY HAVE EMPTY MEDIA ID SO THAT THE USER CAN STILL HIT THE LINK IN DESCRIPTION
+
+    //TODO replace the trigger URLS, replace all the URLs except one that is used for preview
+
+    if (post.text != null && hideOnFeedTrigger.any((word) => post.text!.toLowerCase().contains(word.toLowerCase())) && !post.hasImageMedia) {
+      return true;
+    }
+
+    try {
+      // Alternatively, check if all URLs are whitelisted
+      //TODO boost this post on feed
+      bool hasOnlyWhitelistedUrls = MemoRegExp.hasOnlyWhitelistedUrls(post.urls);
+
+      bool hasAtleastWhitelistedDomain = MemoRegExp(post.text!).hasAnyWhitelistedMediaUrl();
+      // if (!hasAtleastWhitelistedDomain) {
+      //   post.text = TextFilter.replaceNonWhitelistedDomains(post.text!);
+      // }
+
+      //TODO specific posts only appear on own profile if user has sufficient token
+
+      // Or if you want to be more specific about what constitutes "text URLs"
+      if (strictFilter &&
+          post.imgurUrl == null &&
+          post.youtubeId == null &&
+          post.imageUrl == null &&
+          post.ipfsCid == null &&
+          post.videoUrl == null &&
+          !hasAtleastWhitelistedDomain) {
+        // If no image, and has URLs that aren't from approved media domains, skip.
+        // _logInfo(
+        //   "Skipping post (only text, no imgur (let imgur & youtube pass always), has zero whitelisted domains): ${post.urls.toString()}",
+        // );
+        return true;
+      }
+    } catch (e, s) {
+      _logError("Error during post-processing (extractUrlsAndHashtags or filtering) for txHash: ${post.id}", e: e);
+      return true; // Skip this post on error
+    }
+    return false;
+  }
+
+  MemoModelPost parsePostFromScraperObject(item) {
+    final String? topicLink = item["topicLink"]?.toString();
+    final String? topicHeader = item["topic"]?.toString();
+    //TODO MAKE THIS COMPATIBLE WITH THE NEW @TOPIC
+    // final MemoModelTopic? topic = (topicLink != null && topicHeader != null) ? MemoModelTopic(url: topicLink, id: topicHeader) : null;
+
+    final String? text = item["msg"]?.toString();
+    // final String? age = item["age"]?.toString();
+    final String? tipsRaw = item["tipsInSatoshi"]?.toString();
+    final int tipsInSatoshi = int.tryParse(tipsRaw?.replaceAll(",", "") ?? "0") ?? 0;
+
+    final String? created = item["created"]?.toString();
+
+    final String? txHashRaw = item["txhash"]?.toString();
+    final String? txHash = (txHashRaw != null && txHashRaw.startsWith(_txHashPrefix))
+        ? txHashRaw.substring(_txHashPrefix.length)
+        : txHashRaw; // Or handle as error if prefix is mandatory
+
+    final String? imgurUrl = item["imgur"]?.toString();
+
+    final String? creatorName = item["creatorName"]?.toString();
+    final String? profileUrlRaw = item["profileUrl"]?.toString();
+    MemoModelCreator? creator;
+    String creatorID = "";
+    if (creatorName != null && profileUrlRaw != null && profileUrlRaw.length > _profileUrlPrefixLength) {
+      // Assuming the ID is the part after the prefix (e.g., "profile/creatorId")
+      creatorID = profileUrlRaw.substring(_profileUrlPrefixLength);
+      creator = MemoModelCreator(name: creatorName, id: creatorID);
+    } else {
+      _logWarning("Missing creator name or valid profile URL for post item: $item");
+      // Decide how to handle missing creator: skip post, use a default, etc.
+      // For now, we allow creator to be null if MemoModelPost supports it.
+    }
+
+    // Ensure essential fields are present before creating the post object
+
+    //TODO the created is generated if missing, age is derived from that, txhash will always be present and creator anyway
+    // if (age == null || created == null || txHash == null || creator == null) {
+    //   _logWarning("Skipping post due to missing essential data (text, age, created, txHash, or creator). Item: $item");
+    //   return null;
+    // }
+
+    MemoModelPost post = MemoModelPost(
+      id: txHash,
+      topicId: topicHeader ?? "",
+      text: text,
+      // age: age,
+      popularityScore: tipsInSatoshi,
+      created: created,
+      imgurUrl: imgurUrl,
+      creator: creator,
+      creatorId: creatorID,
+      tagIds: [],
+      // likeCounter and replyCounter were commented out, assuming they are not used.
+    );
+    MemoScraperUtil.linkReferencesAndSetId(post, topicId: topicHeader, creatorId: creator!.id);
+    return post;
+  }
+}
+
+==== END: lib/memo/scraper/memo_post_scraper.dart ====
+
+================================================================
+==== FILE [166/340]: lib/memo/scraper/memo_scraper_tag.dart (9221 bytes)
+================================================================
+import 'package:flutter/foundation.dart';
+import 'package:mahakka/dart_web_scraper/common/enums.dart';
+import 'package:mahakka/dart_web_scraper/common/models/parser_model.dart';
+import 'package:mahakka/dart_web_scraper/common/models/scraper_config_model.dart';
+import 'package:mahakka/memo/firebase/post_scraper_firebase_service.dart';
+import 'package:mahakka/memo/firebase/tag_service.dart';
+import 'package:mahakka/memo/model/memo_model_tag.dart';
+import 'package:mahakka/memo/scraper/memo_scraper_utils.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
+
+import '../isar/isar_shared_preferences.dart';
+import '../model/memo_model_post.dart';
+import 'memo_post_scraper.dart';
+
+const prefskey = "lastTagScrape123";
+
+class MemoScraperTag {
+  final IsarSharedPreferences prefs;
+  final bool saveToFirebase;
+  final String cacheId;
+  MemoScraperTag(this.cacheId, this.saveToFirebase, this.prefs);
+  final tagService = TagService();
+  final postService = PostScraperFirebaseService();
+  bool _debugMode = kDebugMode;
+
+  /// Main entry point for scraping tags and their posts
+  /// [orderBy]: List of sorting methods to scrape (e.g., ['popular', 'new'])
+  /// [startOffset]: Starting offset for pagination
+  /// [endOffset]: Ending offset for pagination
+  Future<void> startScrapeTags(List<String> orderBy, int startOffset, int endOffset) async {
+    try {
+      for (String order in orderBy) {
+        for (int offset = startOffset; offset >= endOffset; offset -= 25) {
+          // check if the first tag has changed
+          final sampleTags = await scrapeTags(order, offset);
+          if (sampleTags.isEmpty) continue;
+
+          final key = "$prefskey$cacheId$orderBy$offset";
+          final checkString = "${sampleTags[0].lastPost}${sampleTags[0].postCount}";
+          final lastCheckString = prefs.getString(key);
+
+          if (lastCheckString == checkString) {
+            _print("MSTAG: ⏭️ Stop scraping - no changes detected! 🚫");
+            continue; // Stop scraping - no changes detected
+          }
+
+          // Scrape tags for current order and offset
+          final List<MemoModelTag> allTags = await scrapeTags(order, offset);
+
+          // Filter tags that have new posts
+          final List<MemoModelTag> tagsWithNewPosts = await _filterTagsWithNewPosts(allTags);
+
+          if (tagsWithNewPosts.isEmpty) {
+            _print("MSTAG: 📭 No new posts found for $order$offset");
+            continue;
+          }
+
+          // Process each tag with new posts
+          await _scrapeTagsWithNewPosts(tagsWithNewPosts);
+
+          //ITS IMPORTANT TO SET THE CHECKSTRING ONLY AFTER SUCCESSFULLY SCRAPING
+          await prefs.setString(key, checkString);
+          _print("MSTAG: ✅ Scraped $order with offset $offset - Found ${tagsWithNewPosts.length} tags with new posts! 🎯");
+        }
+      }
+    } catch (e) {
+      Sentry.captureException(e);
+    } finally {
+      postService.forceProcessBatch();
+      tagService.forceProcessBatch();
+    }
+    _print("MSTAG: 🏁 FINISHED SCRAPING TAGS! 🎉");
+  }
+
+  /// Filters tags to find only those with new posts
+  Future<List<MemoModelTag>> _filterTagsWithNewPosts(List<MemoModelTag> allTags) async {
+    final List<MemoModelTag> tagsWithNewPosts = [];
+
+    for (final tag in allTags) {
+      final tagKey = "$prefskey$cacheId${tag.name}";
+      final lastPostCount = int.tryParse(prefs.getString(tagKey) ?? "0") ?? 0;
+      tag.lastPostCount = lastPostCount;
+
+      if (tag.postCount != null && tag.postCount! > lastPostCount) {
+        // This tag has new posts
+        tagsWithNewPosts.add(tag);
+      }
+    }
+
+    return tagsWithNewPosts;
+  }
+
+  Future<void> persistPostcountAfterSuccessfulScrape(MemoModelTag tag) async {
+    await prefs.setString("$prefskey$cacheId${tag.name}", tag.postCount.toString());
+  }
+
+  /// Processes tags that have new posts by scraping their content
+  Future<void> _scrapeTagsWithNewPosts(List<MemoModelTag> tagsWithNewPosts) async {
+    for (final tag in tagsWithNewPosts) {
+      try {
+        // Scrape new posts for this tag
+        final List<MemoModelPost> newPosts = await _scrapePostsByTag(tag, cacheId);
+
+        if (newPosts.isNotEmpty) {
+          if (saveToFirebase) {
+            postService.savePostsBatch(
+              newPosts,
+              onFinish: (success, processedCount, failedPostIds) {
+                if (success) {
+                  _print("MSTAG: ✅ Batch completed! Processed $processedCount posts 📦");
+                  if (failedPostIds != null) {
+                    _print("MSTAG: ❌ Failed posts: ${failedPostIds.join(', ')} 🚨");
+                  }
+                } else {
+                  _print("MSTAG: ❌ Batch failed 🚨");
+                }
+              },
+            );
+          }
+          _print("MSTAG: 💾 Saved ${newPosts.length} new posts for tag: ${tag.name} 🏷️");
+        }
+      } catch (e) {
+        _print("MSTAG: ❌ Error processing tag ${tag.name}: $e 🚨", e: e);
+      }
+      persistPostcountAfterSuccessfulScrape(tag);
+    }
+    tagService.saveTagsBatch(
+      tagsWithNewPosts,
+      onFinish: (success, processedCount, failedIds) {
+        if (success) {
+          _print("MSTAG: ✅ Batch completed! Processed $processedCount TAGS 📦");
+          if (failedIds != null) {
+            _print("MSTAG: ❌ Failed TAGS: ${failedIds.join(', ')} 🚨");
+          }
+        } else {
+          _print("MSTAG: ❌ Batch failed 🚨");
+        }
+      },
+    );
+  }
+
+  /// Scrapes new posts for a specific tag
+  Future<List<MemoModelPost>> _scrapePostsByTag(MemoModelTag tag, String cacheId) async {
+    final int newPostsCount = tag.postCount! - (tag.lastPostCount ?? 0);
+    int skippedCounter = 0;
+
+    //TODO WHY IS THIS CHECKED TWICE AS IT WAS ALREADY CHECKED WHEN THIS TAG WAS ADDED TO THE LIST THATS BEING PROCESSED
+    //TAG.LASTCOUNT IS NOT SET BY ANYONE ELSE BUT THE METHOD THAT PROCESSED THIS BEFORE
+    // if (newPostsCount <= 0) {
+    //   return [];
+    // }
+
+    // Scrape posts for this tag
+    final List<MemoModelPost> allPosts = await MemoPostScraper().scrapePostsPaginated(
+      useRawUrl: true,
+      baseUrl: "t/${tag.name}?p=new",
+      initialOffset: 0,
+      cacheId: cacheId,
+      newPostCount: newPostsCount,
+      onSkipPost: () {
+        skippedCounter++;
+      },
+    );
+
+    if (newPostsCount < skippedCounter || newPostsCount - skippedCounter < 0)
+      _print("MSTAG: ⚠️ POSTS FOR TAG: Skipped $skippedCounter posts for tag: ${tag.name} while newPostsCount was $newPostsCount 📊");
+
+    if (newPostsCount - skippedCounter == 0) {
+      if (allPosts.length != 0) {
+        _print("MSTAG: 📝 SKIPPED EQUALS NEW COUNTER BUT RESULTS ARE NOT EMPTY:");
+        return allPosts;
+      } else {
+        _print("MSTAG: 📭 SKIPPED ALL TAGS: No new VALID posts found for tag: ${tag.name}");
+        return [];
+      }
+    }
+    // Return only the new posts (most recent ones first)
+    //TODO WHY IS SKIPPED COUNTER ONE IF THERE WAS ONLY ONE NEWPOSTCOUNT BUT THATS CONTAINED IN THE RESULTSET APP POSTS?
+    return allPosts.take(newPostsCount - skippedCounter).toList();
+  }
+
+  /// Scrapes tags from the memo.cash website
+  /// [sortedBy]: Sorting method (e.g., 'popular', 'new')
+  /// [offset]: Pagination offset
+  Future<List<MemoModelTag>> scrapeTags(String sortedBy, int offset) async {
+    try {
+      // Build the scrape URL
+      final String scrapeUrl = _buildScrapeUrl(sortedBy, offset);
+
+      // Create scraper and get data
+      final Map<String, Object> data = await MemoScraperUtil.createScraper(scrapeUrl, _createTagScraperConfig());
+
+      // Parse and return tags
+
+      return _parseTagsFromData(data);
+    } catch (e) {
+      _print("MSTAG: ❌ Error scraping tags: $e 🚨", e: e);
+      return [];
+    }
+  }
+
+  /// Builds the URL for scraping tags
+  String _buildScrapeUrl(String sortedBy, int offset) {
+    String url = "tags$sortedBy";
+    if (offset != 0) {
+      url += "?offset=$offset";
+    }
+    return url;
+  }
+
+  /// Parses tag data from the scraped response
+  List<MemoModelTag> _parseTagsFromData(Map<String, Object> data) {
+    final List<MemoModelTag> result = [];
+
+    final List<dynamic> tags = data.values.first as List<dynamic>;
+
+    for (final Map<String, Object> tagData in tags) {
+      try {
+        final List<String> tagStats = tagData["stats"] as List<String>;
+
+        final MemoModelTag tag = MemoModelTag(
+          id: tagStats[0], // Tag name
+          lastPost: tagStats[1], // Last post timestamp
+          postCount: int.tryParse(tagStats[2]) ?? 0, // Post count
+        );
+        //
+        result.add(tag);
+      } catch (e) {
+        _print("MSTAG: ❌ Error parsing tag data: $e 🚨", e: e);
+      }
+    }
+
+    return result;
+  }
+
+  /// Creates the scraper configuration for parsing tags
+  ScraperConfig _createTagScraperConfig() {
+    return ScraperConfig(
+      parsers: [
+        Parser(id: "tags", parents: ["_root"], type: ParserType.element, selectors: ["tr"], multiple: true),
+        Parser(id: "stats", parents: ["tags"], type: ParserType.text, selectors: ["td"], multiple: true),
+      ],
+    );
+  }
+
+  void _print(String s, {e}) {
+    if (e != null) Sentry.captureException(e);
+
+    if (kDebugMode) print(s);
+  }
+}
+
+==== END: lib/memo/scraper/memo_scraper_tag.dart ====
+
+================================================================
+==== FILE [167/340]: lib/memo/scraper/memo_scraper_topics.dart (14612 bytes)
+================================================================
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:mahakka/config_hide_on_feed_trigger.dart';
+import 'package:mahakka/dart_web_scraper/common/enums.dart';
+import 'package:mahakka/dart_web_scraper/common/models/parser_model.dart';
+import 'package:mahakka/dart_web_scraper/common/models/scraper_config_model.dart';
+import 'package:mahakka/memo/api/memo_model_post_api.dart';
+import 'package:mahakka/memo/firebase/post_scraper_firebase_service.dart';
+import 'package:mahakka/memo/model/memo_model_creator.dart';
+import 'package:mahakka/memo/model/memo_model_post.dart';
+import 'package:mahakka/memo/model/memo_model_topic.dart';
+import 'package:mahakka/memo/scraper/memo_scraper_utils.dart';
+import 'package:mahakka/memo_data_checker.dart';
+import 'package:mahakka/youtube_video_checker.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
+
+import '../firebase/topic_service.dart';
+import '../isar/isar_shared_preferences.dart';
+
+class MemoScraperTopic {
+  final bool saveToFirebase;
+  final IsarSharedPreferences prefs;
+
+  final String keyTopic = "TopicScrape123";
+
+  MemoScraperTopic(this.saveToFirebase, this.prefs);
+
+  /// Main entry point for scraping topics and their posts
+  Future<void> startScrapeTopics(String cacheId, int startOffset, int endOffset) async {
+    final topicService = TopicService();
+    final postService = PostScraperFirebaseService();
+
+    for (int offset = startOffset; offset >= endOffset; offset -= 25) {
+      // Scrape topics for current offset
+      final List<MemoModelTopic> allTopics = await scrapeTopics(offset, cacheId);
+
+      if (allTopics.isEmpty) {
+        _print("\nSCRAPER TOPICS\nNo topics found for offset $offset");
+        continue;
+      }
+
+      // Filter topics that have new posts
+      final List<MemoModelTopic> topicsWithNewPosts = await _filterTopicsWithNewPosts(allTopics, cacheId);
+
+      if (topicsWithNewPosts.isEmpty) {
+        _print("\nSCRAPER TOPICS\nNo new posts found for offset $offset");
+        continue;
+      }
+
+      // Process each topic with new posts
+      await _processTopicsWithNewPosts(topicsWithNewPosts, cacheId, topicService, postService);
+
+      _print("\nSCRAPER TOPICS\nScraped offset $offset - Found ${topicsWithNewPosts.length} topics with new posts");
+    }
+
+    postService.forceProcessBatch();
+    topicService.forceProcessBatch(keyTopic, cacheId, prefs);
+    _print("\nSCRAPER TOPICS\nFINISHED SCRAPING TOPICS: $cacheId");
+  }
+
+  /// Scrapes topics from the memo.cash website
+  Future<List<MemoModelTopic>> scrapeTopics(int offset, String cacheId, {mockData}) async {
+    try {
+      var basePath = "topics/all?offset=$offset";
+      var path = cacheId.isNotEmpty ? "$basePath&x=$cacheId" : basePath;
+      final Map<String, Object> topicsData = await MemoScraperUtil.createScraper(path, _createTopicScraperConfig(), mockData: mockData);
+
+      return _parseTopicsFromData(topicsData);
+    } catch (e) {
+      Sentry.captureException(e);
+      _print("\nSCRAPER TOPICS\nError scraping topics: $e");
+      return [];
+    }
+  }
+
+  /// Filters topics to find only those with new posts using lastPostCount
+  Future<List<MemoModelTopic>> _filterTopicsWithNewPosts(List<MemoModelTopic> allTopics, String cacheId) async {
+    final List<MemoModelTopic> topicsWithNewPosts = [];
+
+    for (final topic in allTopics) {
+      if (!topic.isValidId()) {
+        continue;
+      }
+
+      final topicKey = "$keyTopic$cacheId${topic.url}";
+      final lastPostCount = int.tryParse(prefs.getString(topicKey) ?? "0") ?? 0;
+
+      // Store the previous post count for later comparison
+      topic.lastPostCount = lastPostCount;
+
+      if (topic.postCount != null && topic.postCount! > lastPostCount) {
+        // This topic has new posts
+        topicsWithNewPosts.add(topic);
+      }
+    }
+
+    return topicsWithNewPosts;
+  }
+
+  /// Processes topics that have new posts by scraping their content
+  Future<void> _processTopicsWithNewPosts(
+    List<MemoModelTopic> topicsWithNewPosts,
+    String cacheId,
+    TopicService topicService,
+    PostScraperFirebaseService postService,
+  ) async {
+    try {
+      for (final topic in topicsWithNewPosts) {
+        try {
+          final List<MemoModelPost> newPosts = await scrapeTopicHarvestPosts(topic, cacheId);
+          if (newPosts.isNotEmpty) {
+            if (saveToFirebase) {
+              postService.savePostsBatch(
+                newPosts,
+                onFinish: (success, processedCount, failedPostIds) {
+                  if (success) {
+                    if (kDebugMode) _print("✅ Batch completed! Processed $processedCount posts");
+                    if (failedPostIds != null) {
+                      _print("❌ Failed posts: ${failedPostIds.join(', ')}");
+                    }
+                  } else {
+                    _print("❌ Batch failed");
+                  }
+                },
+              );
+            }
+            _print("\nSCRAPER TOPICS\nSaved ${newPosts.length} new posts for topic: ${topic.header}");
+          }
+        } catch (e) {
+          Sentry.captureException(e);
+          _print("\nSCRAPER TOPICS\nError processing topic ${topic.header}: $e");
+        }
+      }
+    } catch (e) {
+      Sentry.captureException(e);
+    } finally {
+      // Save topics batch
+      topicService.saveTopicsBatch(
+        keyTopic,
+        cacheId,
+        prefs,
+        topicsWithNewPosts,
+        onFinish: (success, processedCount, failedIds) {
+          if (success) {
+            if (kDebugMode) _print("✅ Batch completed! Processed $processedCount Topics");
+            if (failedIds != null) {
+              _print("❌ Failed topics: ${failedIds.join(', ')}");
+            }
+          } else {
+            _print("❌ Batch failed");
+          }
+        },
+      );
+    }
+  }
+
+  /// Scrapes posts for a specific topic, only fetching new posts
+  Future<List<MemoModelPost>> scrapeTopicHarvestPosts(MemoModelTopic topic, String cacheId, {mockData}) async {
+    final int newPostsCount = topic.postCount! - (topic.lastPostCount ?? 0);
+
+    if (newPostsCount <= 0) {
+      return [];
+    }
+
+    var scrapeUrl = "${topic.url!}?x=$cacheId";
+    String apiUrl = "https://beta-api.memo.cash/post/topic?topic=${topic.url!.split("/").last}";
+    Iterable<dynamic>? fetchedFromApiList;
+    Map<String, Object>? postsData;
+
+    try {
+      var response = await http.get(Uri.parse(apiUrl));
+      if (response.statusCode == 200) {
+        fetchedFromApiList = json.decode(response.body);
+      } else {
+        _print("Api request response.statusCode != 200 $apiUrl, ${response.statusCode}, fallback to scraper");
+      }
+    } catch (e) {
+      Sentry.captureException(e);
+      _print("Api request url: $apiUrl failed, fallback to scraper, error: $e");
+    }
+
+    try {
+      if (fetchedFromApiList == null) {
+        postsData = await MemoScraperUtil.createScraper(scrapeUrl, _createPostScraperConfig(), mockData: mockData);
+      }
+    } catch (e) {
+      Sentry.captureException(e);
+      _print("Scraping failed for url: $scrapeUrl error: $e");
+    }
+    _print("success on api: ${fetchedFromApiList != null}, url: $apiUrl, success on scrape: ${postsData != null}, url: $scrapeUrl");
+
+    try {
+      // Parse all posts
+      final List<MemoModelPost> allPosts = await _parsePostsFromData(topic, postsData: postsData, postListFromApiFetch: fetchedFromApiList);
+
+      return allPosts.take(newPostsCount).toList();
+    } catch (e) {
+      Sentry.captureException(e);
+      _print("\nSCRAPER TOPICS\nError scraping posts for topic ${topic.header}: $e");
+      return [];
+    }
+  }
+
+  /// Creates the scraper configuration for parsing topics
+  ScraperConfig _createTopicScraperConfig() {
+    return ScraperConfig(
+      parsers: [
+        Parser(id: "topics", parents: ["_root"], type: ParserType.element, selectors: ["td"], multiple: true),
+        Parser(id: "topic", parents: ["topics"], type: ParserType.text, selectors: ["a"]),
+        Parser(id: "topicURL", parents: ["topics"], type: ParserType.url, selectors: ["a"]),
+        Parser(id: "tbody", parents: ["_root"], type: ParserType.text, selectors: ["tbody"]),
+      ],
+    );
+  }
+
+  /// Parses topic data from the scraped response
+  List<MemoModelTopic> _parseTopicsFromData(Map<String, Object> topicsData) {
+    final List<MemoModelTopic> topicList = [];
+
+    try {
+      final String tbodyContent = topicsData["tbody"].toString();
+      final List<String> cleanBody = _cleanTbodyContent(tbodyContent);
+
+      final List topicItems = topicsData.values.first as List;
+
+      int itemIndex = 0;
+      for (final Map<String, Object> topicData in topicItems) {
+        if (itemIndex + 3 >= cleanBody.length) {
+          break; // Prevent index out of bounds
+        }
+
+        final MemoModelTopic topic = MemoModelTopic(
+          id: topicData["topic"].toString(),
+          url: topicData["topicURL"].toString(),
+          followerCount: int.tryParse(cleanBody[itemIndex + 3]) ?? 0,
+          lastPost: cleanBody[itemIndex + 1],
+          postCount: int.tryParse(cleanBody[itemIndex + 2]) ?? 0,
+        );
+
+        topicList.add(topic);
+        itemIndex += 4;
+      }
+    } catch (e) {
+      Sentry.captureException(e);
+      _print("\nSCRAPER TOPICS\nError parsing topics data: $e");
+    }
+
+    return topicList;
+  }
+
+  /// Cleans and processes the tbody content
+  List<String> _cleanTbodyContent(String tbodyContent) {
+    return tbodyContent.replaceAll(",", "").split("\n").where((line) => line.trim().isNotEmpty).map((line) => line.trim()).toList();
+  }
+
+  /// Creates the scraper configuration for parsing posts
+  ScraperConfig _createPostScraperConfig() {
+    return ScraperConfig(
+      parsers: [
+        Parser(id: "posts", parents: ["_root"], type: ParserType.element, selectors: [".topic-post"], multiple: true),
+        Parser(id: "msg", parents: ["posts"], type: ParserType.text, selectors: [".message"]),
+        Parser(id: "profileUrl", parents: ["posts"], type: ParserType.url, selectors: [".profile"]),
+        Parser(id: "age", parents: ["posts"], type: ParserType.text, selectors: [".time"]),
+        Parser(id: "likeCount", parents: ["posts"], type: ParserType.text, selectors: [".like-info"]),
+        Parser(id: "replyCount", parents: ["posts"], type: ParserType.text, selectors: [".reply-count"]),
+        Parser(id: "tipsInSatoshi", parents: ["posts"], type: ParserType.text, selectors: [".tip-button"]),
+        Parser(id: "created", parents: ["posts"], type: ParserType.attribute, selectors: [".time::title"]),
+        Parser(id: "txhash", parents: ["posts"], type: ParserType.url, selectors: [".time"]),
+        Parser(id: "creatorName", parents: ["posts"], type: ParserType.text, selectors: [".profile"]),
+        Parser(id: "imgur", parents: ["posts"], type: ParserType.attribute, selectors: [".imgur::href"]),
+      ],
+    );
+  }
+
+  /// Parses posts from the scraped response
+  Future<List<MemoModelPost>> _parsePostsFromData(
+    MemoModelTopic topic, {
+    Map<String, Object>? postsData,
+    Iterable? postListFromApiFetch,
+  }) async {
+    final List<MemoModelPost> postList = [];
+
+    try {
+      var isScraperFetch = postListFromApiFetch == null;
+      final List postItems = isScraperFetch ? postsData!.values.first as List : postListFromApiFetch.toList();
+
+      for (final Map<String, dynamic> postMap in postItems) {
+        try {
+          final MemoModelPost post = isScraperFetch
+              ? _createPostFromData(postMap, topic)
+              : MemoModelPostAPI.fromJson(postMap).toMemoModelPost();
+
+          post.text ??= "";
+          if (MemoScraperUtil.isTextOnly(post)) {
+            continue; // Skip text-only posts
+          }
+
+          if (post.youtubeId != null && !(await YouTubeVideoChecker().isVideoAvailable(post.youtubeId!))) continue;
+          if (post.imgurUrl != null && !(await MemoDataChecker().isImageValid(url: post.imgurUrl!))) continue;
+
+          if (post.text != null &&
+              hideOnFeedTrigger.any((word) => post.text!.toLowerCase().contains(word.toLowerCase())) &&
+              !post.hasImageMedia) {
+            continue;
+          }
+
+          postList.add(post);
+        } catch (e) {
+          Sentry.captureException(e);
+          _print("\nSCRAPER TOPICS\nError parsing individual post: $e");
+        }
+      }
+    } catch (e) {
+      Sentry.captureException(e);
+      _print("\nSCRAPER TOPICS\nError parsing posts data: $e");
+    }
+
+    return postList;
+  }
+
+  /// Creates a MemoModelPost from scraped post data
+  MemoModelPost _createPostFromData(Map<String, dynamic> postData, MemoModelTopic topic) {
+    // Parse like count with error handling
+    int likeCount = 0;
+    try {
+      final String likeText = postData["likeCount"].toString();
+      likeCount = int.tryParse(likeText.split("\n")[0]) ?? 0;
+    } catch (e) {
+      Sentry.captureException(e);
+      _print("\nSCRAPER TOPICS\nError parsing like count: $e");
+    }
+
+    // Create creator object
+    final String profileUrl = postData["profileUrl"].toString();
+    final MemoModelCreator creator = MemoModelCreator(
+      name: postData["creatorName"].toString(),
+      id: profileUrl.substring(8), // Remove "/profile/" prefix
+    );
+
+    // Parse transaction hash
+    final String txHashUrl = postData["txhash"].toString();
+    final String id = txHashUrl.substring("post/".length);
+
+    // Create post object
+    final MemoModelPost post = MemoModelPost(
+      id: id,
+      topicId: topic.id,
+      text: postData["msg"]?.toString(),
+      popularityScore: int.tryParse((postData["tipsInSatoshi"] ?? "0").toString().replaceAll(",", "")) ?? 0,
+      likeCounter: likeCount,
+      replyCounter: int.tryParse((postData["replyCount"] ?? "0").toString()) ?? 0,
+      created: postData["created"].toString(),
+      imgurUrl: postData["imgur"]?.toString(),
+      creator: creator,
+      tagIds: [],
+    );
+
+    // Set up references and IDs
+    MemoScraperUtil.linkReferencesAndSetId(post, topicId: topic.id, creatorId: creator.id);
+
+    return post;
+  }
+
+  /// Debug method to print topic information
+  void printCurrentMemoModelTopic(MemoModelTopic currentTopic) {
+    _print("\nSCRAPER TOPICS\nTopic: ${currentTopic.header}");
+    _print("\nSCRAPER TOPICS\nURL: ${currentTopic.url}");
+    _print("\nSCRAPER TOPICS\nFollowers: ${currentTopic.followerCount}");
+    _print("\nSCRAPER TOPICS\nPost Count: ${currentTopic.postCount}");
+    _print("\nSCRAPER TOPICS\nLast Post Count: ${currentTopic.lastPostCount}");
+    _print("\nSCRAPER TOPICS\nLast Post: ${currentTopic.lastPost}");
+  }
+
+  void _print(String s) {
+    if (kDebugMode) print("TOPSCRAPE: $s");
+  }
+}
+
+==== END: lib/memo/scraper/memo_scraper_topics.dart ====
+
+================================================================
+==== FILE [168/340]: lib/memo/scraper/memo_scraper_utils.dart (6221 bytes)
+================================================================
+import 'package:html/dom.dart';
+import 'package:mahakka/dart_web_scraper/common/models/scraper_config_model.dart';
+import 'package:mahakka/dart_web_scraper/dart_web_scraper/web_scraper.dart';
+import 'package:mahakka/memo/memo_reg_exp.dart';
+import 'package:mahakka/memo/model/memo_model_post.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class MemoScraperUtil {
+  static Future<Map<String, Object>> createScraper(String path, ScraperConfig cfg, {bool nocache = true, String? mockData}) async {
+    return await _createScraperAny(nocache, path, cfg, mockData: mockData);
+  }
+
+  static dynamic createScraperObj(String path, ScraperConfig cfg, {bool nocache = true}) async {
+    return await _createScraperAny(nocache, path, cfg);
+  }
+
+  static Future<Map<String, Object>> _createScraperAny(bool nocache, String path, ScraperConfig cfg, {mockData}) async {
+    String baseUrl = "https://memo.cash/";
+    WebScraper webScraper = WebScraper();
+    String? cachedData = nocache ? null : await loadCachedData(path);
+
+    if (mockData != null) cachedData = mockData;
+
+    // Brave browser user-agent
+    const String braveUserAgent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+
+    // MANUALLY EXTRACTED COOKIES FROM BRAVE - REPLACE WITH YOUR COOKIES
+    // Get these from SQLiteBrowser by running:
+    // sqlite3 ~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser/Default/Cookies "SELECT name, value FROM cookies WHERE host_key LIKE '%memo.cash%';"
+    final Map<String, String> braveCookies = {
+      // Example cookies - REPLACE THESE WITH YOUR ACTUAL COOKIES
+      'memo_session_id': '369732214919d3520bf00a9c3615f039b84d8e48e4e290153d80e1ba30a05bdd',
+      // 'cf_clearance':
+      //     '72xfvgJMT5.tQoOakqcPG3vgKNZLODHEPVNtL5m6fDY-1758718396-1.2.1.1-hSvvby.7fR1u.yf5ExcQVxJJqZI8ZO00a5tBXfqyMzryc2Knq.kxIEJIMCR47Ly_S38TOzlls4VT5XzBgCeb6j2R_HUXqYLq8rOrCeyVxq7dGDFXttzPR7srerLyXe__etBcGfRMzqOymYl2CzyteMTgLlHsp1c76Hw1iaBILbjov7E1u.fqNU012fupLIMpl8SRk.xei4Y7EN1wBPMU7mI.mnjkx4VFDS6qLBO7zlc',
+      // 'remember_token': 'your_remember_token_here',
+      // Add other cookies you find for memo.cash
+    };
+
+    // Brave headers to mimic browser behavior
+    final Map<String, String> braveHeaders = {
+      'User-Agent': braveUserAgent,
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+      'Accept-Language': 'en-US,en;q=0.5',
+      'Accept-Encoding': 'gzip, deflate, br',
+      'Connection': 'keep-alive',
+      'Upgrade-Insecure-Requests': '1',
+      'Sec-Fetch-Dest': 'document',
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Site': 'none',
+      'Sec-Fetch-User': '?1',
+      'Cache-Control': 'max-age=0',
+    };
+
+    Map<String, Object> topics = await webScraper.scrape(
+      html: cachedData == null ? null : Document.html(cachedData),
+      concurrentParsing: true,
+      url: Uri.parse(baseUrl + path),
+      scraperConfig: cfg,
+      // headers: braveHeaders, // Add Brave headers
+      cookies: braveCookies, // Add manually extracted cookies
+      // userAgent: braveUserAgent, // Set Brave user-agent
+      onCacheHtmlString: (data) => nocache ? null : cacheData(path, data),
+    );
+    return topics;
+  }
+
+  static void cacheData(String key, String data) async {
+    // print("CACHEDATA" + data);
+    SharedPreferencesAsync().setString(key, data);
+  }
+
+  static Future<String?> loadCachedData(String key) async {
+    // print("LOADDATA" + key);
+    String? data = await SharedPreferencesAsync().getString(key);
+    return data;
+  }
+
+  static void extractYouTubeUrlAndRemoveJavaScriptFromText(MemoModelPost memoModelPost) {
+    String text = memoModelPost.text ?? "";
+    String trigger = "MemoApp.YouTube.AddPlayer('";
+    if (text.contains(trigger)) {
+      int iTrigger = text.indexOf(trigger);
+      int iStart = text.indexOf(', ', iTrigger);
+      int iOptional = text.indexOf("?", iStart);
+      int iEnd = text.indexOf("');", iStart);
+      memoModelPost.youtubeId = text.substring(iStart + "', '".length - 1, iOptional == -1 ? iEnd : iOptional);
+      memoModelPost.text = text.replaceRange(iTrigger, iEnd + 3, "");
+      memoModelPost.text = "${memoModelPost.text} https://youtu.be/${memoModelPost.youtubeId}";
+    }
+  }
+
+  static MemoModelPost linkReferencesAndSetId(MemoModelPost post, {String? topicId, required String creatorId}) {
+    if (post.text != null && post.text!.contains("hosseinzoda")) {
+      print(post.text);
+    }
+    post.text = post.text ?? "";
+    post.topicId = topicId ?? "";
+    post.creatorId = creatorId;
+    MemoScraperUtil.extractUrlsAndHashtags(post);
+    post.ipfsCid = MemoRegExp(post.text!).extractIpfsCid();
+    post.imageUrl = MemoRegExp(post.text!).extractFirstWhitelistedImageUrl();
+    post.videoUrl = MemoRegExp(post.text!).extractOdyseeUrl();
+    if (post.imgurUrl != null) post.text = "${post.text!} ${post.imgurUrl!}";
+    try {
+      post.createdDateTime = DateTime.parse(post.created!).add(Duration(hours: 7));
+    } catch (e) {
+      post.createdDateTime = DateTime.now().toUtc();
+    }
+    return post;
+  }
+
+  static void printMemoModelPost(List<MemoModelPost> postList) {
+    for (MemoModelPost p in postList) {
+      print(p.id);
+      print(p.text ?? "");
+      print(p.imgurUrl ?? "");
+      print(p.youtubeId ?? "");
+      print(p.creator!.name);
+      print(p.creator!.id);
+      print(p.age);
+      print(p.created);
+    }
+  }
+
+  static bool isTextOnly(MemoModelPost post) {
+    return post.youtubeId == null && post.imgurUrl == null && post.topicId.isEmpty && post.tagIds.isEmpty && post.urls.isEmpty;
+  }
+
+  static void extractUrlsAndHashtags(MemoModelPost post) {
+    post.text = post.text ?? "";
+    List<String> extractUrlsGenerously = MemoRegExp.extractUrlsGenerously(post.text!);
+    if (post.text!.isNotEmpty) post.text = MemoStringUtils.ensureSpacesAroundMatches(post.text!, extractUrlsGenerously).trim();
+    MemoScraperUtil.extractYouTubeUrlAndRemoveJavaScriptFromText(post);
+    post.tagIds = List<String>.from(MemoRegExp.extractHashtags(post.text).toSet().toList().take(3));
+    post.urls = List<String>.from(MemoRegExp.wrapWithHttpAlways(extractUrlsGenerously)).toSet().toList();
+  }
+}
+
+==== END: lib/memo/scraper/memo_scraper_utils.dart ====
+
+================================================================
+==== FILE [169/340]: lib/memo/scraper/old/memo_scraper_creator.dart (2891 bytes)
+================================================================
+// import 'package:mahakka/dart_web_scraper/common/enums.dart';
+// import 'package:mahakka/dart_web_scraper/common/models/parser_model.dart';
+// import 'package:mahakka/dart_web_scraper/common/models/scraper_config_model.dart';
+// import 'package:mahakka/scraper/memo_scraper_utils.dart';
+//
+// import '../model/memo_model_creator.dart';
+//
+// class MemoScraperCreator {
+//   void startScrapeCreators(List<String> orderBy) async {
+//     for (String order in orderBy) {
+//       List<MemoModelCreator> creators = await scrapeCreators(order);
+//       for (MemoModelCreator creator in creators) {
+//         await loadCreatorNameAndText(creator.id, creator: creator);
+//       }
+//       // print("object");
+//     }
+//   }
+//
+//   Future<MemoModelCreator> loadCreatorNameAndText(String id, {MemoModelCreator? creator, bool nocache = false}) async {
+//     Map<String, Object> data = await MemoScraperUtil.createScraper(
+//       "profile/${id}",
+//       createConfigCreatorDetails(),
+//       nocache: nocache,
+//     );
+//
+//     var split = data.values.first.toString().replaceAll(" ", "").split("\n");
+//     split.removeWhere((element) => element.isEmpty);
+//
+//     MemoModelCreator result = creator == null ? MemoModelCreator() : creator;
+//
+//     result.name = split[0];
+//     result.profileText = split[1];
+//
+//     return result;
+//   }
+//
+//   ScraperConfig createConfigCreatorDetails() {
+//     return ScraperConfig(
+//       parsers: [
+//         Parser(id: "nameAndText", parents: ["_root"], type: ParserType.text, selectors: [".title"]),
+//       ],
+//     );
+//   }
+//
+//   Future<List<MemoModelCreator>> scrapeCreators(String sortedBy) async {
+//     Map<String, Object> users = await MemoScraperUtil.createScraper("profiles${sortedBy}", createConfigCreators());
+//     List<MemoModelCreator> creators = [];
+//
+//     List<dynamic> items = users.values.first as List<dynamic>;
+//     for (Map<String, Object> item in items) {
+//       List<String> stats = item["stats"] as List<String>;
+//       MemoModelCreator creator = MemoModelCreator(
+//         id: item["id"].toString().substring("profile".length + 1),
+//         followerCount: int.parse(stats[2].replaceAll(",", '')),
+//         actions: int.parse(stats[1].replaceAll(",", '')),
+//         created: stats[3],
+//         lastActionDate: stats[4],
+//       );
+//       creators.add(creator);
+//     }
+//     // print("object");
+//     return creators;
+//   }
+//
+//   ScraperConfig createConfigCreators() {
+//     return ScraperConfig(
+//       parsers: [
+//         Parser(id: "users", parents: ["_root"], type: ParserType.element, selectors: ["tr"], multiple: true),
+//         Parser(id: "id", parents: ["users"], type: ParserType.attribute, selectors: ["a::href"]),
+//         Parser(multiple: true, id: "stats", parents: ["users"], type: ParserType.text, selectors: ["td"]),
+//       ],
+//     );
+//   }
+// }
+
+==== END: lib/memo/scraper/old/memo_scraper_creator.dart ====
+
+================================================================
+==== FILE [170/340]: lib/memo/scraper/old/memo_scraper_posts.dart (4824 bytes)
+================================================================
+// import 'package:mahakka/dart_web_scraper/common/enums.dart';
+// import 'package:mahakka/dart_web_scraper/common/models/parser_model.dart';
+// import 'package:mahakka/dart_web_scraper/common/models/scraper_config_model.dart';
+// import 'package:mahakka/scraper/memo_scraper_utils.dart';
+//
+// import '../model/memo_model_creator.dart';
+// import '../model/memo_model_post.dart';
+// import '../model/memo_model_topic.dart';
+//
+// class MemoScraperPost {
+//   Future<List<MemoModelPost>> startScrapePosts(String url, int startOffset, String cacheId) async {
+//     final config = createScraperConfigPost();
+//     final List<MemoModelPost> result = [];
+//
+//     for (int offset = startOffset; offset >= 0; offset -= 25) {
+//       Map<String, Object> posts = await MemoScraperUtil.createScraper("${url}?offset=${offset}&x=${cacheId}", config);
+//
+//       var postList = createPostList(posts);
+//       MemoModelPost.addToGlobalPostList(postList);
+//
+//       result.addAll(postList);
+//       // MemoScraperUtil.printMemoModelPost(postList);
+//       print("RUNNING SCRAPE:$url$offset");
+//     }
+//
+//     print("FINISH SCRAPE:$url");
+//     return result;
+//   }
+//
+//   ScraperConfig createScraperConfigPost() {
+//     return ScraperConfig(
+//       parsers: [
+//         Parser(id: "posts", parents: ["_root"], type: ParserType.element, selectors: [".post"], multiple: true),
+//         Parser(id: "msg", parents: ["posts"], type: ParserType.text, selectors: [".message"]),
+//         Parser(id: "profileUrl", parents: ["posts"], type: ParserType.url, selectors: [".profile"]),
+//         Parser(id: "age", parents: ["posts"], type: ParserType.text, selectors: [".time-ago"]),
+//         Parser(id: "tipsInSatoshi", parents: ["posts"], type: ParserType.text, selectors: [".tip-button"]),
+//         Parser(id: "created", parents: ["posts"], type: ParserType.attribute, selectors: [".time-ago::title"]),
+//         Parser(id: "txhash", parents: ["posts"], type: ParserType.url, selectors: [".time-ago"]),
+//         Parser(id: "creatorName", parents: ["posts"], type: ParserType.text, selectors: [".profile"]),
+//         Parser(id: "imgur", parents: ["posts"], type: ParserType.attribute, selectors: [".imgur::href"]),
+//         Parser(id: "reply", parents: ["posts"], type: ParserType.text, selectors: [".post-header"]),
+//         Parser(id: "topic", parents: ["posts"], type: ParserType.text, selectors: [".topic-link"]),
+//         Parser(id: "topic-link", parents: ["posts"], type: ParserType.attribute, selectors: [".topic-link::href"]),
+//       ],
+//     );
+//   }
+//
+//   List<MemoModelPost> createPostList(Map<String, Object> posts) {
+//     List<MemoModelPost> postList = [];
+//     if (posts.values.first.toString().contains("memo.cash")) return [];
+//
+//     for (Map<String, Object> item in posts.values.first as Iterable) {
+//       if (item["reply"].toString().contains("replied")) {
+//         continue;
+//       }
+//
+//       // var likeCount = 0;
+//       // var replyCount = 0;
+//       // try {
+//       //   if (item["actions"] != null) {
+//       //     List<String> actions = item["actions"].toString()
+//       //         .replaceAll(",", "")
+//       //         .replaceAll(" ", "")
+//       //         .split("\n");
+//       //
+//       //     // actions.removeWhere((element) => element.isEmpty);
+//       //     replyCount = int.parse(actions[0]);
+//       //     likeCount = int.parse(actions[1]);
+//       //   }
+//       //   //TODO ACTIONS OR SIMPLY DO NOT HAVE LIKES ONLY TIPS AND MAKE USERS EARN FOR RETWEETS OF POSTS THAT GET TIPS AFTERWARDS BECAUSE OF THEIR RETWEET
+//       // TODO DO NOT HAVE COMMENTS ON POSTS THAT ARE NOT TOPIC POSTS?
+//       // } catch (e) {}
+//
+//       MemoModelPost post = MemoModelPost(
+//         topic: item["topic-link"] == null
+//             ? null
+//             : MemoModelTopic(url: item["topic-link"].toString(), header: item["topic"].toString()),
+//         text: item["msg"]?.toString(),
+//         age: item["age"].toString(),
+//         tipsInSatoshi: int.parse((item["tipsInSatoshi"] ?? "0").toString().replaceAll(",", "")),
+//         // likeCounter: likeCount,
+//         // replyCounter: replyCount,
+//         created: item["created"].toString(),
+//         txHash: item["txhash"].toString().substring("/post".length),
+//         imgurUrl: item["imgur"]?.toString(),
+//         creator: MemoModelCreator(name: item["creatorName"].toString(), id: item["profileUrl"].toString().substring(8)),
+//       );
+//
+//       MemoScraperUtil.extractUrlsAndHashtags(post);
+//
+//       if (MemoScraperUtil.isTextOnly(post) || post.urls.isNotEmpty) {
+//         continue; //TODO removing all posts that contain URLs in the text for now, high quality content
+//       }
+//
+//       postList.add(post);
+//     }
+//
+//     return postList;
+//   }
+// }
+
+==== END: lib/memo/scraper/old/memo_scraper_posts.dart ====
+
+================================================================
+==== FILE [171/340]: lib/memo/scraper/old/memo_scraper_tag.dart (2083 bytes)
+================================================================
+// import 'package:mahakka/dart_web_scraper/common/enums.dart';
+// import 'package:mahakka/dart_web_scraper/common/models/parser_model.dart';
+// import 'package:mahakka/dart_web_scraper/common/models/scraper_config_model.dart';
+// import 'package:mahakka/scraper/memo_post_service.dart';
+// import 'package:mahakka/scraper/memo_scraper_utils.dart';
+//
+// import '../model/memo_model_tag.dart';
+//
+// class MemoScraperTag {
+//   Future<void> startScrapeTags(List<String> orderBy, int offset, String cacheId) async {
+//     MemoModelTag.tags.clear();
+//     for (String order in orderBy) {
+//       for (int off = offset; off >= 0; off -= 25) {
+//         List<MemoModelTag> tags = await scrapeTags(order, off);
+//         for (MemoModelTag tag in tags) {
+//           tag.posts.addAll(await MemoScraperPost().startScrapePosts("t/${tag.name}", 0, cacheId));
+//         }
+//         MemoModelTag.tags.addAll(tags);
+//         print("RUNNING SCRAPE:$order$off");
+//       }
+//     }
+//     print("FINISH SCRAPE TAGS");
+//   }
+//
+//   Future<List<MemoModelTag>> scrapeTags(String sortedBy, offset) async {
+//     String scrapeUrl = "tags${sortedBy}";
+//     scrapeUrl += offset != 0 ? "?offset=${offset}" : "";
+//
+//     Map<String, Object> data = await MemoScraperUtil.createScraper(scrapeUrl, createConfigPost());
+//     List<MemoModelTag> result = [];
+//
+//     List<dynamic> tags = data.values.first as List<dynamic>;
+//     for (Map<String, Object> tag in tags) {
+//       List<String> tagRow = tag["stats"] as List<String>;
+//       MemoModelTag t = MemoModelTag(name: tagRow[0].toString(), lastPost: tagRow[1], postCount: int.parse(tagRow[2]));
+//       result.add(t);
+//     }
+//     // print("object");
+//     return result;
+//   }
+//
+//   ScraperConfig createConfigPost() {
+//     return ScraperConfig(
+//       parsers: [
+//         Parser(id: "tags", parents: ["_root"], type: ParserType.element, selectors: ["tr"], multiple: true),
+//         Parser(multiple: true, id: "stats", parents: ["tags"], type: ParserType.text, selectors: ["td"]),
+//       ],
+//     );
+//   }
+// }
+
+==== END: lib/memo/scraper/old/memo_scraper_tag.dart ====
+
+================================================================
+==== FILE [172/340]: lib/memo/scraper/old/memo_scraper_topics.dart (5987 bytes)
+================================================================
+// import 'package:blockchain_utils/blockchain_utils.dart';
+// import 'package:mahakka/dart_web_scraper/common/enums.dart';
+// import 'package:mahakka/dart_web_scraper/common/models/parser_model.dart';
+// import 'package:mahakka/dart_web_scraper/common/models/scraper_config_model.dart';
+// import 'package:mahakka/scraper/memo_scraper_utils.dart';
+//
+// import '../model/memo_model_creator.dart';
+// import '../model/memo_model_post.dart';
+// import '../model/memo_model_topic.dart';
+//
+// class MemoScraperTopic {
+//   Future<void> startScrapeTopics(String cacheId, int offset) async {
+//     MemoModelTopic.topics.clear();
+//     for (int off = offset; off >= 0; off -= 25) {
+//       Map<String, Object> topics = await MemoScraperUtil.createScraper(
+//         "topics/all?offset=$off&x=$cacheId",
+//         createScraperConfigMemoModelTopic(),
+//       );
+//
+//       List<MemoModelTopic> topicList = createMemoModelTopicList(topics);
+//
+//       MemoModelTopic.topics.addAll(topicList);
+//       final config = createScraperConfigMemoModelPost();
+//
+//       for (MemoModelTopic currentTopic in topicList) {
+//         // printCurrentMemoModelTopic(currentTopic);
+//
+//         Map<String, Object> posts = await MemoScraperUtil.createScraper("${currentTopic.url!}?x=$cacheId", config);
+//
+//         var postList = createTopicPostList(posts, currentTopic);
+//         MemoModelPost.addToGlobalPostList(postList.reversed.toList());
+//
+//         // printMemoModelPost(postList);
+//         // print("object");
+//         print("RUNNING SCRAPE TOPICccccc POSTS: ${currentTopic.header}");
+//       }
+//
+//       print("FINISH SCRAPE TOPICS: $cacheId");
+//     }
+//   }
+//
+//   ScraperConfig createScraperConfigMemoModelTopic() {
+//     return ScraperConfig(
+//       parsers: [
+//         Parser(id: "topics", parents: ["_root"], type: ParserType.element, selectors: ["td"], multiple: true),
+//         Parser(id: "topic", parents: ["topics"], type: ParserType.text, selectors: ["a"]),
+//         Parser(id: "topicURL", parents: ["topics"], type: ParserType.url, selectors: ["a"]),
+//         Parser(id: "tbody", parents: ["_root"], type: ParserType.text, selectors: ["tbody"]),
+//       ],
+//     );
+//   }
+//
+//   List<MemoModelTopic> createMemoModelTopicList(Map<String, Object> topics) {
+//     List<MemoModelTopic> topicList = [];
+//
+//     var tbody = topics.values.elementAt(1).toString().replaceAll(",", "").split("\n");
+//     List<String> cleanBody = [];
+//
+//     for (String line in tbody.clone()) {
+//       if (line.trim().isNotEmpty) {
+//         cleanBody.add(line.trim());
+//       }
+//     }
+//
+//     int itemIndex = 0;
+//     for (Map<String, Object> value in topics.values.first as Iterable) {
+//       topicList.add(
+//         MemoModelTopic(
+//           header: value["topic"].toString(),
+//           url: value["topicURL"].toString(),
+//           followerCount: int.parse(cleanBody[itemIndex + 3]),
+//           lastPost: cleanBody[itemIndex + 1],
+//           postCount: int.parse(cleanBody[itemIndex + 2]),
+//         ),
+//       );
+//       itemIndex += 4;
+//     }
+//     return topicList;
+//   }
+//
+//   void printCurrentMemoModelTopic(MemoModelTopic currentTopic) {
+//     print(currentTopic.header);
+//     print(currentTopic.url);
+//     print(currentTopic.followerCount);
+//     print(currentTopic.postCount);
+//     print(currentTopic.lastPost);
+//   }
+//
+//   ScraperConfig createScraperConfigMemoModelPost() {
+//     return ScraperConfig(
+//       parsers: [
+//         Parser(id: "posts", parents: ["_root"], type: ParserType.element, selectors: [".topic-post"], multiple: true),
+//         Parser(id: "msg", parents: ["posts"], type: ParserType.text, selectors: [".message"]),
+//         Parser(id: "profileUrl", parents: ["posts"], type: ParserType.url, selectors: [".profile"]),
+//         Parser(id: "age", parents: ["posts"], type: ParserType.text, selectors: [".time"]),
+//         Parser(id: "likeCount", parents: ["posts"], type: ParserType.text, selectors: [".like-info"]),
+//         Parser(id: "replyCount", parents: ["posts"], type: ParserType.text, selectors: [".reply-count"]),
+//         Parser(id: "tipsInSatoshi", parents: ["posts"], type: ParserType.text, selectors: [".tip-button"]),
+//         Parser(id: "created", parents: ["posts"], type: ParserType.attribute, selectors: [".time::title"]),
+//         Parser(id: "txhash", parents: ["posts"], type: ParserType.url, selectors: [".time"]),
+//         Parser(id: "creatorName", parents: ["posts"], type: ParserType.text, selectors: [".profile"]),
+//         Parser(id: "imgur", parents: ["posts"], type: ParserType.attribute, selectors: [".imgur::href"]),
+//       ],
+//     );
+//   }
+//
+//   List<MemoModelPost> createTopicPostList(Map<String, Object> posts, MemoModelTopic topic) {
+//     List<MemoModelPost> postList = [];
+//
+//     for (Map<String, Object> item in posts.values.first as Iterable) {
+//       var likeCount = 0;
+//       try {
+//         likeCount = int.parse(item["likeCount"].toString().split("\n")[0]);
+//       } catch (e) {}
+//
+//       MemoModelPost post = MemoModelPost(
+//         topic: topic,
+//         text: item["msg"]?.toString(),
+//         age: item["age"].toString(),
+//         tipsInSatoshi: int.parse((item["tipsInSatoshi"] ?? "0").toString().replaceAll(",", "")),
+//         likeCounter: likeCount,
+//         replyCounter: int.parse((item["replyCount"] ?? "0").toString()),
+//         created: item["created"].toString(),
+//         txHash: item["txhash"].toString().substring("/post".length),
+//         imgurUrl: item["imgur"]?.toString(),
+//         creator: MemoModelCreator(name: item["creatorName"].toString(), id: item["profileUrl"].toString().substring(8)),
+//       );
+//
+//       MemoScraperUtil.extractUrlsAndHashtags(post);
+//
+//       if (MemoScraperUtil.isTextOnly(post)) {
+//         continue;
+//       }
+//
+//       postList.add(post);
+//     }
+//
+//     topic.posts = postList;
+//     return postList;
+//   }
+// }
+
+==== END: lib/memo/scraper/old/memo_scraper_topics.dart ====
+
+================================================================
+==== FILE [173/340]: lib/memo/scraper/old/memo_scraper_utils.dart (3974 bytes)
+================================================================
+// import 'package:html/dom.dart';
+// import 'package:mahakka/dart_web_scraper/common/models/scraper_config_model.dart';
+// import 'package:mahakka/dart_web_scraper/dart_web_scraper/web_scraper.dart';
+// import 'package:shared_preferences/shared_preferences.dart';
+//
+// import '../model/memo_model_post.dart';
+//
+// class MemoScraperUtil {
+//   static Future<Map<String, Object>> createScraper(String path, ScraperConfig cfg, {bool nocache = false}) async {
+//     String baseUrl = "https://memo.cash/";
+//     WebScraper webScraper = WebScraper();
+//     String? cachedData = nocache ? null : await loadCachedData(path);
+//     Map<String, Object> topics = await webScraper.scrape(
+//       html: cachedData == null ? null : Document.html(cachedData),
+//       concurrentParsing: true,
+//       url: Uri.parse(baseUrl + path),
+//       scraperConfig: cfg,
+//       onCacheHtmlString: (data) => cacheData(path, data),
+//     );
+//     return topics;
+//   }
+//
+//   static void cacheData(String key, String data) async {
+//     // print("CACHEDATA" + data);
+//     SharedPreferencesAsync().setString(key, data);
+//   }
+//
+//   static Future<String?> loadCachedData(String key) async {
+//     // print("LOADDATA" + key);
+//     String? data = await SharedPreferencesAsync().getString(key);
+//     return data;
+//   }
+//
+//   static void extractYouTubeUrlAndRemoveJavaScriptFromText(MemoModelPost memoModelPost) {
+//     String text = memoModelPost.text ?? "";
+//     String trigger = "MemoApp.YouTube.AddPlayer('";
+//     if (text.contains(trigger)) {
+//       int iTrigger = text.indexOf(trigger);
+//       int iStart = text.indexOf(', ', iTrigger);
+//       int iOptional = text.indexOf("?", iStart);
+//       int iEnd = text.indexOf("');", iStart);
+//       memoModelPost.youtubeId = text.substring(iStart + "', '".length - 1, iOptional == -1 ? iEnd : iOptional);
+//       memoModelPost.text = text.replaceRange(iTrigger, iEnd + 3, "");
+//     }
+//   }
+//
+//   static void printMemoModelPost(List<MemoModelPost> postList) {
+//     for (MemoModelPost p in postList) {
+//       print(p.text ?? "");
+//       print(p.imgurUrl ?? "");
+//       print(p.youtubeId ?? "");
+//       print(p.creator!.name);
+//       print(p.creator!.id);
+//       print(p.txHash);
+//       print(p.age);
+//       print(p.created);
+//     }
+//   }
+//
+//   static List<String> extractUrls(String? text) {
+//     if (text == null || text.isEmpty) return [];
+//
+//     Iterable<RegExpMatch> matches = RegExp(
+//       r'/(?:http[s]?:\/\/.)?(?:www\.)?[-a-zA-Z0-9@%._\+~#=]{2,256}\.[a-z]{2,6}\b(?:[-a-zA-Z0-9@:%_\+.~#?&\/\/=]*)',
+//       caseSensitive: false,
+//     ).allMatches(text);
+//     return convertRegExpMatchesToList(matches);
+//   }
+//
+//   static List<String> extractHashtags(String? text) {
+//     if (text == null || text.isEmpty) return [];
+//
+//     //TODO WHY ARE SOME POSTS WITH HASHTAGS THAT HAVE MISSING SPACES NOT SHOWING AS REPLIEABLE
+//     Iterable<RegExpMatch> matches = RegExp(
+//       r'(?:\s|^)(?:#(?!(?:\d+|\w+?_|_\w*?)(?:\s|$)))(\w+)(?=\s|$)',
+//       caseSensitive: false,
+//     ).allMatches(text);
+//     return convertRegExpMatchesToList(matches);
+//   }
+//
+//   static List<String> convertRegExpMatchesToList(Iterable<RegExpMatch> matches) {
+//     if (matches.isEmpty) return [];
+//
+//     List<String> results = [];
+//     for (var element in matches) {
+//       String match = element.input.substring(element.start, element.end);
+//       results.add(match.trim());
+//     }
+//     return results;
+//   }
+//
+//   static bool isTextOnly(MemoModelPost post) {
+//     return post.youtubeId == null && post.imgurUrl == null && post.topic == null && post.tagIds.isEmpty;
+//   }
+//
+//   static void extractUrlsAndHashtags(MemoModelPost post) {
+//     MemoScraperUtil.extractYouTubeUrlAndRemoveJavaScriptFromText(post);
+//     post.tagIds.addAll(MemoScraperUtil.extractHashtags(post.text));
+//     post.urls.addAll(MemoScraperUtil.extractUrls(post.text));
+//   }
+// }
+
+==== END: lib/memo/scraper/old/memo_scraper_utils.dart ====
+
+================================================================
+==== FILE [174/340]: lib/memo/scraper/old/send_ft.dart (2562 bytes)
+================================================================
+// import 'package:bitcoin_base/bitcoin_base.dart';
+// import 'package:mahakka/memo/base/memo_bitcoin_base.dart';
+//
+// void main() async {
+//   //TODO if user profile id is provided, then trigger the SLP send to their original memo addres
+//   //TODO SLP SEND SERVERSIDE on every action	mnemonicZXCXZCASD
+//
+//   MemoBitcoinBase base = await MemoBitcoinBase.create();
+//   ECPrivate bip44Sender = MemoBitcoinBase.createBip44PrivateKey("mnemonicKDSFJE", MemoBitcoinBase.derivationPathCashtoken);
+//   P2pkhAddress senderP2PKHWT = base.createAddressP2PKHWT(bip44Sender);
+//   ECPrivate bip44Receiver = MemoBitcoinBase.createBip44PrivateKey("mnemonicZXCXZCASD", MemoBitcoinBase.derivationPathCashtoken);
+//   P2pkhAddress receiverP2PKHWT = base.createAddressP2PKHWT(bip44Receiver);
+//   //TODO burn token or send token depends on if receiver mnemonic is provided
+//   // BitcoinBaseAddress receiverP2PKHWT = BitcoinCashAddress("bitcoincash:qp97cpfavlgudx8jzk553n0rfe66lk73k59k2ayp36").baseAddress;
+//   // BitcoinBaseAddress receiverP2PKHWT = BitcoinCashAddress(MemoBitcoinBase.burnCashtokenAddress).baseAddress;
+//
+//   BitcoinCashAddress senderBCHp2pkhwt = BitcoinCashAddress.fromBaseAddress(senderP2PKHWT);
+//
+//   List<ElectrumUtxo> electrumUTXOs = await base.requestElectrumUtxos(senderBCHp2pkhwt, includeCashtokens: true);
+//
+//   if (electrumUTXOs.length == 0) {
+//     print("Zero UTXOs found");
+//     return;
+//   }
+//
+//   List<UtxoWithAddress> utxos = base.getSpecificTokenAndGeneralUtxos(electrumUTXOs, senderBCHp2pkhwt, bip44Sender, MemoBitcoinBase.tokenId);
+//
+//   BigInt totalAmountInSatoshisAvailable = utxos.sumOfUtxosValue();
+//   if (totalAmountInSatoshisAvailable == BigInt.zero) {
+//     print("Zero UTXOs with that tokenId found");
+//     return;
+//   }
+//
+//   CashToken token = base.findTokenById(electrumUTXOs, MemoBitcoinBase.tokenId);
+//   BigInt totalAmountOfTokenAvailable = base.calculateTotalAmountOfThatToken(utxos, MemoBitcoinBase.tokenId);
+//
+//   ForkedTransactionBuilder bchTransaction = base.buildTxToTransferTokens(
+//     1,
+//     senderBCHp2pkhwt,
+//     totalAmountInSatoshisAvailable,
+//     utxos,
+//     receiverP2PKHWT,
+//     token,
+//     totalAmountOfTokenAvailable,
+//   );
+//
+//   BtcTransaction signedTx = bchTransaction.buildTransaction((trDigest, utxo, publicKey, sighash) {
+//     return bip44Sender.signECDSA(trDigest, sighash: sighash);
+//   });
+//
+//   //TODO handle dust exceptions, prepare utxo set with tiny BCH to cause exception
+//   base.broadcastTransaction(signedTx);
+//   print("success");
+// }
+
+==== END: lib/memo/scraper/old/send_ft.dart ====
+
+================================================================
+==== FILE [175/340]: lib/memo/scraper/send_ft.dart (2647 bytes)
+================================================================
+// import 'package:bitcoin_base/bitcoin_base.dart';
+// import 'package:mahakka/memo/base/memo_bitcoin_base.dart';
+//
+// void main() async {
+//   //TODO if user profile id is provided, then trigger the SLP send to their original memo address
+//   //TODO SLP SEND SERVERSIDE on every action	mnemonicZXCXZCASD
+//
+//   MemoBitcoinBase base = await MemoBitcoinBase.create();
+//   ECPrivate bip44Sender = MemoBitcoinBase.createBip44PrivateKey("mnemonicKDSFJE", MemoBitcoinBase.derivationPathCashtoken);
+//   P2pkhAddress senderP2PKHWT = base.createAddressP2PKHWT(bip44Sender);
+//   ECPrivate bip44Receiver = MemoBitcoinBase.createBip44PrivateKey("mnemonicZXCXZCASD", MemoBitcoinBase.derivationPathCashtoken);
+//   P2pkhAddress receiverP2PKHWT = base.createAddressP2PKHWT(bip44Receiver);
+//   //TODO burn token or send token depends on if receiver mnemonic is provided
+//   // BitcoinBaseAddress receiverP2PKHWT = BitcoinCashAddress("bitcoincash:qp97cpfavlgudx8jzk553n0rfe66lk73k59k2ayp36").baseAddress;
+//   // BitcoinBaseAddress receiverP2PKHWT = BitcoinCashAddress(MemoBitcoinBase.burnCashtokenAddress).baseAddress;
+//
+//   BitcoinCashAddress senderBCHp2pkhwt = BitcoinCashAddress.fromBaseAddress(senderP2PKHWT);
+//
+//   List<ElectrumUtxo> electrumUTXOs = await base.requestElectrumUtxos(senderBCHp2pkhwt, includeCashtokens: true);
+//
+//   if (electrumUTXOs.length == 0) {
+//     print("Zero UTXOs found");
+//     return;
+//   }
+//
+//   List<UtxoWithAddress> utxos = base.getSpecificTokenAndGeneralUtxos(electrumUTXOs, senderBCHp2pkhwt, bip44Sender, MemoBitcoinBase.tokenId);
+//
+//   //TODO CHECK WHAT VALUE THE TOKEN UTXOS HAVE, DO THEY INFLUENCE TOTAL BALANCE?
+//   BigInt totalAmountInSatoshisAvailable = utxos.sumOfUtxosValue();
+//   if (totalAmountInSatoshisAvailable == BigInt.zero) {
+//     print("Zero UTXOs with that tokenId found");
+//     return;
+//   }
+//
+//   CashToken token = base.findTokenById(electrumUTXOs, MemoBitcoinBase.tokenId);
+//   BigInt totalAmountOfTokenAvailable = base.calculateTotalAmountOfThatToken(utxos, MemoBitcoinBase.tokenId);
+//
+//   ForkedTransactionBuilder bchTransaction = base.buildTxToTransferTokens(
+//     1,
+//     senderBCHp2pkhwt,
+//     totalAmountInSatoshisAvailable,
+//     utxos,
+//     receiverP2PKHWT,
+//     token,
+//     totalAmountOfTokenAvailable,
+//   );
+//
+//   BtcTransaction signedTx = bchTransaction.buildTransaction((trDigest, utxo, publicKey, sighash) {
+//     return bip44Sender.signECDSA(trDigest, sighash: sighash);
+//   });
+//
+//   //TODO handle dust exceptions, prepare utxo set with tiny BCH to cause exception
+//   base.broadcastTransaction(signedTx);
+//   print("success");
+// }
+
+==== END: lib/memo/scraper/send_ft.dart ====
+
+================================================================

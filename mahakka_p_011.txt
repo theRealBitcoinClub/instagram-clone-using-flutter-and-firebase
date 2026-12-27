@@ -1,0 +1,2636 @@
+MAHAKKA SOURCE BUNDLE
+generated: 2026-12-27T12:43:04Z
+files: 340
+repo: /var/tmp/mahakka
+
+
+================================================================
+
+### PART 11 of 23 — files 144 through 159 of 340 ###
+==== FILE [144/340]: lib/memo/isar/memo_model_user_db.dart (2079 bytes)
+================================================================
+// import 'package:isar_community/isar.dart';
+// import 'package:mahakka/memo/model/memo_model_user.dart';
+//
+// part 'memo_model_user_db.g.dart';
+//
+// @Collection()
+// class MemoModelUserDb {
+//   Id id = Isar.autoIncrement;
+//
+//   @Index(unique: true)
+//   late String userId;
+//
+//   late String bchAddressCashtokenAware;
+//   late String legacyAddressMemoBch;
+//   late String legacyAddressMemoBchAsCashaddress;
+//
+//   @Enumerated(EnumType.name)
+//   late TipReceiver tipReceiver;
+//
+//   late int tipAmountValue;
+//
+//   // Store creator ID for relationship
+//   late String creatorId;
+//
+//   // Store balances for caching
+//   late String balanceCashtokensDevPath145;
+//   late String balanceBchDevPath145;
+//   late String balanceBchDevPath0Memo;
+//
+//   // Add required unnamed constructor
+//   MemoModelUserDb();
+//
+//   // Convert from app model to DB model
+//   factory MemoModelUserDb.fromAppModel(MemoModelUser user) {
+//     return MemoModelUserDb()
+//       ..userId = user.id
+//       ..bchAddressCashtokenAware = user.bchAddressCashtokenAware
+//       ..legacyAddressMemoBch = user.legacyAddressMemoBch
+//       ..legacyAddressMemoBchAsCashaddress = user.legacyAddressMemoBchAsCashaddress
+//       ..tipReceiver = user.tipReceiver
+//       ..tipAmountValue = user.tipAmount
+//       ..creatorId = user.creator.id
+//       ..balanceCashtokensDevPath145 = user.balanceCashtokensDevPath145
+//       ..balanceBchDevPath145 = user.balanceBchDevPath145
+//       ..balanceBchDevPath0Memo = user.balanceBchDevPath0Memo;
+//   }
+//
+//   // Convert back to app model (partial - needs mnemonic to fully reconstruct)
+//   MemoModelUser toPartialAppModel() {
+//     return MemoModelUser(
+//       id: userId,
+//       bchAddressCashtokenAware: bchAddressCashtokenAware,
+//       legacyAddressMemoBch: legacyAddressMemoBch,
+//       legacyAddressMemoBchAsCashaddress: legacyAddressMemoBchAsCashaddress,
+//       tipReceiver: tipReceiver,
+//       tipAmount: TipAmount.values.firstWhere((e) => e.value == tipAmountValue, orElse: () => TipAmount.zero),
+//     );
+//   }
+// }
+
+==== END: lib/memo/isar/memo_model_user_db.dart ====
+
+================================================================
+==== FILE [145/340]: lib/memo/memo_reg_exp.dart (16930 bytes)
+================================================================
+import 'package:html_unescape/html_unescape.dart';
+import 'package:mahakka/config_whitelist.dart';
+import 'package:mahakka/memo/top_level_domains_media_extensions.dart';
+
+class MemoRegExp {
+  final String text;
+  // static const topicRegex = r'\B@[a-zA-Z0-9_\-\.]+';
+  // static const topicRegex = r'@[a-zA-Z0-9_\-\.]+';
+  // static const topicRegex = r'(?<!\w|https?://[^\s]*|www\.[^\s]*)@[a-zA-Z0-9_$\-\.]+';
+  // static const topicRegex = r'(?<!\S|https?://[^\s]*|www\.[^\s]*)@[a-zA-Z0-9_$\.\-:]+';
+  // static const topicRegex = r'(?<!https?://[^\s]*|www\.[^\s]*)@[a-zA-Z0-9_$\.\-:]+';
+  static const topicRegex = r'(?<!https?://[^\s]*|www\.[^\s]*)@[^\s@#]+';
+  // static const hashtagRegex = r'#[^\s#@]+';
+  // static const hashtagRegex = r'#[\w-]+';
+  static const hashtagRegex = r'(?:^|\s)(#[a-zA-Z0-9_]+)';
+  static const urlRegex = r'(?:http[s]?:\/\/.)?(?:www\.)?[-a-zA-Z0-9@%._\+~#=]{2,256}\.[a-z]{2,6}\b(?:[-a-zA-Z0-9@:%_\+.~#?&\/\/=]*)';
+  static const ipfsRegex = r'b[A-Za-z2-7]{58,}';
+
+  static const imageExtensions = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg", ".avif"};
+  static const videoExtensions = {"mp4", "mov", "m4v", "avi", "wmv", "flv", "mkv", "webm", "3gp", "mpeg", "mpg", "m2v", "m4p", "m4b"};
+  static const audioExtensions = {".mp3", ".wav", ".ogg", ".m4a", ".flac", ".aac", ".wma"};
+
+  MemoRegExp(this.text);
+
+  // Generic method to extract URLs matching a given pattern
+  String _extractUrlByPattern(String pattern, {int group = 0}) {
+    final imgurRegExp = RegExp(pattern, caseSensitive: false);
+    final match = imgurRegExp.firstMatch(text.trim());
+    return match?.group(group) ?? "";
+  }
+
+  // Generic method to check if any URL matches a pattern
+  bool _hasUrlMatchingPattern(String pattern) {
+    final RegExp exp = RegExp(pattern, caseSensitive: false);
+    return exp.hasMatch(text.trim());
+  }
+
+  // Generic method to extract all URLs matching a pattern
+  List<String> _extractAllUrlsByPattern(String pattern, {int group = 0}) {
+    final RegExp exp = RegExp(pattern, caseSensitive: false);
+    return exp.allMatches(text.trim()).map((match) => match.group(group) ?? "").toList();
+  }
+
+  // Static method to extract whitelisted image URLs from any text
+  static List<String> extractWhitelistedImageUrls(String text) {
+    final memoRegExp = MemoRegExp(text);
+    return memoRegExp.extractAllWhitelistedImageUrls();
+  }
+
+  // Static method to extract whitelisted video URLs from any text
+  static List<String> extractWhitelistedVideoUrls(String text) {
+    final memoRegExp = MemoRegExp(text);
+    return memoRegExp.extractAllWhitelistedVideoUrls();
+  }
+
+  // Generic method that can filter by any set of extensions
+  List<String> _filterUrlsByExtensions(List<String> urls, Set<String> extensions) {
+    return urls.where((url) {
+      final lowerUrl = url.toLowerCase();
+      return extensions.any((ext) => lowerUrl.endsWith(ext));
+    }).toList();
+  }
+
+  // // Specific methods that reuse the generic functionality
+  // List<String> extractAllWhitelistedImageUrls() {
+  //   final allUrls = extractAllWhitelistedMediaUrls();
+  //   return _filterUrlsByExtensions(allUrls, imageExtensions);
+  // }
+  List<String> extractAllWhitelistedImageUrls() {
+    final allUrls = extractAllWhitelistedMediaUrls();
+
+    final result = _filterUrlsByExtensions(allUrls, imageExtensions);
+
+    // Add any pbs.twimg.com URLs that don't end with an image extension
+    final extraTwitter = allUrls.where((url) {
+      final lower = url.toLowerCase();
+      return lower.contains('pbs.twimg.com') &&
+          !result.contains(url);
+    });
+
+    result.addAll(extraTwitter);
+    return result;
+  }
+
+  List<String> extractAllWhitelistedVideoUrls() {
+    final allUrls = extractAllWhitelistedMediaUrls();
+    return _filterUrlsByExtensions(allUrls, videoExtensions);
+  }
+
+  // Optional: Method to extract other media types
+  List<String> extractAllWhitelistedAudioUrls() {
+    final allUrls = extractAllWhitelistedMediaUrls();
+    return _filterUrlsByExtensions(allUrls, audioExtensions);
+  }
+
+  // Extract first whitelisted image URL (useful for previews)
+  String? extractFirstWhitelistedImageUrl() {
+    final imageUrls = extractAllWhitelistedImageUrls();
+    return imageUrls.isNotEmpty ? imageUrls.first : null;
+  }
+
+  // Extract first whitelisted video URL (useful for previews)
+  String? extractFirstWhitelistedVideoUrl() {
+    final videoUrls = extractAllWhitelistedVideoUrls();
+    return videoUrls.isNotEmpty ? videoUrls.first : null;
+  }
+
+  // Specific domain methods
+  String extractValidImgurOrGiphyUrl() {
+    final imgurUrl = _extractUrlByPattern(WhitelistMediaDomains.imgur);
+    if (imgurUrl.isNotEmpty) return imgurUrl;
+
+    return _extractUrlByPattern(WhitelistMediaDomains.giphy);
+  }
+
+  String extractIpfsCid() {
+    final RegExp ipfsExp = RegExp(ipfsRegex);
+    final match = ipfsExp.firstMatch(text);
+    return match?.group(0) ?? "";
+  }
+
+  String extractOdyseeUrl() {
+    return _extractUrlByPattern(WhitelistMediaDomains.odysee);
+  }
+
+  String extractYoutubeUrl() {
+    return _extractUrlByPattern(WhitelistMediaDomains.youtube);
+  }
+
+  String extractGithubImageUrl() {
+    return _extractUrlByPattern(WhitelistMediaDomains.github);
+  }
+
+  String extractGitlabImageUrl() {
+    return _extractUrlByPattern(WhitelistMediaDomains.gitlab);
+  }
+
+  String extractPsfIpfsUrl() {
+    return _extractUrlByPattern(WhitelistMediaDomains.psfIpfs);
+  }
+
+  String extractWhitelistedDomainUrl() {
+    return _extractUrlByPattern(WhitelistMediaDomains.domains);
+  }
+
+  // Check methods for each domain type
+  bool hasImgurUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.imgur);
+  bool hasGiphyUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.giphy);
+  bool hasOdyseeUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.odysee);
+  bool hasYoutubeUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.youtube);
+  bool hasGithubImageUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.github);
+  bool hasGitlabImageUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.gitlab);
+  bool hasPsfIpfsUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.psfIpfs);
+  bool hasTwitterUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.twitter);
+  bool hasTelegramUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.telegram);
+  bool hasTwitterImageUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.twitterImages);
+  bool hasTwitterInternalUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.twitterInternal);
+  bool hasRedditUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.reddit);
+  bool hasRedditImageUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.redditImages);
+  bool hasWhitelistedDomainUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.domains);
+
+  // Check if has any whitelisted media URL
+  bool hasAnyWhitelistedMediaUrl() {
+    return hasImgurUrl() ||
+        hasGiphyUrl() ||
+        hasOdyseeUrl() ||
+        hasYoutubeUrl() ||
+        hasGithubImageUrl() ||
+        hasGitlabImageUrl() ||
+        hasPsfIpfsUrl() ||
+        hasTelegramUrl() ||
+        hasTwitterUrl() ||
+        hasTwitterImageUrl() ||
+        hasTwitterInternalUrl() ||
+        hasRedditUrl() ||
+        hasRedditImageUrl() ||
+        hasWhitelistedDomainUrl();
+  }
+
+  // Check if has any whitelisted image URL
+  bool hasAnyWhitelistedImageUrl() {
+    return extractAllWhitelistedImageUrls().isNotEmpty;
+  }
+
+  // Check if has any whitelisted video URL
+  bool hasAnyWhitelistedVideoUrl() {
+    return extractAllWhitelistedVideoUrls().isNotEmpty;
+  }
+
+  // Extract all whitelisted media URLs
+  List<String> extractAllWhitelistedMediaUrls() {
+    final List<String> allUrls = [];
+    for (final pattern in whitelistPatterns) {
+      allUrls.addAll(_extractAllUrlsByPattern(pattern));
+    }
+    return allUrls.where((url) => url.isNotEmpty)
+        .map(HtmlUnescape().convert).toList();
+  }
+
+  // Check if has only whitelisted URLs (no non-whitelisted URLs)
+  static bool hasOnlyWhitelistedUrls(List<String> urls) {
+    if (urls.isEmpty) return true;
+
+    final nonWhitelistedUrls = urls.where((url) => !isUrlWhitelisted(url)).toList();
+    return nonWhitelistedUrls.isEmpty;
+  }
+
+  // Check if a specific URL is whitelisted
+  static bool isUrlWhitelisted(String url) {
+    return whitelistPatterns.any((pattern) => RegExp(pattern, caseSensitive: false).hasMatch(url.trim()));
+  }
+
+  static List<String> extractTopics(String? text) => _extractMatches(text, topicRegex);
+
+  static List<String> extractUrls(String? text) => _extractMatches(text, urlRegex);
+  // static List<String> extractUrlsNew(String? text) => _extractMatches(text, urlRegex);
+  static List<String> extractUrlsNew(String text) {
+    final regex = RegExp(r'(https?://(?:www\.)?|www\.).*?(?=(?:https?://(?:www\.)?|www\.)|$)', caseSensitive: false, dotAll: true);
+
+    final matches = regex.allMatches(text);
+    return matches.map((match) => match.group(0)!).toList();
+  }
+
+  static List<String> wrapWithHttpAlways(List<String> urls) {
+    return urls.map((url) {
+      if (url.startsWith('http')) {
+        return url;
+      } else
+        return 'http://$url';
+    }).toList();
+  }
+
+  static List<String> extractHashtags(String? text) => _extractMatches(text, hashtagRegex);
+
+  static List<String> _extractMatches(String? text, String pattern) {
+    if (text == null || text.isEmpty) return [];
+
+    return RegExp(
+      pattern,
+      caseSensitive: false,
+    ).allMatches(text).map((match) => match.group(0)?.trim() ?? '').where((match) => match.isNotEmpty).toSet().toList();
+  }
+
+  static List<String> extractUrlsRefined(String text) {
+    final tlds = (CommonTLDs.mostCommonTLDs.toList()..sort((a, b) => b.length.compareTo(a.length))).join('|');
+    // r'com|org|net|edu|gov|mil|io|co|uk|de|fr|jp|it|es|ca|au|us|br|ru|ch|se|nl|no|eu|info|biz|me|tv|cc|ws|name|mobi|asia|aero|jobs|museum|travel|cat|pro|tel|xxx|post|geo|tech|online|site|website|space|digital|cloud|link|click|blog|shop|store|art|design|dev|app|game|news|media|live|life|world|club|group|team|center|company|solutions|services|agency|network|systems|tech|engineering|consulting|management|partners|capital|ventures|investments|fund|finance|bank|insurance|legal|law|medical|health|care|pharmacy|clinic|hospital|dental|vet|edu|academy|school|college|university|institute|training|courses|education|coop|inc|llc|ltd|corp|corporation|limited|gmbh|ag|plc|sarl|bv|ab|oy|as|sk|cz|hu|pl|ro|bg|gr|hr|si|mk|al|ba|rs|me|yu|su|by|ua|kz|uz|ge|am|az|il|sa|ae|qa|om|kw|bh|eg|ma|tn|dz|ly|sd|ye|sy|jo|lb|ps|iq|ir|af|pk|in|bd|lk|np|bt|mv|mm|th|vn|kh|la|my|sg|id|ph|kr|cn|tw|hk|mo|mn|jp';
+
+    final regex = RegExp(
+      r'(https?://(?:www\.)?|www\.)[a-zA-Z0-9-.]+\.(?:$tlds)(?:[/?][a-zA-Z0-9\-._~:/?@!$&'
+              '()*+,;=%]*)?'
+          .replaceFirst(r'$tlds', tlds),
+      caseSensitive: false,
+    );
+
+    final matches = regex.allMatches(text);
+    return matches.map((match) => match.group(0)!).toList();
+  }
+
+  static List<String> extractUrlsRefinedExtensions(List<String> urls) {
+    final sortedExtensions = (CommonTLDs.mediaExtensions..sort((a, b) => b.length.compareTo(a.length)));
+
+    return urls.map((url) {
+      int? lastExtensionIndex;
+
+      // Find the last occurrence of any extension in the URL
+      for (final extension in sortedExtensions) {
+        final index = url.toLowerCase().indexOf("." + extension);
+        if (index != -1) {
+          final endIndex = index + extension.length;
+          if (lastExtensionIndex == null || endIndex > lastExtensionIndex) {
+            lastExtensionIndex = endIndex;
+          }
+        }
+      }
+
+      // Cut off at the extension if found
+      if (lastExtensionIndex != null) {
+        return url.substring(0, lastExtensionIndex + ".".length);
+      }
+
+      return url;
+    }).toList();
+  }
+
+  static List<String> extractUrlsGenerously(String? text) {
+    if (text == null) return [];
+
+    return extractUrlsRefinedExtensions(extractUrlsRefined(text));
+  }
+}
+
+class TextFilter {
+  static final _urlRegex = RegExp(MemoRegExp.urlRegex, caseSensitive: false);
+
+  /// Replaces all non-whitelisted domains in the text with "[link removed]"
+  static String replaceNonWhitelistedDomains(String text) {
+    return text.replaceAllMapped(_urlRegex, (match) {
+      final url = match.group(0)!;
+      return _isUrlWhitelisted(url) ? url : '[link]';
+    });
+  }
+
+  /// Replaces all non-whitelisted domains with a custom replacement string
+  static String replaceNonWhitelistedDomainsWith(String text, String replacement) {
+    return text.replaceAllMapped(_urlRegex, (match) {
+      final url = match.group(0)!;
+      return _isUrlWhitelisted(url) ? url : replacement;
+    });
+  }
+
+  /// Removes all non-whitelisted domains completely from the text
+  static String removeNonWhitelistedDomains(String text) {
+    return text.replaceAllMapped(_urlRegex, (match) {
+      final url = match.group(0)!;
+      return _isUrlWhitelisted(url) ? url : '';
+    });
+  }
+
+  /// Checks if a URL matches any of the whitelisted patterns
+  static bool _isUrlWhitelisted(String url) {
+    return whitelistPatterns.any((pattern) => RegExp(pattern, caseSensitive: false).hasMatch(url));
+  }
+
+  /// Returns a list of all non-whitelisted URLs found in the text
+  static List<String> findNonWhitelistedUrls(String text) {
+    final matches = _urlRegex.allMatches(text);
+    return matches.map((match) => match.group(0)!).where((url) => !_isUrlWhitelisted(url)).toList();
+  }
+
+  /// Returns a list of all whitelisted URLs found in the text
+  static List<String> findWhitelistedUrls(String text) {
+    final matches = _urlRegex.allMatches(text);
+    return matches.map((match) => match.group(0)!).where((url) => _isUrlWhitelisted(url)).toList();
+  }
+
+  /// Returns a list of all whitelisted image URLs found in the text
+  static List<String> findWhitelistedImageUrls(String text) {
+    return MemoRegExp.extractWhitelistedImageUrls(text);
+  }
+
+  /// Returns a list of all whitelisted video URLs found in the text
+  static List<String> findWhitelistedVideoUrls(String text) {
+    return MemoRegExp.extractWhitelistedVideoUrls(text);
+  }
+
+  /// Returns the first whitelisted image URL found in the text
+  static String? findFirstWhitelistedImageUrl(String text) {
+    final imageUrls = MemoRegExp.extractWhitelistedImageUrls(text);
+    return imageUrls.isNotEmpty ? imageUrls.first : null;
+  }
+
+  /// Returns the first whitelisted video URL found in the text
+  static String? findFirstWhitelistedVideoUrl(String text) {
+    final videoUrls = MemoRegExp.extractWhitelistedVideoUrls(text);
+    return videoUrls.isNotEmpty ? videoUrls.first : null;
+  }
+}
+
+class MemoStringUtils {
+  static String ensureSpacesAroundMatches(String text, List<String> searchStrings) {
+    if (text.isEmpty) return text;
+
+    // Reduce multiple whitespaces to single spaces first
+    String result = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+    // Sort by length descending (longest first) to handle contained strings
+    final sortedStrings = List<String>.from(searchStrings)
+      ..removeWhere((s) => s.isEmpty)
+      ..sort((a, b) => b.length.compareTo(a.length));
+
+    for (final searchString in sortedStrings) {
+      int startIndex = 0;
+      while (startIndex < result.length) {
+        final index = result.indexOf(searchString, startIndex);
+        if (index == -1) break;
+
+        // Handle space before
+        String newBefore = '';
+        if (index > 0) {
+          if (result[index - 1] != ' ') {
+            newBefore = ' ';
+          }
+        }
+
+        // Handle space after
+        String newAfter = '';
+        final endIndex = index + searchString.length;
+        if (endIndex < result.length) {
+          if (result[endIndex] != ' ') {
+            newAfter = ' ';
+          }
+        }
+
+        if (newBefore.isNotEmpty || newAfter.isNotEmpty) {
+          final before = result.substring(0, index);
+          final after = result.substring(endIndex);
+
+          result = '$before$newBefore$searchString$newAfter$after';
+          startIndex = index + searchString.length + newBefore.length + newAfter.length;
+        } else {
+          startIndex = endIndex;
+        }
+      }
+    }
+    result = result.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+    return result;
+  }
+
+  static String removeEmoticons(String text) {
+    if (text.isEmpty) return text;
+
+    // Unicode ranges for emoticons and emoji
+    final emoticonRegex = RegExp(
+      r'[\u{1F600}-\u{1F64F}' // Emoticons
+      r'\u{1F300}-\u{1F5FF}' // Misc Symbols and Pictographs
+      r'\u{1F680}-\u{1F6FF}' // Transport & Map Symbols
+      r'\u{1F1E0}-\u{1F1FF}' // Flags (iOS)
+      r'\u{2600}-\u{26FF}' // Misc symbols
+      r'\u{2700}-\u{27BF}' // Dingbats
+      r'\u{FE00}-\u{FE0F}' // Variation Selectors
+      r'\u{1F900}-\u{1F9FF}' // Supplemental Symbols and Pictographs
+      r'\u{1F018}-\u{1F270}' // Various
+      r'\u{238C}]', // Miscellaneous Technical
+      unicode: true,
+    );
+
+    return text.replaceAll(emoticonRegex, '').trim();
+  }
+}
+
+==== END: lib/memo/memo_reg_exp.dart ====
+
+================================================================
+==== FILE [146/340]: lib/memo/memo_webview_css.dart (11193 bytes)
+================================================================
+// Future<void> _injectCSS() async {
+//   // final theme = Theme.of(context);
+//   final theme = Theme.of(context);
+//   _isDarkTheme = theme.brightness == Brightness.dark;
+//
+//   // Define theme colors
+//   // final backgroundColor = _isDarkTheme ? '#121212' : '#f8f8f8';
+//   final backgroundColor = _isDarkTheme ? '#121212' : '#f8f8f8';
+//   final textColor = _isDarkTheme ? '#d2d2d2' : '#000';
+//   final postBackground = _isDarkTheme ? '#1e1e1e' : '#fff';
+//   final postOddBackground = _isDarkTheme ? '#2a2a2a' : '#f8f8f8';
+//   final borderColor = _isDarkTheme ? '#333' : '#e8e8e8';
+//   final nameColor = _isDarkTheme ? '#e0e0e0' : '#555';
+//   final profileColor = _isDarkTheme ? '#d2d2d2' : '#333';
+//   final linkColor = _isDarkTheme ? '#6eb332' : '#487521';
+//   final normalLinkColor = _isDarkTheme ? '#e0e0e0' : '#444';
+//   final mutedTextColor = _isDarkTheme ? '#a0a0a0' : '#666';
+//   final inputBackground = _isDarkTheme ? '#2d2d2d' : '#fff';
+//   final inputBorderColor = _isDarkTheme ? '#444' : '#ccc';
+//   final buttonBackground = _isDarkTheme ? '#2d2d2d' : '#f0f0f0';
+//   final buttonHoverBackground = _isDarkTheme ? '#3d3d3d' : '#e0e0f0';
+//   final shadowColor = _isDarkTheme ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.1)';
+//
+//   String css =
+//       '''
+//       <style>
+//
+//         /* Hide navigation and other unwanted elements */
+//         .reputation-tooltip,
+//         .pagination-center,
+//         .load-more-wrapper,
+//         .center,
+//         .form-new-topic-message,
+//         .block-explorer,
+//         .actions,
+//         .pagination-right,
+//         .topics-index-head,
+//         .navbar,
+//         .footer,
+//         #mobile-app-banner,
+//         .alert-banner,
+//         .posts-nav,
+//         .posts-nav-dropdown,
+//         .side-header-spacer,
+//         .row:not(.post):not([class*="col-"]),
+//         .android-link,
+//         .ios-link,
+//         #mobile-app-banner {
+//           display: none !important;
+//         }
+//
+//         /* Global styles */
+//         * {
+//           box-sizing: border-box !important;
+//         }
+//
+//         body {
+//           margin: 0 !important;
+//           padding: 0 !important;
+//           overflow-x: hidden !important;
+//           background: $backgroundColor !important;
+//           color: $textColor !important;
+//           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+//         }
+//
+//         /* Container adjustments */
+//         .container {
+//           width: 100% !important;
+//           max-width: 100% !important;
+//           padding: 0 12px !important;
+//           margin-top: 0 !important;
+//         }
+//
+//         /* Post styling */
+//         .post {
+//           background: $postBackground !important;
+//           border: 1px solid $borderColor !important;
+//           border-radius: 12px !important;
+//           margin: 16px 0 !important;
+//           padding: 16px !important;
+//           box-shadow: 0 2px 8px $shadowColor !important;
+//         }
+//
+//         .post.post-odd {
+//           background: $postOddBackground !important;
+//         }
+//
+//         /* Post header elements */
+//         .post .name .post-header {
+//           color: $nameColor !important;
+//           font-weight: bold !important;
+//           font-size: 16px !important;
+//           margin-bottom: 4px !important;
+//         }
+//
+//         .post .name .profile {
+//           color: $profileColor !important;
+//           text-decoration: none !important;
+//         }
+//
+//         .post .text-muted {
+//           color: $mutedTextColor !important;
+//           font-size: 14px !important;
+//         }
+//
+//         /* Post content */
+//         .post .content .message {
+//           color: $textColor !important;
+//           font-size: 16px !important;
+//           line-height: 1.5 !important;
+//           margin: 12px 0 !important;
+//           word-break: break-word !important;
+//         }
+//
+//         .post .content p {
+//           margin: 8px 0 !important;
+//         }
+//
+//         /* Links */
+//         a {
+//           color: $linkColor !important;
+//           text-decoration: none !important;
+//         }
+//
+//         a:hover {
+//           text-decoration: underline !important;
+//         }
+//
+//         a.normal {
+//           color: $normalLinkColor !important;
+//         }
+//
+//         /* Buttons and interactive elements */
+//         .btn {
+//           background: $buttonBackground !important;
+//           color: $textColor !important;
+//           border: 1px solid $inputBorderColor !important;
+//           border-radius: 4px !important;
+//           padding: 6px 12px !important;
+//         }
+//
+//         .btn:hover {
+//           background: $buttonHoverBackground !important;
+//         }
+//
+//         /* Input fields */
+//         .form-control {
+//           color: $textColor !important;
+//           background: $inputBackground !important;
+//           border: 1px solid $inputBorderColor !important;
+//           border-radius: 4px !important;
+//           padding: 8px 12px !important;
+//         }
+//
+//         /* Remove any fixed positioning that might cause issues */
+//         #site-wrapper.active,
+//         #site-wrapper-cover.active {
+//           position: relative !important;
+//           overflow: visible !important;
+//           height: auto !important;
+//         }
+//
+//         /* Additional post elements */
+//         .post .actions {
+//           border-top: 1px solid $borderColor !important;
+//           padding-top: 12px !important;
+//           margin-top: 12px !important;
+//         }
+//
+//         .post .actions a {
+//           margin-right: 16px !important;
+//           font-size: 14px !important;
+//         }
+//
+//         .post .media {
+//           margin: 12px 0 !important;
+//           border-radius: 8px !important;
+//           overflow: hidden !important;
+//         }
+//
+//         .post .badge {
+//           background: $buttonBackground !important;
+//           color: $textColor !important;
+//           border: 1px solid $inputBorderColor !important;
+//           border-radius: 4px !important;
+//           padding: 2px 6px !important;
+//           font-size: 11px !important;
+//         }
+//
+//         /* Force portrait-only layout */
+//         @media (orientation: landscape) {
+//           body {
+//             transform: rotate(0deg) !important;
+//             width: 100vw !important;
+//             height: 100vh !important;
+//             overflow: hidden !important;
+//           }
+//         }
+//
+//         /* Mobile responsiveness */
+//         @media (max-width: 767px) {
+//           .post {
+//             margin-top: 5px 0 !important;
+//             border-radius: 0 !important;
+//             padding: 2px !important;
+//             box-shadow: none !important;
+//           }
+//
+//           .container {
+//             padding: 0 8px !important;
+//           }
+//
+//           .post, .content {
+//             font-size: 11px !important;
+//           }
+//
+//
+//           #all-posts {
+//               max-height: max-content;
+//           }
+//
+//         }
+//
+//         #all-posts {
+//             max-height: max-content;
+//         }
+//
+//         .message, .post-header, .name, .message-feed-item, .mini-profile-name {
+//           background: $postBackground !important;
+//         }
+//
+//         /*.message .post-header .name .message-feed-item {
+//           background: #ccc !important;
+//         }*/
+//       </style>
+//     ''';
+//
+//   try {
+//     // InAppWebView uses evaluateJavascript()
+//     await _webViewController.evaluateJavascript(
+//       source:
+//           '''
+//         (function() {
+//           // First inject CSS
+//           var style = document.createElement('style');
+//           style.innerHTML = `$css`;
+//           document.head.appendChild(style);
+//
+//           // Remove unwanted elements
+//           var elementsToRemove = [
+//             '.pagination-center',
+//             '.load-more-wrapper',
+//             '.center',
+//             '.form-new-topic-message',
+//             '.block-explorer',
+//             '.actions',
+//             '.pagination-right',
+//             '.topics-index-head',
+//             '.navbar',
+//             '.footer',
+//             '#mobile-app-banner',
+//             '.alert-banner',
+//             '.posts-nav',
+//             '.posts-nav-dropdown',
+//             '.side-header-spacer',
+//             '.android-link',
+//             '.ios-link'
+//           ];
+//
+//           elementsToRemove.forEach(function(selector) {
+//             var elements = document.querySelectorAll(selector);
+//             elements.forEach(function(el) {
+//               el.remove();
+//             });
+//           });
+//
+//           // Remove rows that don't contain posts
+//           var rows = document.querySelectorAll('.row');
+//           rows.forEach(function(row) {
+//             var hasPost = row.querySelector('.post');
+//             var hasCol = row.querySelector('[class*="col-"]');
+//             if (!hasPost && !hasCol) {
+//               row.remove();
+//             }
+//           });
+//
+//           // Force body to use theme colors
+//           document.body.style.backgroundColor = '$backgroundColor';
+//           document.body.style.color = '$textColor';
+//
+//           // Add dark class if needed
+//           if ($_isDarkTheme) {
+//             document.body.classList.add('dark');
+//           } else {
+//             document.body.classList.remove('dark');
+//           }
+//
+//           // Additional theme-specific adjustments
+//           var allElements = document.querySelectorAll('*');
+//           allElements.forEach(function(el) {
+//             // Fix any remaining background colors
+//             var bgColor = window.getComputedStyle(el).backgroundColor;
+//             if (bgColor === 'rgb(248, 248, 248)' || bgColor === 'rgba(0, 0, 0, 0)') {
+//               el.style.backgroundColor = '$_isDarkTheme' ? '$backgroundColor' : '$postBackground';
+//             }
+//
+//             // Fix any remaining text colors
+//             var txtColor = window.getComputedStyle(el).color;
+//             if (txtColor === 'rgb(0, 0, 0)' || txtColor === 'rgb(51, 51, 51)') {
+//               el.style.color = '$textColor';
+//             }
+//           });
+//
+//           // Calculate height of removed elements and scroll down
+//           setTimeout(function() {
+//             // Scroll to the top of the post content
+//             var firstPost = document.querySelector('.post');
+//             if (firstPost) {
+//               firstPost.scrollIntoView({behavior: 'smooth'});
+//             }
+//
+//             // Alternatively, scroll by estimated height of removed elements
+//             window.scrollBy(0, 120);
+//           }, 300);
+//         })();
+//       ''',
+//     );
+//
+//     // Mark CSS as injected and hide loading indicator
+//     setState(() {
+//       _cssInjected = true;
+//     });
+//   } catch (e) {
+//     // If injection fails, still mark as injected to avoid infinite loading
+//     setState(() {
+//       _cssInjected = true;
+//     });
+//   }
+// }
+
+==== END: lib/memo/memo_webview_css.dart ====
+
+================================================================
+==== FILE [147/340]: lib/memo/memo_webview_screen.dart (16288 bytes)
+================================================================
+// screens/memo_webview_screen.dart
+import 'dart:io';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/app_utils.dart';
+import 'package:mahakka/providers/navigation_providers.dart';
+import 'package:mahakka/tab_item_data.dart';
+import 'package:mahakka/utils/snackbar.dart';
+
+import '../providers/webview_providers.dart';
+import 'css_injector.dart';
+
+// Add this provider to your webview_providers.dart or navigation_providers.dart
+// final targetUrlProvider = StateProvider<String?>((ref) => null);
+
+// Constants for URLs
+const String _httpsPrefix = 'https://';
+const String _memoCashDomain = 'memo.cash';
+const String _baseUrl = '$_httpsPrefix$_memoCashDomain';
+
+class MemoWebviewScreen extends ConsumerStatefulWidget {
+  const MemoWebviewScreen({Key? key}) : super(key: key);
+
+  @override
+  ConsumerState<MemoWebviewScreen> createState() => _MemoWebviewScreenState();
+}
+
+class _MemoWebviewScreenState extends ConsumerState<MemoWebviewScreen> {
+  // Use InAppWebViewController
+  late InAppWebViewController _webViewController;
+  String _currentPath = '/';
+  bool _isLoading = true;
+  bool _isDarkTheme = false;
+  bool _cssInjected = false; // Track if CSS has been injected
+  String _displayInAppBar = "";
+  bool _isCustomUrl = false;
+  bool _shouldInjectCss = true; // Track whether CSS should be injected for current URL
+  bool _hasInternetConnection = true; // Track internet connection status
+
+  @override
+  void initState() {
+    super.initState();
+    _checkInternetConnection();
+  }
+
+  // Method to check internet connection
+  Future<void> _checkInternetConnection() async {
+    try {
+      final connectivityResult = await Connectivity().checkConnectivity();
+      if (connectivityResult == ConnectivityResult.none) {
+        setState(() {
+          _hasInternetConnection = false;
+        });
+        return;
+      }
+
+      // Additional check with HTTP request to Google
+      context.afterBuild(() async {
+        _hasInternetConnection = await _testInternetConnection();
+      }, refreshUI: true);
+
+      // setState(() {
+      //   _hasInternetConnection = response;
+      // });
+    } catch (e) {
+      setState(() {
+        _hasInternetConnection = false;
+      });
+    }
+  }
+
+  // Test internet connection by making a HEAD request to Google
+  Future<bool> _testInternetConnection() async {
+    try {
+      final client = HttpClient();
+      client.connectionTimeout = const Duration(seconds: 5);
+
+      final request = await client.headUrl(Uri.parse('https://www.google.com'));
+      final response = await request.close();
+
+      return response.statusCode == 200;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Helper method to determine the initial URL
+  String _getInitialUrl() {
+    final tagId = ref.read(tagIdProvider);
+    final topicId = ref.read(topicIdProvider);
+    final targetUrl = ref.read(targetUrlProvider);
+
+    // Priority 1: Custom target URL
+    if (targetUrl != null && targetUrl.isNotEmpty) {
+      _isCustomUrl = true;
+      // Reset provider after reading
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(targetUrlProvider.notifier).state = null;
+      });
+      return targetUrl;
+    }
+    // Priority 2: Tag ID
+    else if (tagId != null && tagId.isNotEmpty) {
+      // Reset provider after reading
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(tagIdProvider.notifier).state = null;
+      });
+      return '$_baseUrl/t/$tagId?p=new';
+    }
+    // Priority 3: Topic ID
+    else if (topicId != null && topicId.isNotEmpty) {
+      // Reset provider after reading
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(topicIdProvider.notifier).state = null;
+      });
+      return '$_baseUrl/topic/$topicId';
+    }
+    // Default: Login page
+    else {
+      return '$_baseUrl/login';
+    }
+  }
+
+  void _updateCurrentPath(String url) {
+    final uri = Uri.parse(url);
+    setState(() {
+      _currentPath = uri.path.isEmpty ? '/' : uri.path;
+    });
+  }
+
+  void _loadUrl(String url) {
+    if (!_hasInternetConnection) {
+      _checkInternetConnection(); // Re-check connection
+      return;
+    }
+
+    // Determine if CSS should be injected for this URL
+    final bool shouldInject =
+        !url.contains('/logout') &&
+        !_isCustomUrl &&
+        !url.contains('target-specific-page') && // Add other URLs that shouldn't have CSS
+        url.startsWith(_baseUrl);
+
+    setState(() {
+      _displayInAppBar = "$url requested ...";
+      ref.read(snackbarServiceProvider).showTranslatedSnackBar(_displayInAppBar, type: SnackbarType.success);
+      _isLoading = true;
+      _cssInjected = false;
+      _shouldInjectCss = shouldInject;
+    });
+
+    // Use loadUrl() from InAppWebViewController
+    _webViewController.loadUrl(urlRequest: URLRequest(url: WebUri.uri(Uri.parse(url))));
+  }
+
+  // void _loadProfile() {
+  //   ref.read(targetUrlProvider.notifier).state = null;
+  //   ref.read(tagIdProvider.notifier).state = null;
+  //   ref.read(topicIdProvider.notifier).state = null;
+  //
+  //   final user = ref.read(userProvider)!;
+  //   _loadUrl('$_baseUrl/profile/${user.id}');
+  // }
+
+  void _loadFeed() {
+    ref.read(targetUrlProvider.notifier).state = null;
+    ref.read(tagIdProvider.notifier).state = null;
+    ref.read(topicIdProvider.notifier).state = null;
+
+    _loadUrl('$_baseUrl/login');
+  }
+
+  // void _loadTags() {
+  //   final tagId = ref.read(tagIdProvider);
+  //
+  //   ref.read(targetUrlProvider.notifier).state = null;
+  //   ref.read(tagIdProvider.notifier).state = null;
+  //   ref.read(topicIdProvider.notifier).state = null;
+  //
+  //   if (tagId != null && tagId.isNotEmpty) {
+  //     _loadUrl('$_baseUrl/t/$tagId/?p=new');
+  //   } else {
+  //     _loadUrl('$_baseUrl/tags/recent');
+  //   }
+  // }
+  //
+  // void _loadTopics() {
+  //   final topicId = ref.read(topicIdProvider);
+  //
+  //   ref.read(targetUrlProvider.notifier).state = null;
+  //   ref.read(tagIdProvider.notifier).state = null;
+  //   ref.read(topicIdProvider.notifier).state = null;
+  //
+  //   if (topicId != null && topicId.isNotEmpty) {
+  //     _loadUrl('$_baseUrl/topic/$topicId');
+  //   } else {
+  //     _loadUrl('$_baseUrl/topics');
+  //   }
+  // }
+
+  Future<void> _injectCSS() async {
+    final result = await CssInjector.injectCSS(webViewController: _webViewController, context: context, isDarkTheme: _isDarkTheme);
+
+    setState(() {
+      _cssInjected = result;
+    });
+  }
+
+  // Method to retry internet connection
+  Future<void> _retryConnection() async {
+    setState(() {
+      _isLoading = true;
+    });
+
+    await _checkInternetConnection();
+
+    if (_hasInternetConnection) {
+      // Reload the current page or initial URL
+      _webViewController.reload();
+    }
+  }
+
+  @override
+  Widget build(BuildContext buildCtx) {
+    final theme = Theme.of(buildCtx);
+    _isDarkTheme = theme.brightness == Brightness.dark;
+
+    return Consumer(
+      builder: (consumerCtx, ref, child) {
+        // Listen to provider changes and load appropriate URLs
+        ref.listen(targetUrlProvider, (previous, next) {
+          if (next != null && next.isNotEmpty) {
+            _isCustomUrl = true;
+            _loadUrl(next);
+          }
+        });
+
+        ref.listen(tagIdProvider, (previous, next) {
+          if (next != null && next.isNotEmpty) {
+            _isCustomUrl = false;
+            _loadUrl('$_baseUrl/t/$next?p=new');
+          }
+        });
+
+        ref.listen(topicIdProvider, (previous, next) {
+          if (next != null && next.isNotEmpty) {
+            _isCustomUrl = false;
+            _loadUrl('$_baseUrl/topic/$next');
+          }
+        });
+
+        return Scaffold(
+          appBar: _isCustomUrl
+              ? null
+              : AppBar(
+                  toolbarHeight: 50,
+                  centerTitle: false,
+                  titleSpacing: NavigationToolbar.kMiddleSpacing,
+
+                  // _loadUrl('$_baseUrl/logout')
+                  leading: IconButton(
+                    icon: const Icon(size: 30, Icons.account_circle_outlined),
+                    tooltip: "Feed",
+                    onPressed: () {
+                      _loadFeed();
+                    },
+                  ),
+                  title: !_isLoading
+                      ? Row(
+                          children: [
+                            GestureDetector(onTap: _loadFeed, child: Text("LOGIN")),
+                            Spacer(),
+                            GestureDetector(onTap: _loadLogout, child: Text("LOGOUT")),
+                          ],
+                        )
+                      : Text(
+                          _displayInAppBar,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: (theme.appBarTheme.titleTextStyle?.color ?? theme.colorScheme.onSurface).withOpacity(0.7),
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                  actions: [
+                    IconButton(
+                      icon: const Icon(size: 27, Icons.logout_rounded),
+                      tooltip: "Logout",
+                      onPressed: () {
+                        _loadLogout();
+                      },
+                    ),
+                  ],
+                ),
+          body: SafeArea(
+            child: Stack(
+              children: [
+                // Internet connection error overlay
+                if (!_hasInternetConnection)
+                  Positioned.fill(
+                    child: Container(
+                      color: theme.scaffoldBackgroundColor.withOpacity(0.95),
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(20.0),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.wifi_off, size: 64, color: theme.colorScheme.error),
+                              const SizedBox(height: 20),
+                              Text(
+                                'No Internet Connection',
+                                style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.error),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                'Please check your internet connection and try again.',
+                                style: theme.textTheme.bodyLarge,
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Make sure your Wi-Fi or mobile data is enabled and working properly.',
+                                style: theme.textTheme.bodyMedium,
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 30),
+                              ElevatedButton.icon(
+                                onPressed: _retryConnection,
+                                icon: const Icon(Icons.refresh),
+                                label: const Text('Retry Connection'),
+                                style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12)),
+                              ),
+                              const SizedBox(height: 16),
+                              TextButton(
+                                onPressed: () {
+                                  // Open device settings
+                                  // Note: You might need a package like 'app_settings' for this
+                                  // app_settings.AppSettings.openAppSettings();
+                                },
+                                child: Text('Open Phone Settings'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                // WebView content (only visible when there's internet connection)
+                if (_hasInternetConnection)
+                  Container(
+                    constraints: BoxConstraints(maxWidth: MediaQuery.of(consumerCtx).size.width),
+                    child: InAppWebView(
+                      // Your existing WebView configuration
+                      initialUrlRequest: URLRequest(url: WebUri.uri(Uri.parse(_getInitialUrl()))),
+                      initialOptions: InAppWebViewGroupOptions(
+                        crossPlatform: InAppWebViewOptions(
+                          javaScriptEnabled: true,
+                          // Disable horizontal scrolling in WebView
+                          disableHorizontalScroll: true,
+                        ),
+                      ),
+                      onWebViewCreated: (controller) {
+                        _webViewController = controller;
+                      },
+                      onLoadStart: (controller, url) {
+                        if (url != null) {
+                          setState(() {
+                            _isLoading = true;
+                            _cssInjected = false; // Reset CSS injection state
+                            _displayInAppBar = url.toString() + " is loading ...";
+                            if (ref.read(currentTabIndexProvider) == AppTab.memo.tabIndex)
+                              ref.read(snackbarServiceProvider).showTranslatedSnackBar(_displayInAppBar, type: SnackbarType.info);
+                            _updateCurrentPath(url.toString());
+                          });
+                        }
+                      },
+                      onLoadStop: (controller, url) async {
+                        // Only inject CSS if it should be injected for this URL
+                        if (_shouldInjectCss) {
+                          await _injectCSS();
+                        } else {
+                          // If CSS shouldn't be injected, mark as complete immediately
+                          setState(() {
+                            _cssInjected = true;
+                          });
+                        }
+
+                        setState(() {
+                          // if (ref.read(tabIndexProvider) == AppTab.memo.tabIndex)
+                          // ref.read(snackbarServiceProvider).showTranslatedSnackBar("Enjoy the content!", context, type: SnackbarType.success);
+                          _updateCurrentPath(url.toString());
+                          // Only hide loading if CSS injection is complete
+                          _isLoading = !_cssInjected;
+                        });
+                      },
+                    ),
+                  ),
+
+                // Loading overlay that covers the whole WebView container
+                if (_isLoading && _hasInternetConnection)
+                  Positioned.fill(
+                    child: Container(
+                      color: Theme.of(consumerCtx).brightness == Brightness.dark
+                          ? Colors.black.withOpacity(222 / 255) // Black with 222 alpha for dark mode
+                          : Colors.white.withOpacity(222 / 255), // White with 222 alpha for light mode
+                    ),
+                  ),
+
+                // Your loading indicator (positioned above the overlay)
+                if (_isLoading && _hasInternetConnection)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: LinearProgressIndicator(
+                      backgroundColor: theme.colorScheme.primary.withOpacity(0.2),
+                      valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _loadLogout() {
+    _loadUrl('$_baseUrl/logout');
+  }
+}
+
+==== END: lib/memo/memo_webview_screen.dart ====
+
+================================================================
+==== FILE [148/340]: lib/memo/model/convertRelativeTimeIntoDateTime.dart (6688 bytes)
+================================================================
+// import 'package:intl/intl.dart'; // For parsing specific dates like "MMM d" (e.g., "Oct 25")
+//
+// DateTime? convertRelativeTimeToAbsolute(String? relativeTimeString) {
+//   if (relativeTimeString == null || relativeTimeString.trim().isEmpty) {
+//     return null;
+//   }
+//
+//   String input = relativeTimeString.toLowerCase().trim();
+//   DateTime now = DateTime.now();
+//
+//   try {
+//     // --- Handle "just now", "a moment ago", etc. ---
+//     if (input.contains("just now") || input.contains("moment ago") || input.contains("moments ago")) {
+//       return now;
+//     }
+//
+//     // --- Handle "yesterday" ---
+//     if (input.contains("yesterday")) {
+//       // This is an approximation. It could be up to 47 hours 59 mins ago.
+//       // For simplicity, we'll subtract 24 hours.
+//       // A more accurate "yesterday" might set the time to a specific point (e.g., start of day).
+//       return now.subtract(const Duration(days: 1));
+//     }
+//
+//     // --- Handle "X unit(s) ago" patterns ---
+//     RegExpMatch? match = RegExp(r"(\d+)\s+(second|minute|hour|day|week|month|year)s?\s+ago").firstMatch(input);
+//
+//     if (match != null && match.groupCount >= 2) {
+//       int value = int.parse(match.group(1)!);
+//       String unit = match.group(2)!;
+//
+//       switch (unit) {
+//         case "second":
+//           return now.subtract(Duration(seconds: value));
+//         case "minute":
+//           return now.subtract(Duration(minutes: value));
+//         case "hour":
+//           return now.subtract(Duration(hours: value));
+//         case "day":
+//           return now.subtract(Duration(days: value));
+//         case "week":
+//           return now.subtract(Duration(days: value * 7));
+//         case "month":
+//           // Subtracting months is tricky due to variable days.
+//           // This is an approximation (average 30 days).
+//           // For more accuracy, you might need a date utility package
+//           // or iterate back month by month.
+//           int currentMonth = now.month;
+//           int currentYear = now.year;
+//           for (int i = 0; i < value; i++) {
+//             currentMonth--;
+//             if (currentMonth == 0) {
+//               currentMonth = 12;
+//               currentYear--;
+//             }
+//           }
+//           // Attempt to keep the same day, but clamp if it's invalid for the new month
+//           int day = now.day;
+//           if (day > _daysInMonth(currentYear, currentMonth)) {
+//             day = _daysInMonth(currentYear, currentMonth);
+//           }
+//           return DateTime(currentYear, currentMonth, day, now.hour, now.minute, now.second);
+//         case "year":
+//           return DateTime(now.year - value, now.month, now.day, now.hour, now.minute, now.second);
+//       }
+//     }
+//
+//     // --- Handle specific dates like "Month Day" (e.g., "Oct 25") ---
+//     // This assumes the current year if no year is specified.
+//     // It also assumes English month abbreviations.
+//     try {
+//       // Try parsing with common formats
+//       // Format: "MMM d" (e.g., "Oct 25") - Assumes current year
+//       DateTime parsedDate = DateFormat("MMM d", "en_US").parseLoose(input);
+//       // If the parsed date is in the future relative to "now" (e.g., it's Jan and date is "Dec 25"),
+//       // assume it was last year.
+//       if (parsedDate.isAfter(now) && (now.month < parsedDate.month || (now.month == parsedDate.month && now.day < parsedDate.day))) {
+//         return DateTime(now.year - 1, parsedDate.month, parsedDate.day);
+//       }
+//       return DateTime(now.year, parsedDate.month, parsedDate.day);
+//     } catch (e) {
+//       // Could not parse as "MMM d"
+//     }
+//
+//     // --- Handle "today" (less common for "ago" but good to have) ---
+//     if (input.contains("today")) {
+//       // Could mean anything from start of today to now.
+//       // Let's assume it means "sometime earlier today or now"
+//       // If a time is also present like "today at 5 PM", you'd need more parsing.
+//       // For simplicity, if it's just "today", it implies very recent.
+//       return now; // Or you could set it to the start of today: DateTime(now.year, now.month, now.day);
+//     }
+//
+//     // --- Fallback: If no pattern matches, try DateTime.parse directly ---
+//     // This is unlikely to work for relative strings but worth a try.
+//     try {
+//       return DateTime.parse(relativeTimeString);
+//     } catch (e) {
+//       print("Could not parse relative time string: $relativeTimeString with any known pattern.");
+//       return null; // Or throw an exception, or return now as a last resort
+//     }
+//   } catch (e) {
+//     print("Error in convertRelativeTimeToAbsolute for '$relativeTimeString': $e");
+//     return null;
+//   }
+// }
+//
+// // Helper function for days in month (simplistic, doesn't handle leap years perfectly for complex cases but okay for clamping)
+// int _daysInMonth(int year, int month) {
+//   if (month == DateTime.february) {
+//     // Basic leap year check for February
+//     return (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) ? 29 : 28;
+//   } else if ([DateTime.april, DateTime.june, DateTime.september, DateTime.november].contains(month)) {
+//     return 30;
+//   } else {
+//     return 31;
+//   }
+// }
+//
+// // --- EXAMPLE USAGE ---
+// void main() {
+//   List<String> testDates = [
+//     "7 days ago",
+//     "1 day ago",
+//     "yesterday",
+//     "2 hours ago",
+//     "30 minutes ago",
+//     "15 seconds ago",
+//     "just now",
+//     "a moment ago",
+//     "1 week ago",
+//     "3 weeks ago",
+//     "1 month ago",
+//     "5 months ago",
+//     "1 year ago",
+//     "2 years ago",
+//     "Oct 25", // Assumes current year, or last year if Oct 25 is in future this year
+//     "Dec 30", // Assumes current year, or last year if Dec 30 is in future this year
+//     "Jan 5", // Assumes current year
+//     "today",
+//     "An unknown date string", // Should fail gracefully
+//   ];
+//
+//   for (String dateStr in testDates) {
+//     DateTime? absoluteDate = convertRelativeTimeToAbsolute(dateStr);
+//     print('"$dateStr" -> ${absoluteDate?.toIso8601String() ?? "Could not parse"}');
+//   }
+//
+//   // Example for a future date (if today is before Oct 25)
+//   // To test the "last year" logic for "MMM d"
+//   // DateTime today = DateTime.now();
+//   // if (today.month < 10 || (today.month == 10 && today.day < 25)) {
+//   //   print("--- Testing future month/day for 'last year' logic ---");
+//   //   DateTime? oct25 = convertRelativeTimeToAbsolute("Oct 25");
+//   //   print('"Oct 25" (assuming current year is before this date) -> ${oct25?.toIso8601String()}');
+//   // }
+// }
+
+==== END: lib/memo/model/convertRelativeTimeIntoDateTime.dart ====
+
+================================================================
+==== FILE [149/340]: lib/memo/model/memo_auth.dart (378 bytes)
+================================================================
+// import 'package:mahakka/memo/model/memo_model_user.dart';
+//
+// class MemoAuth {
+//   static final MemoAuth _singleton = MemoAuth._internal();
+//   MemoModelUser user = MemoModelUser();
+//
+//   factory MemoAuth() {
+//     return _singleton;
+//   }
+//
+//   MemoAuth._internal();
+//
+//   Stream<MemoModelUser> authStateChanges() {
+//     return Stream.value(user);
+//   }
+// }
+
+==== END: lib/memo/model/memo_auth.dart ====
+
+================================================================
+==== FILE [150/340]: lib/memo/model/memo_model_creator.dart (11784 bytes)
+================================================================
+// [1]
+// The user has this file open:
+// /home/pachamama/github/mahakka/lib/memo/model/memo_model_creator.dart.
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:json_annotation/json_annotation.dart';
+import 'package:mahakka/memo/base/memo_bitcoin_base.dart';
+import 'package:mahakka/memo/base/memo_verifier.dart';
+import 'package:mahakka/memo/firebase/creator_service.dart';
+import 'package:mahakka/memo/firebase/user_service.dart';
+import 'package:mahakka/memo_data_checker.dart';
+
+import '../../provider/electrum_provider.dart';
+import '../../repositories/creator_repository.dart';
+
+part 'memo_model_creator.g.dart'; // This will be generated
+
+@JsonSerializable(explicitToJson: true)
+class MemoModelCreator {
+  String id; // Mark as late if initialized by fromJson
+  String name;
+  String profileText = ""; // Provide default values
+  int followerCount = 0;
+  int actions = 0;
+  String created = "";
+  String lastActionDate = "";
+  String bchAddressCashtokenAware = "";
+  String? profileImgurUrl;
+  bool hasRegisteredAsUserFixed = false;
+  DateTime? lastRegisteredCheck;
+  String? profileImageAvatarSerialized;
+  String? profileImageDetailSerialized;
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  int balanceBch = -1;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  int balanceMemo = -1;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  int balanceToken = -1;
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  bool _isCheckingAvatar = false;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  bool _isCheckingDetail = false;
+
+  String get profileIdShort => id.substring(1, 5);
+
+  String get nameMaxLengthAware {
+    return name.isNotEmpty && !name.startsWith("https")
+        ? name.substring(0, name.length < MemoVerifier.maxProfileNameLength ? name.length : MemoVerifier.maxProfileNameLength)
+        : "";
+  }
+
+  MemoModelCreator({
+    this.id = "",
+    this.name = "",
+    this.profileText = "",
+    this.followerCount = 0,
+    this.actions = 0,
+    this.created = "",
+    this.lastActionDate = "",
+    this.profileImgurUrl,
+    this.bchAddressCashtokenAware = "",
+    this.hasRegisteredAsUserFixed = false,
+    this.lastRegisteredCheck,
+    this.profileImageAvatarSerialized,
+    this.profileImageDetailSerialized,
+  });
+
+  // Constants are not part of JSON serialization
+  static const String sizeAvatar = "128x128";
+  static const String sizeDetail = "640x640";
+  static const List<String> imageTypes = ["jpg", "png"];
+  static const String imageBaseUrl = "https://memo.cash/img/profilepics/";
+  static int maxCheckImage = 1; // static fields are not serialized by default
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  int _hasCheckedUrlAvatarCount = 0;
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  int _hasCheckedUrlDetailCount = 0;
+
+  // Factory constructor for json_serializable to use for creating instances from JSON
+  factory MemoModelCreator.fromJson(Map<String, dynamic> json) => _$MemoModelCreatorFromJson(json);
+
+  // Method for json_serializable to use for converting instances to JSON
+  Map<String, dynamic> toJson() => _$MemoModelCreatorToJson(this);
+
+  // --- Your existing methods ---
+
+  Future<bool> refreshAvatar({bool forceRefreshAfterProfileUpdate = false, String? forceImageType}) async {
+    return await _checkProfileImageAvatar(forceRefreshAfterProfileUpdate: forceRefreshAfterProfileUpdate, forcedImageType: forceImageType);
+  }
+
+  Future<bool> refreshImageDetail() async {
+    return await _checkProfileImageDetail();
+  }
+
+  /// Fetches the creator using the id and updates the local `creator` field.
+  /// Returns true if the creator was successfully fetched and updated, false otherwise.
+  // Future<MemoModelCreator> refreshCreatorFirebase(Ref ref) async {
+  //   if (id.isEmpty) {
+  //     print("MemoModelPost (ID: $id): id is empty, cannot refresh creator.");
+  //     // Optionally set this.creator to null if it wasn't already
+  //     // if (this.creator != null) {
+  //     //   this.creator = null;
+  //     // }
+  //     return this; // Or throw an error, depending on desired behavior
+  //   }
+  //
+  //   try {
+  //     print("MemoModelPost (ID: $id): Refreshing creator for ID: $id...");
+  //     final fetchedCreator = await ref.read(creatorServiceProvider).getCreatorOnce(id);
+  //     if (fetchedCreator != null) {
+  //       print("MemoModelPost (ID: $id): Creator ${name} (ID: ${id}) refreshed successfully.");
+  //       return fetchedCreator;
+  //     } else {
+  //       print("MemoModelPost (ID: $id): Failed to refresh creator for ID: $id. Creator not found or error during fetch.");
+  //       // Decide if you want to set this.creator to null if the fetch fails
+  //       // this.creator = null;
+  //       return this;
+  //     }
+  //   } catch (e, s) {
+  //     print("MemoModelPost (ID: $id): Error during refreshCreator for ID $id: $e");
+  //     print(s);
+  //     // Decide if you want to set this.creator to null on error
+  //     // this.creator = null;
+  //     return this;
+  //   }
+  // }
+
+  String profileImageAvatar() {
+    return profileImgurUrl ?? profileImageAvatarSerialized ?? "";
+  }
+
+  Future<bool> _checkProfileImageAvatar({bool forceRefreshAfterProfileUpdate = false, String? forcedImageType}) async {
+    if (forceRefreshAfterProfileUpdate) {
+      profileImageAvatarSerialized = null;
+      _isCheckingAvatar = false;
+      _hasCheckedUrlAvatarCount = 0;
+    }
+
+    if (profileImageAvatarSerialized != null || _isCheckingAvatar) return true;
+    if (_hasCheckedUrlAvatarCount >= maxCheckImage) return false; // Use >= for safety
+    _isCheckingAvatar = true;
+
+    for (String t in imageTypes) {
+      if (forcedImageType != null && forcedImageType.toLowerCase() != t) continue;
+      if (profileImgurUrl != null && profileImgurUrl!.split(".").last != t) continue;
+
+      String avatarUrl = _profileImageUrl(sizeAvatar, t);
+      // Assuming checkUrlReturns404 is available and works as intended
+      //we have to make this check to find out if image is jpg or png
+      if (!await MemoDataChecker().checkUrlReturns404(avatarUrl)) {
+        profileImageAvatarSerialized = avatarUrl;
+        //TODO you mixing things here must separate concerns better
+        // _creatorService.saveCreator(this);
+        _hasCheckedUrlAvatarCount = 0;
+        _isCheckingAvatar = false;
+        return true;
+      }
+    }
+    _hasCheckedUrlAvatarCount++;
+    _isCheckingAvatar = false;
+    return false;
+  }
+
+  String profileImageDetail() {
+    return profileImgurUrl ?? profileImageDetailSerialized ?? "";
+  }
+
+  Future<bool> _checkProfileImageDetail() async {
+    if (profileImageDetailSerialized != null || _isCheckingDetail) {
+      return true;
+    }
+
+    _isCheckingDetail = true;
+
+    if (_hasCheckedUrlDetailCount >= maxCheckImage) return false;
+
+    for (String t in imageTypes) {
+      String url = _profileImageUrl(sizeDetail, t);
+      if (!await MemoDataChecker().checkUrlReturns404(url)) {
+        profileImageDetailSerialized = url;
+        // ref.read(creatorServiceProvider).saveCreator(this);
+        _hasCheckedUrlDetailCount = 0;
+        _isCheckingDetail = false;
+        return true;
+      }
+    }
+
+    _hasCheckedUrlDetailCount++;
+    _isCheckingDetail = false;
+    return false;
+  }
+
+  String _profileImageUrl(String size, String type) {
+    return "$imageBaseUrl$id-$size.$type?v=${DateTime.now().millisecondsSinceEpoch}"; // Added 'v=' for cache busting, more standard
+  }
+
+  // Consider implementing equals and hashCode if you store these in Sets or use them as Map keys.
+  @override
+  bool operator ==(Object other) => identical(this, other) || other is MemoModelCreator && runtimeType == other.runtimeType && id == other.id;
+
+  @override
+  int get hashCode => id.hashCode;
+
+  Future<MemoModelCreator> refreshUserHasRegistered(Ref ref, CreatorRepository repository) async {
+    // Early return if already registered
+    if (hasRegisteredAsUserFixed) {
+      _print('Creator $id is already registered');
+      return this;
+    }
+
+    try {
+      final userData = await UserService().getUserOnce(id);
+      final isNowRegistered = userData != null;
+
+      if (isNowRegistered) {
+        // Update the creator with registration info
+        hasRegisteredAsUserFixed = true;
+        bchAddressCashtokenAware = userData.bchAddressCashtokenAware;
+
+        // Use the passed repository instead of reading from ref
+        await repository.saveToCache(this, saveToFirebase: true);
+        await refreshBalances(ref, repository);
+
+        _print('Creator $id is now registered');
+      } else {
+        _print('Creator $id is not registered yet');
+      }
+
+      return this;
+    } catch (e) {
+      _print('Error checking registration status for $id: $e');
+      return this;
+    }
+  }
+
+  Future<void> refreshBalances(Ref ref, CreatorRepository repository) async {
+    if (hasRegisteredAsUserFixed) {
+      await refreshBalanceMahakka(ref);
+      await refreshBalanceMemo(ref);
+    } else {
+      await refreshBalanceMemo(ref);
+    }
+  }
+
+  Future<void> refreshBalanceMahakka(Ref ref) async {
+    print("refreshBalanceMahakka");
+    final MemoBitcoinBase base = await ref.read(electrumServiceProvider.future);
+    Balance balances = await base.getBalances(bchAddressCashtokenAware);
+    balanceBch = balances.bch;
+    balanceToken = balances.token;
+    ref.read(creatorRepositoryProvider).saveToCache(this, saveToFirebase: false);
+  }
+
+  Future<void> refreshBalanceMemo(Ref ref) async {
+    print("refreshBalanceMemo");
+    final MemoBitcoinBase base = await ref.read(electrumServiceProvider.future);
+    balanceMemo = await base.getBalances(id).then((value) => value.bch);
+    ref.read(creatorRepositoryProvider).saveToCache(this, saveToFirebase: false);
+  }
+
+  MemoModelCreator copyWith({
+    String? id,
+    String? name,
+    String? profileText,
+    int? followerCount,
+    int? actions,
+    String? created,
+    String? lastActionDate,
+    String? bchAddressCashtokenAware,
+    String? profileImgurUrl,
+    bool? hasRegisteredAsUserFixed,
+    DateTime? lastRegisteredCheck,
+    String? profileImageAvatarSerialized,
+    String? profileImageDetailSerialized,
+    int? balanceBch,
+    int? balanceMemo,
+    int? balanceToken,
+    bool? isCheckingAvatar,
+    bool? isCheckingDetail,
+    int? hasCheckedUrlAvatarCount,
+    int? hasCheckedUrlDetailCount,
+  }) {
+    return MemoModelCreator(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        profileText: profileText ?? this.profileText,
+        followerCount: followerCount ?? this.followerCount,
+        actions: actions ?? this.actions,
+        created: created ?? this.created,
+        bchAddressCashtokenAware: bchAddressCashtokenAware ?? this.bchAddressCashtokenAware,
+        lastActionDate: lastActionDate ?? this.lastActionDate,
+        profileImgurUrl: profileImgurUrl ?? this.profileImgurUrl,
+        hasRegisteredAsUserFixed: hasRegisteredAsUserFixed ?? this.hasRegisteredAsUserFixed,
+        lastRegisteredCheck: lastRegisteredCheck ?? this.lastRegisteredCheck,
+        profileImageAvatarSerialized: profileImageAvatarSerialized ?? this.profileImageAvatarSerialized,
+        profileImageDetailSerialized: profileImageDetailSerialized ?? this.profileImageDetailSerialized,
+      )
+      ..balanceBch = balanceBch ?? this.balanceBch
+      ..balanceMemo = balanceMemo ?? this.balanceMemo
+      ..balanceToken = balanceToken ?? this.balanceToken
+      .._isCheckingAvatar = isCheckingAvatar ?? _isCheckingAvatar
+      .._isCheckingDetail = isCheckingDetail ?? _isCheckingDetail
+      .._hasCheckedUrlAvatarCount = hasCheckedUrlAvatarCount ?? _hasCheckedUrlAvatarCount
+      .._hasCheckedUrlDetailCount = hasCheckedUrlDetailCount ?? _hasCheckedUrlDetailCount;
+  }
+
+  void _print(String s) {
+    print(s);
+  }
+}
+
+==== END: lib/memo/model/memo_model_creator.dart ====
+
+================================================================
+==== FILE [151/340]: lib/memo/model/memo_model_creator.g.dart (2014 bytes)
+================================================================
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'memo_model_creator.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+MemoModelCreator _$MemoModelCreatorFromJson(
+  Map<String, dynamic> json,
+) => MemoModelCreator(
+  id: json['id'] as String? ?? "",
+  name: json['name'] as String? ?? "",
+  profileText: json['profileText'] as String? ?? "",
+  followerCount: (json['followerCount'] as num?)?.toInt() ?? 0,
+  actions: (json['actions'] as num?)?.toInt() ?? 0,
+  created: json['created'] as String? ?? "",
+  lastActionDate: json['lastActionDate'] as String? ?? "",
+  profileImgurUrl: json['profileImgurUrl'] as String?,
+  bchAddressCashtokenAware: json['bchAddressCashtokenAware'] as String? ?? "",
+  hasRegisteredAsUserFixed: json['hasRegisteredAsUserFixed'] as bool? ?? false,
+  lastRegisteredCheck: json['lastRegisteredCheck'] == null
+      ? null
+      : DateTime.parse(json['lastRegisteredCheck'] as String),
+  profileImageAvatarSerialized: json['profileImageAvatarSerialized'] as String?,
+  profileImageDetailSerialized: json['profileImageDetailSerialized'] as String?,
+);
+
+Map<String, dynamic> _$MemoModelCreatorToJson(MemoModelCreator instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'name': instance.name,
+      'profileText': instance.profileText,
+      'followerCount': instance.followerCount,
+      'actions': instance.actions,
+      'created': instance.created,
+      'lastActionDate': instance.lastActionDate,
+      'bchAddressCashtokenAware': instance.bchAddressCashtokenAware,
+      'profileImgurUrl': instance.profileImgurUrl,
+      'hasRegisteredAsUserFixed': instance.hasRegisteredAsUserFixed,
+      'lastRegisteredCheck': instance.lastRegisteredCheck?.toIso8601String(),
+      'profileImageAvatarSerialized': instance.profileImageAvatarSerialized,
+      'profileImageDetailSerialized': instance.profileImageDetailSerialized,
+    };
+
+==== END: lib/memo/model/memo_model_creator.g.dart ====
+
+================================================================
+==== FILE [152/340]: lib/memo/model/memo_model_post.dart (14020 bytes)
+================================================================
+// ignore_for_file: unused_element_parameter
+
+import 'package:cloud_firestore/cloud_firestore.dart'; // For Timestamp and DocumentSnapshot
+import 'package:json_annotation/json_annotation.dart';
+import 'package:mahakka/config_ipfs.dart';
+import 'package:mahakka/memo/memo_reg_exp.dart';
+import 'package:mahakka/memo/model/memo_model_creator.dart';
+import 'package:youtube_player_flutter/youtube_player_flutter.dart';
+
+part 'memo_model_post.g.dart';
+
+DateTime? _dateTimeFromJson(Timestamp? timestamp) => timestamp?.toDate();
+
+Timestamp? _dateTimeToJson(DateTime? dateTime) => dateTime == null ? null : Timestamp.fromDate(dateTime);
+
+@JsonSerializable(explicitToJson: true, includeIfNull: false)
+class MemoModelPost {
+  // Use a nullable late variable. It will be initialized by the factory, not from JSON.
+  String? id;
+  String? text;
+  //this is historically used because memo.cash treats imgur differently all imgur images are visible on memo too
+  String? imgurUrl;
+  //all youtube videos are visible on memo.cash too
+  String? youtubeId;
+  //this could be any image from any whitelisted domain, e.g. IPFS, not necessarily visible on memo.cash
+  String? imageUrl;
+  //this could be an odysee url or github if someone uploaded a video to github not necessarily visible on memo.cash
+  String? videoUrl;
+  //TODO SPECIAL FLAG FOR POSTS THAT SHALL BE SHOWNONFEED ALWAYS REGARDLESS OF CREATOR TOKEN BALANCE OR POPULARITY SCORE
+  bool? showOnFeed = false;
+  bool? hideOnFeed = false;
+  //Interplanetary File System Content ID
+  String? ipfsCid;
+
+  @JsonKey(fromJson: _dateTimeFromJson, toJson: _dateTimeToJson)
+  DateTime? createdDateTime;
+
+  int popularityScore = 0;
+  int? likeCounter;
+  int? replyCounter;
+
+  String creatorId;
+  String topicId;
+  List<String> tagIds;
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  int? postType;
+
+  // --- Transient (Client-Side) Fields ---
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  MemoModelCreator? creator;
+
+  final String? created;
+
+  // @JsonKey(includeFromJson: false, includeToJson: false)
+  // String? _ageCache;
+
+  List<String> urls = [];
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  DocumentSnapshot? docSnapshot;
+
+  // --- Private Constructor for json_serializable ---
+  MemoModelPost._({
+    this.id,
+    this.text,
+    this.imgurUrl,
+    this.youtubeId,
+    this.imageUrl,
+    this.videoUrl,
+    this.showOnFeed,
+    this.hideOnFeed,
+    this.ipfsCid,
+    this.createdDateTime,
+    this.popularityScore = 0,
+    this.likeCounter,
+    this.replyCounter,
+    this.creatorId = '',
+    this.topicId = '',
+    this.tagIds = const [],
+    this.created,
+    this.urls = const [],
+  }) {
+    _initializeCreatedDateTime();
+  }
+
+  // --- Public Constructor for manual creation ---
+  MemoModelPost({
+    required this.id,
+    this.postType,
+    this.text,
+    this.imgurUrl,
+    this.youtubeId,
+    this.videoUrl,
+    this.imageUrl,
+    this.ipfsCid,
+    this.showOnFeed,
+    this.hideOnFeed,
+    this.createdDateTime,
+    this.popularityScore = 0,
+    this.likeCounter,
+    this.replyCounter,
+    this.creatorId = '',
+    this.topicId = '',
+    this.tagIds = const [],
+    this.creator,
+    this.created,
+    this.urls = const [],
+    this.docSnapshot,
+  }) {
+    _initializeCreatedDateTime();
+  }
+
+  void _initializeCreatedDateTime() {
+    if (createdDateTime == null && created != null && created!.isNotEmpty) {
+      try {
+        if (created!.endsWith("Z")) {
+          createdDateTime = DateTime.parse(created!);
+        } else {
+          //expect that the data was scraped not fetched via API
+          createdDateTime = DateTime.parse(created!).add(Duration(hours: 7));
+        }
+      } catch (e) {
+        // print("Error parsing 'created' string to DateTime: $e");
+      }
+    }
+  }
+
+  // --- JSON Serialization ---
+  // The fromJson factory now calls the private constructor.
+  factory MemoModelPost.fromJson(Map<String, dynamic> json) => _$MemoModelPostFromJson(json);
+
+  Map<String, dynamic> toJson() => _$MemoModelPostToJson(this);
+
+  // --- Factory to include DocumentSnapshot and ID ---
+  factory MemoModelPost.fromSnapshot(DocumentSnapshot snap) {
+    if (!snap.exists || snap.data() == null) {
+      throw Exception("Document ${snap.id} does not exist or has no data.");
+    }
+    final data = snap.data() as Map<String, dynamic>;
+    // The fromJson method now correctly handles the JSON map.
+    // The id is then manually assigned.
+    return MemoModelPost.fromJson(data)
+      ..id = snap.id
+      ..docSnapshot = snap;
+  }
+
+  // Rest of your class methods...
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  String get age {
+    return _calculateAgeString();
+    // _ageCache = _calculateAgeString();
+    // return _ageCache!;
+  }
+
+  String _calculateAgeString() {
+    if (createdDateTime == null) return "";
+
+    final DateTime nowUtc = DateTime.now().toUtc();
+    final Duration difference = nowUtc.difference(createdDateTime!);
+
+    if (difference.inSeconds < 60) return "${difference.inSeconds}s";
+    if (difference.inMinutes < 60) return "${difference.inMinutes}m";
+    if (difference.inHours < 24) return "${difference.inHours}h";
+    if (difference.inDays < 7) return "${difference.inDays}d";
+    if (difference.inDays < 30) return "${(difference.inDays / 7).floor()}w";
+    if (difference.inDays < 365) return "${(difference.inDays / 30).floor()}mo";
+    return "${(difference.inDays / 365).floor()}y";
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is MemoModelPost && runtimeType == other.runtimeType && id == other.id;
+  }
+
+  @override
+  int get hashCode => id.hashCode;
+
+  @override
+  String toString() {
+    return 'MemoModelPost(id: $id, text: $text, creatorId: $creatorId)';
+  }
+
+  String dateTimeFormattedSafe() {
+    if (createdDateTime == null) return "N/A";
+    try {
+      final localDateTime = createdDateTime!.toLocal();
+      String date = "${localDateTime.year}-${localDateTime.month.toString().padLeft(2, '0')}-${localDateTime.day.toString().padLeft(2, '0')}";
+      // String time = "${localDateTime.hour.toString().padLeft(2, '0')}:${localDateTime.minute.toString().padLeft(2, '0')}";
+      return date;
+    } catch (e) {
+      print("Error parsing DateTime: $createdDateTime, Error: $e");
+      return "Invalid Date";
+    }
+  }
+
+  MemoModelPost copyWith({
+    String? id,
+    int? postType,
+    String? text,
+    String? imgurUrl,
+    String? youtubeId,
+    String? imageUrl,
+    String? videoUrl,
+    bool? showOnFeed,
+    bool? hideOnFeed,
+    String? ipfsCid,
+    DateTime? createdDateTime,
+    int? popularityScore,
+    int? likeCounter,
+    int? replyCounter,
+    String? creatorId,
+    String? topicId,
+    List<String>? tagIds,
+    MemoModelCreator? creator,
+    String? created,
+    List<String>? urls,
+    DocumentSnapshot? docSnapshot,
+  }) {
+    return MemoModelPost(
+      id: id ?? this.id,
+      postType: postType ?? this.postType,
+      text: text ?? this.text,
+      imgurUrl: imgurUrl ?? this.imgurUrl,
+      youtubeId: youtubeId ?? this.youtubeId,
+      videoUrl: videoUrl ?? this.videoUrl,
+      imageUrl: imageUrl ?? this.imageUrl,
+      ipfsCid: ipfsCid ?? this.ipfsCid,
+      showOnFeed: showOnFeed ?? this.showOnFeed,
+      hideOnFeed: hideOnFeed ?? this.hideOnFeed,
+      createdDateTime: createdDateTime ?? this.createdDateTime,
+      popularityScore: popularityScore ?? this.popularityScore,
+      likeCounter: likeCounter ?? this.likeCounter,
+      replyCounter: replyCounter ?? this.replyCounter,
+      creatorId: creatorId ?? this.creatorId,
+      topicId: topicId ?? this.topicId,
+      tagIds: tagIds ?? this.tagIds,
+      creator: creator ?? this.creator,
+      created: created ?? this.created,
+      urls: urls ?? this.urls,
+      docSnapshot: docSnapshot ?? this.docSnapshot,
+    );
+  }
+
+  bool get hasImageMedia {
+    return (imageUrl != null && imageUrl!.isNotEmpty) || (imgurUrl != null && imgurUrl!.isNotEmpty);
+  }
+
+  bool get hasMedia {
+    return (imageUrl != null && imageUrl!.isNotEmpty) ||
+        (imgurUrl != null && imgurUrl!.isNotEmpty) ||
+        (videoUrl != null && videoUrl!.isNotEmpty) ||
+        (ipfsCid != null && ipfsCid!.isNotEmpty) ||
+        (youtubeId != null && youtubeId!.isNotEmpty);
+  }
+
+  String get mediaUrl {
+    if (imageUrl != null && imageUrl!.isNotEmpty) return imageUrl!;
+    if (imgurUrl != null && imgurUrl!.isNotEmpty) return imgurUrl!;
+    if (videoUrl != null && videoUrl!.isNotEmpty) return videoUrl!;
+    if (ipfsCid != null && ipfsCid!.isNotEmpty) return IpfsConfig.rewriteUrl + ipfsCid!;
+    if (youtubeId != null && youtubeId!.isNotEmpty) return "https://youtu.be/$youtubeId";
+    return "";
+  }
+
+  static String restoreMediaUrlsCase(MemoModelPost post, String textToBeRestored) {
+    String result = textToBeRestored;
+
+    // Check each media URL property and restore its case in the text
+    if (post.imageUrl != null && post.imageUrl!.isNotEmpty) {
+      result = restoreWordCase(result, post.imageUrl!);
+    }
+
+    if (post.imgurUrl != null && post.imgurUrl!.isNotEmpty) {
+      result = restoreWordCase(result, post.imgurUrl!);
+    }
+
+    if (post.videoUrl != null && post.videoUrl!.isNotEmpty) {
+      result = restoreWordCase(result, post.videoUrl!);
+    }
+
+    if (post.ipfsCid != null && post.ipfsCid!.isNotEmpty) {
+      result = restoreWordCase(result, post.ipfsCid!);
+    }
+
+    if (post.youtubeId != null && post.youtubeId!.isNotEmpty) {
+      result = restoreWordCase(result, post.youtubeId!);
+    }
+
+    return result;
+  }
+
+  static String restoreTagsAndTopicCase(String malformedText, String originalText) {
+    String result = malformedText;
+
+    MemoRegExp.extractTopics(originalText).forEach((topic) {
+      result = restoreWordCase(result, topic);
+    });
+
+    MemoRegExp.extractHashtags(originalText).forEach((tag) {
+      result = restoreWordCase(result, tag);
+    });
+
+    return result;
+  }
+
+  static String restoreWordCase(String originalWithMessedUpCase, String originalWord) {
+    String lowercaseWord = originalWord.toLowerCase();
+    int index = originalWithMessedUpCase.toLowerCase().indexOf(lowercaseWord);
+
+    if (index == -1) {
+      return originalWithMessedUpCase; // Word not found, return original text
+    }
+
+    // Split the text into parts: before, the word itself, and after
+    String before = originalWithMessedUpCase.substring(0, index);
+    String after = originalWithMessedUpCase.substring(index + lowercaseWord.length);
+
+    // Reconstruct with the original word case
+    return before + originalWord + after;
+  }
+
+  String? get mediaPreviewUrl {
+    return imgurUrl ?? imageUrl ?? videoUrl ?? ipfsCid ?? (youtubeId != null ? YoutubePlayerController.getThumbnail(videoId: youtubeId!) : null);
+  }
+
+  // Add method to check if post has URLs but no media
+  bool get hasUrlsInText {
+    if (text == null || text!.isEmpty) return false;
+    return MemoRegExp.extractUrlsGenerously(text!).isNotEmpty;
+  }
+
+  String parseUrlsClearText({bool modifyTextProperty = true, bool parseGenerously = false, String? textParam}) {
+    final urlsExtracted = parseGenerously ? MemoRegExp.extractUrlsGenerously(text) : MemoRegExp.extractUrls(text);
+    String result = textParam ?? text ?? "";
+
+    for (final url in urlsExtracted) {
+      result = result.replaceAll(url, '');
+    }
+    urls = urlsExtracted;
+    result = result.replaceAll(RegExp(r'\s+'), ' ');
+
+    if (modifyTextProperty) text = result;
+
+    return result;
+  }
+
+  String parseTagsClearText({bool modifyTextProperty = true, String? textParam}) {
+    final tags = MemoRegExp.extractHashtags(text);
+    String result = textParam ?? text ?? "";
+
+    for (final t in tags) {
+      result = result.replaceAll(t, '');
+    }
+    tagIds = tags;
+    result = result.replaceAll(RegExp(r'\s+'), ' ');
+
+    if (modifyTextProperty) text = result;
+
+    return result;
+  }
+
+  String parseTopicClearText({bool modifyTextProperty = true, String? textParam}) {
+    var topics = MemoRegExp.extractTopics(text);
+    var topic = "";
+    if (topics.isNotEmpty) topic = topics.first;
+
+    String result = textParam ?? text ?? "";
+
+    result = result.replaceAll(topic, '');
+
+    topicId = topic;
+    result = result.replaceAll(RegExp(r'\s+'), ' ');
+
+    if (modifyTextProperty) text = result;
+
+    return result;
+  }
+
+  String parseUrlsTagsTopicClearText({bool modifyTextProperty = true, bool parseGenerously = false, String? textParam}) {
+    var result = parseUrlsClearText(modifyTextProperty: modifyTextProperty, parseGenerously: parseGenerously, textParam: textParam);
+    result = parseTagsClearText(modifyTextProperty: modifyTextProperty, textParam: result);
+    result = parseTopicClearText(modifyTextProperty: modifyTextProperty, textParam: result);
+
+    return result;
+  }
+
+  String? appendUrlsToText({String? textParam}) {
+    String? result = textParam ?? text ?? null;
+
+    if (result != null)
+      for (final url in urls) {
+        result = "$result $url";
+      }
+
+    if (textParam == null) text = result;
+
+    return result;
+  }
+
+  String? appendTagsToText({String? textParam}) {
+    String? result = textParam ?? text ?? null;
+
+    if (result != null)
+      for (final t in tagIds) {
+        result = "$result $t";
+      }
+
+    if (textParam == null) text = result;
+
+    return result;
+  }
+
+  String? appendTopicToText({String? textParam}) {
+    String? result = textParam ?? text ?? null;
+    // if (!topicId.startsWith("@"))
+    //   topicId = "@" + topicId;
+
+    if (result != null) result = "${topicId} ${result}";
+
+    if (textParam == null) text = result;
+
+    return result;
+  }
+
+  void appendTagsTopicToText() {
+    appendTagsToText();
+    appendTopicToText();
+  }
+
+  String? appendUrlsTagsTopicToText({String? textParam}) {
+    String? result = textParam ?? text ?? null;
+
+    result = appendTagsToText(textParam: result);
+    result = appendUrlsToText(textParam: result);
+    result = appendTopicToText(textParam: result);
+
+    if (textParam == null) {
+      text = result?.trim();
+    }
+
+    return result?.trim();
+  }
+}
+
+==== END: lib/memo/model/memo_model_post.dart ====
+
+================================================================
+==== FILE [153/340]: lib/memo/model/memo_model_post.g.dart (2234 bytes)
+================================================================
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'memo_model_post.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+MemoModelPost _$MemoModelPostFromJson(Map<String, dynamic> json) =>
+    MemoModelPost(
+      id: json['id'] as String?,
+      text: json['text'] as String?,
+      imgurUrl: json['imgurUrl'] as String?,
+      youtubeId: json['youtubeId'] as String?,
+      videoUrl: json['videoUrl'] as String?,
+      imageUrl: json['imageUrl'] as String?,
+      ipfsCid: json['ipfsCid'] as String?,
+      showOnFeed: json['showOnFeed'] as bool?,
+      hideOnFeed: json['hideOnFeed'] as bool?,
+      createdDateTime: _dateTimeFromJson(json['createdDateTime'] as Timestamp?),
+      popularityScore: (json['popularityScore'] as num?)?.toInt() ?? 0,
+      likeCounter: (json['likeCounter'] as num?)?.toInt(),
+      replyCounter: (json['replyCounter'] as num?)?.toInt(),
+      creatorId: json['creatorId'] as String? ?? '',
+      topicId: json['topicId'] as String? ?? '',
+      tagIds:
+          (json['tagIds'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
+      created: json['created'] as String?,
+      urls:
+          (json['urls'] as List<dynamic>?)?.map((e) => e as String).toList() ??
+          const [],
+    );
+
+Map<String, dynamic> _$MemoModelPostToJson(MemoModelPost instance) =>
+    <String, dynamic>{
+      'id': ?instance.id,
+      'text': ?instance.text,
+      'imgurUrl': ?instance.imgurUrl,
+      'youtubeId': ?instance.youtubeId,
+      'imageUrl': ?instance.imageUrl,
+      'videoUrl': ?instance.videoUrl,
+      'showOnFeed': ?instance.showOnFeed,
+      'hideOnFeed': ?instance.hideOnFeed,
+      'ipfsCid': ?instance.ipfsCid,
+      'createdDateTime': ?_dateTimeToJson(instance.createdDateTime),
+      'popularityScore': instance.popularityScore,
+      'likeCounter': ?instance.likeCounter,
+      'replyCounter': ?instance.replyCounter,
+      'creatorId': instance.creatorId,
+      'topicId': instance.topicId,
+      'tagIds': instance.tagIds,
+      'created': ?instance.created,
+      'urls': instance.urls,
+    };
+
+==== END: lib/memo/model/memo_model_post.g.dart ====
+
+================================================================
+==== FILE [154/340]: lib/memo/model/memo_model_tag.dart (2815 bytes)
+================================================================
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:json_annotation/json_annotation.dart';
+
+part 'memo_model_tag.g.dart'; // This file will be generated
+
+// Consider adding @immutable if instances of this class should not change
+// after creation, which seems to be the case given all fields are final.
+// @immutable
+@JsonSerializable()
+class MemoModelTag {
+  // This static list is for application runtime state and not directly part
+  // of the JSON serialization of individual MemoModelTag instances.
+  // static List<MemoModelTag> tags = [];
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  DocumentSnapshot? docSnapshot;
+
+  // --- Factory to include DocumentSnapshot and ID ---
+  factory MemoModelTag.fromSnapshot(DocumentSnapshot snap) {
+    if (!snap.exists || snap.data() == null) {
+      throw Exception("Document ${snap.id} does not exist or has no data.");
+    }
+    final data = snap.data() as Map<String, dynamic>;
+    // The fromJson method correctly handles the JSON map.
+    // The id and docSnapshot are then manually assigned.
+    return MemoModelTag.fromJson(data)
+      ..id = snap.id
+      ..docSnapshot = snap;
+  }
+
+  MemoModelTag({
+    required this.id,
+    this.postCount,
+    this.lastPost, // Consider if this should be a DateTime for easier sorting/filtering
+  });
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  int? lastPostCount;
+  String id;
+  final int? postCount;
+  final String? lastPost; // Again, DateTime might be better for 'lastPost'
+
+  /// Factory constructor for creating a new MemoModelTag instance from a map.
+  factory MemoModelTag.fromJson(Map<String, dynamic> json) => _$MemoModelTagFromJson(json);
+
+  /// Converts this MemoModelTag instance into a map.
+  Map<String, dynamic> toJson() => _$MemoModelTagToJson(this);
+
+  /// Getter for the name, simply returns the id.
+  /// Not part of JSON serialization by default.
+  String get name {
+    return id;
+  }
+
+  // Implementation of equals (==) and hashCode
+  // This is crucial if you intend to store these objects in Sets,
+  // use them as keys in Maps, or compare them by value.
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true; // Same instance
+    if (other is! MemoModelTag) return false; // Different type
+    return runtimeType == other.runtimeType && id == other.id;
+  }
+
+  @override
+  int get hashCode => id.hashCode; // Base hashCode on the 'id' field
+
+  @override
+  String toString() {
+    // Optional: A helpful toString for debugging
+    return 'MemoModelTag(id: $id, postCount: $postCount, lastPost: $lastPost)';
+  }
+
+  // Example static method if needed (not related to JSON directly)
+  static MemoModelTag createExample() {
+    return MemoModelTag(id: "flutter_development", postCount: 150, lastPost: "2023-10-25");
+  }
+}
+
+==== END: lib/memo/model/memo_model_tag.dart ====
+
+================================================================
+==== FILE [155/340]: lib/memo/model/memo_model_tag.g.dart (664 bytes)
+================================================================
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'memo_model_tag.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+MemoModelTag _$MemoModelTagFromJson(Map<String, dynamic> json) => MemoModelTag(
+  id: json['id'] as String,
+  postCount: (json['postCount'] as num?)?.toInt(),
+  lastPost: json['lastPost'] as String?,
+);
+
+Map<String, dynamic> _$MemoModelTagToJson(MemoModelTag instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'postCount': instance.postCount,
+      'lastPost': instance.lastPost,
+    };
+
+==== END: lib/memo/model/memo_model_tag.g.dart ====
+
+================================================================
+==== FILE [156/340]: lib/memo/model/memo_model_tag_light.dart (437 bytes)
+================================================================
+// Lightweight tag model for memory caching - put this outside TagService class
+class MemoModelTagLight {
+  final String id;
+  final int count;
+
+  MemoModelTagLight({required this.id, required this.count});
+
+  factory MemoModelTagLight.fromJson(Map<String, dynamic> json) {
+    return MemoModelTagLight(id: json['id'] ?? '', count: json['count'] ?? 0);
+  }
+
+  Map<String, dynamic> toJson() {
+    return {'id': id, 'count': count};
+  }
+}
+
+==== END: lib/memo/model/memo_model_tag_light.dart ====
+
+================================================================
+==== FILE [157/340]: lib/memo/model/memo_model_topic.dart (3218 bytes)
+================================================================
+// [1]
+import 'package:json_annotation/json_annotation.dart';
+import 'package:mahakka/memo/base/memo_verifier.dart';
+import 'package:mahakka/memo/model/memo_model_post.dart';
+
+import '../memo_reg_exp.dart';
+
+part 'memo_model_topic.g.dart'; // This file will be generated
+
+@JsonSerializable()
+class MemoModelTopic {
+  // This static list is part of your application's runtime state,
+  // not typically part of the JSON serialization of individual topic instances.
+  // If you need to save/load this list itself, you'd handle that separately.
+  // static List<MemoModelTopic> topics = [];
+
+  // The logic to replace spaces in 'id' should ideally happen *before*
+  // creating the MemoModelTopic instance if the raw ID (with spaces)
+  // is also important, or consistently applied when the ID is set.
+  // For JSON serialization, the 'id' field will be serialized as is.
+  // If you want the JSON 'id' to always be the one with underscores,
+  // ensure it's in that state before toJson() is called.
+  MemoModelTopic({
+    required String id, // Changed to 'String id' to allow modification below
+    this.url,
+    this.postCount,
+    this.followerCount,
+    this.lastPost,
+    this.lastPostCount,
+  }) : this.id = id.replaceAll(" ", "_"); // Ensure 'id' is processed
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  int? lastPostCount;
+  String id;
+  final String? url;
+  final int? postCount;
+  final int? followerCount;
+  final String? lastPost; // Consider if this should be a DateTime for easier sorting/filtering
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  List<MemoModelPost> posts = [];
+
+  /// Factory constructor for creating a new MemoModelTopic instance from a map.
+  /// This map (json) usually comes from Firestore or other JSON sources.
+  factory MemoModelTopic.fromJson(Map<String, dynamic> json) => _$MemoModelTopicFromJson(json);
+
+  /// Converts this MemoModelTopic instance into a map.
+  /// The returned map can be
+  /// Linter-friendly too.
+  Map<String, dynamic> toJson() => _$MemoModelTopicToJson(this);
+
+  // Your existing static dummy data method
+  static MemoModelTopic createDummy() {
+    return MemoModelTopic(
+      followerCount: 12,
+      postCount: 0,
+      lastPost: "13.09.2001 23:22", // Consider DateTime for this
+      id: "Super Topic", // This will become "Super_Topic" due to the constructor
+      url: "https://memo.cash/topic/Bitcoin+Map",
+    );
+  }
+
+  // Getters are not part of JSON serialization by default
+  String get header {
+    return id; // This will return the ID with underscores
+  }
+
+  // It's good practice to implement equals and hashCode if you plan to store
+  // these objects in Sets or use them as keys in Maps, especially if 'id' is unique.
+  @override
+  bool operator ==(Object other) => identical(this, other) || other is MemoModelTopic && runtimeType == other.runtimeType && id == other.id;
+
+  @override
+  int get hashCode => id.hashCode;
+
+  bool isValidId() {
+    var processedId = id.startsWith("@") ? id.substring(1) : id;
+    processedId = "@$processedId";
+    final extractedTopic = MemoRegExp.extractTopics(processedId).firstOrNull;
+    return id.length <= MemoVerifier.maxTopicLength && extractedTopic == processedId;
+  }
+}
+
+==== END: lib/memo/model/memo_model_topic.dart ====
+
+================================================================
+==== FILE [158/340]: lib/memo/model/memo_model_topic.g.dart (868 bytes)
+================================================================
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'memo_model_topic.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+MemoModelTopic _$MemoModelTopicFromJson(Map<String, dynamic> json) =>
+    MemoModelTopic(
+      id: json['id'] as String,
+      url: json['url'] as String?,
+      postCount: (json['postCount'] as num?)?.toInt(),
+      followerCount: (json['followerCount'] as num?)?.toInt(),
+      lastPost: json['lastPost'] as String?,
+    );
+
+Map<String, dynamic> _$MemoModelTopicToJson(MemoModelTopic instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'url': instance.url,
+      'postCount': instance.postCount,
+      'followerCount': instance.followerCount,
+      'lastPost': instance.lastPost,
+    };
+
+==== END: lib/memo/model/memo_model_topic.g.dart ====
+
+================================================================
+==== FILE [159/340]: lib/memo/model/memo_model_topic_light.dart (449 bytes)
+================================================================
+// Lightweight topic model for memory caching - put this outside TopicService class
+class MemoModelTopicLight {
+  final String id;
+  final int count;
+
+  MemoModelTopicLight({required this.id, required this.count});
+
+  factory MemoModelTopicLight.fromJson(Map<String, dynamic> json) {
+    return MemoModelTopicLight(id: json['id'] ?? '', count: json['count'] ?? 0);
+  }
+
+  Map<String, dynamic> toJson() {
+    return {'id': id, 'count': count};
+  }
+}
+
+==== END: lib/memo/model/memo_model_topic_light.dart ====
+
+================================================================

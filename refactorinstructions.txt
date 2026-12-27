@@ -1,0 +1,584 @@
+================================================================================
+MAHAKKA GRAPH.CASH REFACTOR — CONTEXT HANDOFF
+================================================================================
+Purpose: this file is my (the assistant's) own notes. The user does not read it.
+It is meant to be attached to a fresh chat to resume the refactor without the
+prior conversation. Assume the user can always upload the current source code,
+so this file does not need to embed file contents — only contracts, paths,
+decisions, open questions, and next steps.
+
+================================================================================
+1. PROJECT FACTS
+================================================================================
+- Repo: mahakka (Flutter app).
+- Dart SDK: >=3.8.0 <4.0.0.
+- Key deps: flutter_riverpod ^3.5.0, http ^1.6.0, cloud_firestore ^7.2.0,
+  json_annotation ^4.12.0, sentry_flutter ^10.7.0.
+- Test deps: test ^1.25.0, mocktail ^1.0.4, fake_cloud_firestore ^4.5.0,
+  flutter_test.
+- Backend for social data: Graph.cash.
+    HTTP:  https://graph.cash/graphql  (GraphQL POST)
+    WS:    wss://graph.cash/graphql    (sub-protocol graphql-transport-ws)
+- Persistence the UI reads from: Firestore.
+- Graph.cash docs are in the repo as: "Memo Documentation.txt".
+
+================================================================================
+2. GOAL OF THE REFACTOR
+================================================================================
+Replace legacy ingest (HTML scraper of memo.cash + beta-api.memo.cash REST)
+with Graph.cash-only ingest.
+
+Two ingestion paths, one shared pipeline:
+  A) HTTP queries — run MANUALLY, ONE-OFF, on a SEPARATE MACHINE, via a
+     dedicated CLI main entry point. Not scheduled in-app. Used to reconcile
+     Graph.cash -> Firestore (backfill + periodic catch-up run by a human).
+  B) WebSocket subscriptions — run PROGRAMMATICALLY inside the app, ALWAYS-ON
+     while the app runs. Every new post frame -> filter -> map -> Firestore
+     upsert.
+
+Firestore is the read source for the UI. The app renders from Firestore, never
+directly from Graph.cash.
+
+Filter rule (applies to BOTH paths, ONE shared function):
+  Persist a post only if it has at least one #hashtag OR at least one @topic
+  annotation OR was explicitly posted to a room (Post.room.name != null).
+
+Topic semantics (app: "topic"; Graph.cash: "room"):
+  - topicId is the room name with "@" stripped. "@bch" -> "bch".
+    Post.room.name == "bch" -> "bch".
+  - If Post.room.name != null, room wins as topicId.
+  - Else, the FIRST @topic in text is the topicId; further @topic occurrences
+    are ignored for topicId (stay in text; not in tagIds unless user says so).
+  - #hashtags go in tagIds, preserve "#", lowercase-normalize.
+  - @topics go in topicId only.
+  - tagIds keeps the "#" prefix ("#bch").
+
+Idempotency: Firestore doc ID = tx_hash. Upsert via set(..., merge: true).
+Re-ingesting the same post must not duplicate.
+
+Checkpoint for manual sync: JSON file on disk by default (independent of
+Firestore, since manual sync runs on a different machine). Firestore doc is an
+acceptable alternative. Decide after reading codebase. User said: "checkpoint
+file is fine but firebase doc is also ok, choose what makes more sense after
+reading the existing codebase".
+
+================================================================================
+3. DELIVERABLES EXPECTED FROM THE NEW ASSISTANT
+================================================================================
+One apply_refactor.sh that writes every file, plus:
+  - MIGRATION.md: deletion list, modified files, Firestore schema + indexes,
+    rules changes, how to run the manual sync, write-amplification note.
+  - ASSUMPTIONS.md: every default chosen for unanswered questions.
+  - Full unit-test suite using FakeTransport (already delivered),
+    fake_cloud_firestore, and fakes for the Firestore writer / checkpoint.
+  - Target: 100% line+branch coverage on all new code.
+
+================================================================================
+4. FILES ALREADY DELIVERED (STAGE 1)
+================================================================================
+These were delivered as an earlier apply_refactor.sh. The user was told to
+rename it apply_refactor_stage1.sh and keep it. If the new chat cannot see
+them, ask the user for that script.
+
+lib/memo/api/graph_cash/graph_cash_endpoint.dart
+  - Constants: http, ws, wsProtocol = "graphql-transport-ws",
+    wsPingInterval = 25s, httpTimeout = 30s.
+
+lib/memo/api/graph_cash/graph_cash_error.dart
+  - sealed class GraphCashException implements Exception { message }
+  - GraphQLErrorException(errors: List)
+  - GraphCashHttpException(statusCode: int, body: String)
+  - GraphCashNetworkException(message, {cause})
+  - GraphCashProtocolException(message)
+  - GraphCashSubscriptionException(message)
+
+lib/memo/api/graph_cash/graph_cash_logger.dart
+  - abstract GraphCashLogger { info, warning, error(msg, [err, st]) }
+  - DevGraphCashLogger (dart:developer log, name "GraphCash")
+  - SilentGraphCashLogger (no-op)
+
+lib/memo/api/graph_cash/transport/graph_cash_transport.dart
+  - abstract GraphCashTransport {
+      Future<Map<String,dynamic>> execute(query, {variables, operationName});
+      Stream<Map<String,dynamic>> subscribe(query, {variables, operationName});
+      Future<void> dispose();
+    }
+
+lib/memo/api/graph_cash/transport/http_transport.dart
+  - HttpGraphCashTransport(client?, endpoint?, timeout?, logger).
+  - execute(): POST JSON {query, variables?, operationName?}.
+    - non-200 -> GraphCashHttpException(statusCode, body)
+    - malformed JSON -> GraphCashProtocolException
+    - top-level not object -> GraphCashProtocolException
+    - errors array present (list or single) -> GraphQLErrorException(list)
+    - data not object -> returns {}
+    - timeout -> GraphCashNetworkException
+    - SocketException / HttpException / http.ClientException ->
+      GraphCashNetworkException
+  - subscribe(): throws UnsupportedError.
+  - dispose(): client.close().
+
+lib/memo/api/graph_cash/transport/ws_transport.dart
+  - abstract WsSocket { stream, add(String), close([code, reason]) }
+  - IoWsSocket (dart:io WebSocket) with static connect(uri, protocol)
+  - typedef WsConnector = Future<WsSocket> Function(Uri, String)
+  - WsGraphCashTransport(endpoint?, protocol?, pingInterval?, connectTimeout?,
+    connector?, logger?).
+  - execute(): throws UnsupportedError.
+  - subscribe():
+    - Opens one shared socket on first subscribe, keeps it across subscribers.
+    - Handshake: send connection_init, wait for connection_ack (timeout ->
+      GraphCashNetworkException), cancel handshake listener, start ping timer.
+    - Sends subscribe(id, payload {query, variables?, operationName?}).
+    - Frames: next -> emits payload.data (or {} if missing), complete ->
+      closes stream, error -> GraphCashSubscriptionException, ping -> pong.
+    - Malformed frame -> GraphCashProtocolException on stream.
+    - Frames with other ids ignored.
+    - cancel -> sends complete for this id.
+  - dispose(): cancels ping timer, closes socket (code 1000).
+
+lib/memo/api/graph_cash/models/
+  graph_set_values.dart  - SetName(name), SetProfile(text), SetPic(pic)
+  graph_like.dart        - GraphLike(address, tip)
+  graph_tx.dart          - GraphTx(hash, raw, inputs, outputs, blocks, seen,
+                           version, locktime)
+                         - GraphTxInput(hash, index)
+                         - GraphTxOutput(amount, address flattened from lock)
+                         - GraphTxBlock(hash, height, timestamp)
+  graph_post.dart        - GraphPost(txHash, address, text, seen, profileName,
+                           likes, parentTxHash, replies, roomName)
+                         - queryFieldsMinimal, queryFieldsFull
+  graph_profile.dart     - GraphProfile(address, name, profileText, pic, posts)
+                         - queryFieldsBase, queryFieldsWithPosts
+  graph_block.dart       - GraphBlock(hash, height, timestamp)
+  graph_lock.dart        - GraphLock(address, profile)
+  graph_room.dart        - GraphRoom(name, posts)
+
+lib/memo/api/graph_cash/operations/queries.dart
+  - GraphCashQueries.{tx, txs, address, addresses, addressTxs, block,
+    blockByHeight, blockNewest, blocks, profiles, profilesWithPosts, posts,
+    postsNewest, room}. All use $variables, no interpolation.
+  - documents built once as static final.
+
+lib/memo/api/graph_cash/operations/subscriptions.dart
+  - GraphCashSubscriptions.{posts, blocks, address, addresses, profiles,
+    rooms, tx}.
+
+lib/memo/api/graph_cash/graph_cash_client.dart
+  - GraphCashClient({transport, logger}).
+  - Methods: getTx, getTxs, getAddress, getAddresses, getBlock,
+    getBlockByHeight, getNewestBlock, getBlocks({newest, start}),
+    getProfiles, getProfilesWithPosts, getPosts(txHashes),
+    getNewestPosts({start, tx, limit}), getRoom, dispose.
+  - _one: returns null if field is not a map.
+  - _list: returns [] if not a list; drops non-map elements.
+  - Public typedefs: Tx, Block, Lock, Profile, Post, Room.
+
+lib/memo/api/graph_cash/graph_cash_subscriptions.dart
+  - GraphCashSubscriptions({transport, logger}).
+  - Methods: subscribePosts({required hashes}), subscribeBlocks(),
+    subscribeAddress(address), subscribeAddresses(addresses),
+    subscribeProfiles(addresses), subscribeRooms(names), subscribeTx(hash),
+    dispose.
+  - _map: drops frames whose payload field is not a map; logs warning.
+
+lib/memo/api/mappers/graph_post_to_memo_model_post.dart
+  - GraphPostToMemoModelPost().map(GraphPost) -> MemoModelPost.
+  - Extracts urls/tags/topics from post.text via MemoRegExp.
+  - createdDateTime from post.seen; created = post.seen?.toIso8601String().
+  - Populates: id, text (cleaned), imgurUrl, youtubeId, imageUrl, videoUrl,
+    ipfsCid, createdDateTime, popularityScore=0, likeCounter, replyCounter,
+    creatorId, topicId, tagIds, urls, created.
+
+lib/memo/api/mappers/graph_profile_to_memo_model_creator.dart
+  - GraphProfileToMemoModelCreator().map(GraphProfile, {existing}) ->
+    MemoModelCreator.
+  - Mutates and returns existing if provided.
+  - Overwrites name/profileText/pic only when non-empty trimmed.
+  - Treats "null" string as absent for pic.
+
+lib/memo/api/memo_model_post_api.dart
+  - Deprecated shim. fromJson restored for legacy beta-api call site.
+  - toMemoModelPost now delegates to GraphPostToMemoModelPost.
+  - TO BE DELETED once no caller remains.
+
+lib/memo/scraper/memo_creator_scraper.dart
+  - Rewired to GraphCashClient.getProfiles + GraphProfileToMemoModelCreator.
+  - Still uses MemoScraperUtil.createScraper for _fetchCreatorList.
+  - TO BE REMOVED in target architecture.
+
+Tests delivered:
+  test/memo/api/graph_cash/helpers/fake_transport.dart
+    - FakeTransport implements GraphCashTransport with calls, subscribeCalls,
+      nextResult, nextError, subscriptionStream, disposeCount,
+      pushFrame(data).
+    - ThrowingTransport(error) subclass.
+    - typedef TransportException = GraphCashException.
+  test/memo/api/graph_cash/http_transport_test.dart
+  test/memo/api/graph_cash/ws_transport_test.dart
+  test/memo/api/graph_cash/graph_cash_client_test.dart
+  test/memo/api/graph_cash/graph_cash_subscriptions_test.dart
+  test/memo/api/graph_cash/models/models_test.dart
+  test/memo/api/graph_cash/mappers/mappers_test.dart
+  test/memo/api/graph_cash/scraper/memo_creator_scraper_test.dart
+      (delete with scraper)
+  test/memo/api/graph_cash/integration/live_endpoint_test.dart
+      (@Tags(['integration']), not run by default)
+
+Config delivered:
+  dart_test.yaml   - tags: integration: timeout 90s
+  ASSUMPTIONS.md   - schema assumptions for undocumented fields.
+
+================================================================================
+5. GRAPH.CASH SCHEMA FACTS (from "Memo Documentation.txt")
+================================================================================
+Profile:
+  address, lock, name: SetName{name}, profile: SetProfile{text},
+  pic: SetPic{pic}, following(start), followers(start),
+  posts(start, newest), rooms(start).
+  following/followers/rooms: shape NOT documented. We do NOT project them.
+  posts(start, newest) returns [Post] — we project GraphPost.queryFieldsMinimal.
+
+Post:
+  tx_hash, address, text, tx: Tx, lock, likes: [Like],
+  parent: Post, replies: [Post], room: Room.
+  tx.seen is the timestamp. Like has address, tip.
+
+Tx:
+  hash, raw, inputs, outputs, blocks, seen, version, locktime.
+  TxOutput { amount, lock { address } }.
+  TxBlock shape undocumented; we project hash, height, timestamp.
+
+Block:
+  hash, height, timestamp (docs show "timestamp", not "time").
+  Block.txs shape undocumented; we do not project it.
+
+Lock:
+  address, profile, txs(...).
+
+Room:
+  name, posts(start), followers(start).  followers shape undocumented.
+
+Queries:
+  tx(hash), txs(hashes), address(address), addresses(addresses),
+  block(hash), block_by_height(height), block_newest, blocks(newest, start),
+  profiles(addresses), posts(txHashes), posts_newest(start, tx, limit),
+  room(name).
+
+Subscriptions:
+  tx(hash), address(address), addresses(addresses), blocks,
+  posts(hashes), profiles(addresses), rooms(names), room_follows(addresses).
+  posts(hashes: []) = every new post on the network.
+  posts(hashes: [h1, h2]) = replies and likes for those posts.
+
+posts_newest(start: Date, tx: Hash, limit: Uint32):
+  start is RFC 3339 string; tx is a hash used for pagination (pass the oldest
+  post's hash from the previous page); limit is Uint32.
+
+WebSocket protocol (graphql-transport-ws):
+  connection_init -> connection_ack -> subscribe(id, payload).
+  Server sends next(id, payload), complete(id), error(id, payload),
+  ping/pong. Server closes idle sockets after 60s; we ping every 25s.
+
+================================================================================
+6. OPEN QUESTIONS — MUST BE ANSWERED OR EXPLICITLY "YOU DECIDE"
+================================================================================
+The user said: "yes assume that i can always upload the current source code",
+so the new assistant should ask for the current source zip before answering.
+Still, these questions need answers or explicit defaults.
+
+Q1. FIRESTORE SCHEMA (blocker)
+    - Collection path(s) for posts. Likely posts/{txHash}.
+    - Document ID = tx_hash. Confirm.
+    - Exact field names/types the UI reads. Need one real Firestore doc
+      pasted by the user (redacted).
+    - Any composite indexes the UI relies on (creatorId+createdDateTime desc,
+      topicId+createdDateTime desc, tagIds array-contains, etc.).
+
+Q2. FIRESTORE WRITE SEMANTICS
+    - Upsert via set(..., merge: true) keyed by tx_hash. Default yes.
+
+Q3. MANUAL-SYNC CHECKPOINT (blocker)
+    - Location: JSON file on disk vs Firestore doc. Default after reading
+      codebase. User already said either is fine.
+    - First-run backfill size. Default 500.
+    - Pagination: posts_newest(limit: 100, tx: <oldest from prev page>),
+      walk backward. Default yes.
+
+Q4. FILTER SEMANTICS (blocker)
+    - Persist if hashtag OR @topic OR Post.room.name != null. Confirm.
+    - Case normalization: #Tag -> #tag. Default yes.
+    - Room-only post (no tag, no @topic) passes. Default yes.
+
+Q5. TOPIC NORMALIZATION (blocker)
+    - "@bch" -> topicId "bch". Confirm.
+    - Post.room.name == "bch" -> topicId "bch". Confirm.
+    - Precedence: room wins over first @topic. Default yes.
+    - Multiple @topic: first wins for topicId; later ones stay in text and do
+      not go in tagIds. Default yes.
+    - @topic's go in topicId only, not tagIds. Default yes.
+    - tagIds keeps "#" prefix. Default yes.
+
+Q6. APP WIRING
+    - Where is main()? What does it init? (User will upload source.)
+    - Subscription starts at app start or after login. Default: after login if
+      there is a login gate, else app start.
+    - Name/path of existing Firestore post provider the UI reads from.
+
+Q7. ERRORS
+    - Subscription Firestore write fails -> retry 3x with backoff, then drop
+      and log to Sentry. Default yes.
+    - Manual-sync Graph.cash query fails -> do not advance checkpoint.
+      Default yes.
+
+Q8. FIRESTORE RULES / WRITE AMPLIFICATION
+    - firestore.rules must be uploaded. If every user is allowed to write
+      posts/{txHash}, subscription ingest works. If rules are creator-only,
+      every user's ingest gets permission-denied.
+    - Write amplification: if every running app writes every new post to
+      Firestore, that is N active apps x posts/sec writes. Flag in
+      MIGRATION.md; user decides topology.
+
+Q9. TESTING
+    - Tests for ingest (filter, topic resolver, Firestore writer with
+      fake_cloud_firestore), reconcile (pagination, checkpoint, error),
+      subscription manager. Default yes.
+
+================================================================================
+7. LEGACY FILES TO DELETE WHEN REFACTOR LANDS
+================================================================================
+lib/memo/api/graph_client.dart
+lib/memo/api/graph_query_builder.dart
+lib/memo/api/graph_models.dart
+lib/memo/api/graph_service.dart
+lib/memo/api/graph_cash_client.dart   (old; replaced by
+                                      lib/memo/api/graph_cash/graph_cash_client.dart)
+lib/memo/api/memo_model_post_api.dart (once callers are migrated)
+lib/memo/scraper/memo_creator_scraper.dart
+lib/memo/scraper/memo_post_scraper.dart
+lib/memo/scraper/memo_scraper_utils.dart
+test/integration/graph_cash_test.dart (replaced by
+                                      test/memo/api/graph_cash/integration/
+                                      live_endpoint_test.dart)
+dart_web_scraper dependency in pubspec.yaml once no file imports it.
+
+================================================================================
+8. CODE SEMANTICS TO PRESERVE IN NEW CODE
+================================================================================
+- Every Graph.cash query uses $variables; never string interpolation.
+  Old GraphQueryBuilder interpolated hash/address/name (GraphQL injection).
+- Query/subscription documents live in
+  lib/memo/api/graph_cash/operations/{queries,subscriptions}.dart and are
+  built once (static final). Do not inline query strings in services.
+- GraphCashClient and GraphCashSubscriptions take an injected
+  GraphCashTransport. Tests inject FakeTransport; no network.
+- GraphCashLogger is injectable. Production: DevGraphCashLogger. Tests:
+  SilentGraphCashLogger.
+- Typed errors only. No bare Exception.
+- GraphCashClient._one / _list are the null/type-safety guards.
+- GraphCashSubscriptions._map drops frames whose payload is not a map and
+  logs a warning.
+- GraphPostToMemoModelPost.map uses post.seen for createdDateTime and created.
+- GraphProfileToMemoModelCreator.map mutates existing if provided; overwrites
+  only non-empty trimmed values; treats "null" string as absent for pic.
+
+Style rules the user has confirmed indirectly:
+- One concern per file.
+- Constructor injection for dependencies.
+- Pure functions where possible (post_filter, topic_resolver); side effects
+  at the edges (post_firestore_writer, subscription_manager).
+- Typed errors.
+- Log via injected GraphCashLogger; no direct print.
+- Tests: 100% line+branch coverage on new code; fakes not mocks where
+  practical; @Tags(['integration']) for anything hitting the network.
+
+================================================================================
+9. REPO PACKAGING SCRIPT (already given to the user)
+================================================================================
+package_for_claude.sh stages:
+  - lib/**/*.dart (all of lib/)
+  - test/**/*.dart
+  - bin/, tool/, scripts/ (.dart + .sh)
+  - pubspec.yaml, pubspec.lock, analysis_options.yaml
+  - firestore.rules, firebase.json, .firebaserc
+Explicitly excludes:
+  - build/, .dart_tool/, ios/Pods/, android/.gradle/, macos/Pods/, assets/
+  - *.env, .env*, google-services.json, GoogleService-Info.plist,
+    *.keystore, *.jks, key.properties, telegram.env, shorebird.yaml
+Output: mahakka_for_review.zip (target < 5 MB).
+User asked to verify no secrets with:
+  unzip -l mahakka_for_review.zip | grep -Ei '\.env|keystore|google-services'
+
+================================================================================
+10. NEXT STEP (WHAT THE NEW ASSISTANT SHOULD DO)
+================================================================================
+1. Ask the user to attach:
+   - mahakka_for_review.zip (current source)
+   - apply_refactor_stage1.sh (if they kept it; optional, contracts in this
+     file are enough for a full rewrite)
+   - answers to Q1, Q3, Q4, Q5 (blockers) — or explicit "you decide".
+2. Read from the zip:
+   - lib/main.dart, lib/provider/*, lib/repositories/*, lib/memo/firebase/*
+     for app wiring
+   - firestore.rules
+   - lib/memo/model/memo_model_post.dart (already known, see below)
+   - lib/memo/model/memo_model_creator.dart (already known, see below)
+   - lib/memo/memo_reg_exp.dart (already known, see below)
+   - anything named *sync*, *subscription*, *ingest*, *feed*
+3. Produce apply_refactor.sh that writes:
+
+   lib/memo/ingest/post_filter.dart
+     pure: bool passesFilter(GraphPost) -> uses hashtag/@topic/room rule.
+   lib/memo/ingest/topic_resolver.dart
+     pure: resolveTopic(GraphPost) -> {topicId, tagIds, cleanText}.
+   lib/memo/ingest/post_ingest_service.dart
+     ingest(GraphPost) -> IngestResult; calls filter -> mapper -> writer.
+   lib/memo/ingest/post_firestore_writer.dart
+     Firestore upsert keyed by tx_hash; retry 3x with backoff.
+   lib/memo/sync/reconcile_job.dart
+     manual-sync core: posts_newest paging + checkpoint.
+   lib/memo/sync/reconcile_checkpoint.dart
+     JSON-on-disk or Firestore doc (chosen per codebase; default JSON).
+   lib/memo/subscriptions/subscription_manager.dart
+     starts GraphCashSubscriptions.subscribePosts(hashes: []) and feeds each
+     post into PostIngestService; handles errors.
+   lib/memo/providers/graph_cash_providers.dart
+     Riverpod providers for transports, client, subscriptions.
+   lib/memo/providers/ingest_providers.dart
+     providers for ingest service, writer, filter, mapper.
+   bin/manual_sync.dart
+     CLI entry point for manual reconcile run.
+   test/memo/ingest/*_test.dart
+   test/memo/sync/*_test.dart
+   test/memo/subscriptions/*_test.dart
+
+   Plus:
+   - MIGRATION.md
+   - ASSUMPTIONS.md (update existing)
+   - deletion list
+   - main.dart edits (wire subscription start + ingest providers)
+
+4. Do NOT reintroduce any scraper, beta-api, or periodic HTTP in-app.
+5. Use FakeTransport (already delivered), fake_cloud_firestore, and fakes for
+   any checkpoint store.
+
+================================================================================
+11. MODEL FIELDS (ALREADY KNOWN — save the new assistant a round trip)
+================================================================================
+MemoModelPost (lib/memo/model/memo_model_post.dart):
+  Fields: id, text, imgurUrl, youtubeId, imageUrl, videoUrl, showOnFeed,
+  hideOnFeed, ipfsCid, createdDateTime, popularityScore, likeCounter,
+  replyCounter, creatorId, topicId, tagIds (List<String>), postType,
+  creator (MemoModelCreator?, transient, not serialized), created (String?),
+  urls (List<String>), docSnapshot (DocumentSnapshot?, transient).
+  json_serializable with explicitToJson; _dateTimeFromJson/Timestamp bridge
+  for createdDateTime; public ctor and private _ctor; factory fromJson;
+  factory fromSnapshot(DocumentSnapshot); copyWith; getters: age,
+  hasImageMedia, hasMedia, mediaUrl, mediaPreviewUrl, hasUrlsInText;
+  methods: dateTimeFormattedSafe, parseUrlsClearText, parseTagsClearText,
+  parseTopicClearText, parseUrlsTagsTopicClearText, appendUrlsToText,
+  appendTagsToText, appendTopicToText, appendTagsTopicToText,
+  appendUrlsTagsTopicToText, restoreMediaUrlsCase, restoreTagsAndTopicCase,
+  restoreWordCase, ==/hashCode on id, toString.
+  Note: _initializeCreatedDateTime() adds +7h when created lacks "Z" —
+  legacy hack for scraper timestamps. New Graph.cash path sets
+  createdDateTime from tx.seen directly; the +7h must not apply to
+  Graph.cash posts. Consider gating it or removing it if scraper is gone.
+
+MemoModelCreator (lib/memo/model/memo_model_creator.dart):
+  Fields: id, name, profileText, followerCount, actions, created,
+  lastActionDate, bchAddressCashtokenAware, profileImgurUrl,
+  hasRegisteredAsUserFixed, lastRegisteredCheck, profileImageAvatarSerialized,
+  profileImageDetailSerialized, balanceBch, balanceMemo, balanceToken
+  (transient), _isCheckingAvatar/_isCheckingDetail/_hasCheckedUrl*Count
+  (transient).
+  json_serializable. Methods: refreshAvatar, refreshImageDetail,
+  refreshBalances, refreshBalanceMahakka, refreshBalanceMemo,
+  refreshUserHasRegistered, profileImageAvatar, profileImageDetail,
+  copyWith, nameMaxLengthAware, profileIdShort.
+  Existing ==/hashCode on id.
+  Note: refreshAvatar/refreshImageDetail hit memo.cash/img/profilepics/...
+  — this is legacy and unrelated to the Graph.cash refactor; do NOT remove
+  without checking user.
+
+MemoRegExp (lib/memo/memo_reg_exp.dart):
+  static topicRegex, hashtagRegex, urlRegex, ipfsRegex; image/video/audio
+  extension sets; per-domain whitelist patterns from WhitelistMediaDomains.
+  Instance: extractValidImgurOrGiphyUrl, extractIpfsCid, extractOdyseeUrl,
+  extractYoutubeUrl, extractGithubImageUrl, extractGitlabImageUrl,
+  extractPsfIpfsUrl, extractWhitelistedDomainUrl, extractAllWhitelisted*Urls,
+  extractFirstWhitelisted{Image,Video}Url, has*Url checkers,
+  hasAnyWhitelistedMediaUrl, hasAnyWhitelistedImageUrl,
+  hasAnyWhitelistedVideoUrl, extractAllWhitelistedMediaUrls.
+  Static: extractWhitelistedImageUrls, extractWhitelistedVideoUrls,
+  hasOnlyWhitelistedUrls, isUrlWhitelisted, extractTopics, extractUrls,
+  extractUrlsNew, wrapWithHttpAlways, extractHashtags, extractUrlsRefined,
+  extractUrlsRefinedExtensions, extractUrlsGenerously.
+  Also TextFilter and MemoStringUtils helpers.
+  This file is pure (no I/O) and already unit-testable. Do not change its
+  regex semantics without asking — the filter and topic resolver in the
+  new ingest layer will call it, and the app relies on its output.
+
+================================================================================
+12. NOTES ON THE DELIVERED API LAYER (edge cases the tests already cover)
+================================================================================
+- GraphCashQueries and GraphCashSubscriptions documents are static final;
+  tests reference them by name to assert query identity
+  (e.g. expect(calls.single['query'], GraphCashQueries.tx)).
+- WsGraphCashTransport shares ONE socket across concurrent subscribers;
+  test 'two concurrent subscriptions share one socket' enforces this.
+- WsGraphCashTransport ignores frames whose id does not match the current
+  subscription; test 'frames for other subscription ids are ignored'.
+- WsGraphCashTransport answers server pings with pongs; test 'server ping
+  is answered with pong'.
+- WsGraphCashTransport handshake timeout is surfaced as
+  GraphCashNetworkException on the stream.
+- HttpGraphCashTransport treats non-list errors (single object) as
+  GraphQLErrorException([obj]); test 'wraps non-list errors'.
+- HttpGraphCashTransport treats malformed JSON and non-object top-level JSON
+  as GraphCashProtocolException.
+- HttpGraphCashTransport returns {} when data is absent/non-object but no
+  errors; tests cover both.
+- GraphCashClient.getNewestPosts serializes start via
+  start.toUtc().toIso8601String(); test asserts this.
+- GraphCashClient._list drops non-map elements; test 'drops non-map elements'.
+- GraphCashSubscriptions._map drops frames whose payload field is not a map
+  and logs a warning; test 'drops non-object payloads'.
+- GraphPost.fromJson tolerates bad nested shapes (tx/lock/likes/replies/room
+  as non-maps); test 'fromJson tolerates bad nested shapes'.
+- GraphTx.fromJson tolerates nulls and bad elements in lists.
+
+================================================================================
+13. WHEN TO ASK THE USER vs. DECIDE
+================================================================================
+Decide (with documented default in ASSUMPTIONS.md):
+  - checkpoint location (default: JSON file on disk, path
+    tool/.sync_checkpoint.json; alternative: Firestore doc
+    sync_state/graph_cash_newest_posts)
+  - first-run backfill size (default 500)
+  - tag/hashtag case normalization (default lowercase)
+  - room-only post passes filter (default yes)
+  - room wins over @topic (default yes)
+  - multiple @topic: first wins, others stay in text, not in tagIds
+    (default yes)
+  - @topic's go in topicId only, not tagIds (default yes)
+  - tagIds keeps "#" prefix (default yes)
+  - retry policy on Firestore write fail (default 3x backoff then drop +
+    log)
+  - reconcile fail -> do not advance checkpoint (default yes)
+  - test coverage approach (default full fake-based unit tests + optional
+    @Tags(['integration']))
+  - subscription start point (default: after login if login gate exists,
+    else app start)
+
+Ask (blockers with no safe default):
+  - Firestore collection path(s), doc ID, doc shape (need real doc pasted)
+  - composite indexes the UI relies on
+  - which entry point the user wants for manual sync (bin/manual_sync.dart
+    vs tool/manual_sync.dart vs existing main)
+  - whether write amplification is acceptable for current Firestore rules
+    / billing
+
+================================================================================
+END OF CONTEXT HANDOFF
+================================================================================

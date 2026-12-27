@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
-import 'package:mahakka/memo/scraper/memo_post_scraper.dart';
+import 'package:mahakka/memo/api/graph_cash/post_popularity_fetcher.dart';
 import 'package:mahakka/provider/popularity_score_cache.dart';
 
 // Provider to track popularity score updates for individual posts
@@ -25,7 +25,7 @@ class PostPopularityNotifier extends StateNotifier<Map<String, int>> {
     }
 
     try {
-      final scrapedPost = await MemoPostScraper().fetchAndParsePost(postId, filterOn: false);
+      final scrapedPost = await const PostPopularityFetcher().fetch(postId);
       if (scrapedPost != null) {
         popularityCache.putInPopularityCache(postId, scrapedPost.popularityScore);
         state = {...state, postId: scrapedPost.popularityScore};

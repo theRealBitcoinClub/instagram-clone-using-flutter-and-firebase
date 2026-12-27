@@ -1,0 +1,2645 @@
+MAHAKKA SOURCE BUNDLE
+generated: 2026-12-27T12:43:04Z
+files: 340
+repo: /var/tmp/mahakka
+
+
+================================================================
+
+### PART 6 of 23 — files 111 through 127 of 340 ###
+==== FILE [111/340]: lib/memo/base/socket/electrum_websocket_service.dart (2482 bytes)
+================================================================
+/// Simple example how to send request to electurm  with websocket
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:bitcoin_base/bitcoin_base.dart';
+import 'package:blockchain_utils/service/models/params.dart';
+
+import 'core.dart';
+import 'request_completer.dart';
+
+class ElectrumWebSocketService with ElectrumServiceProvider {
+  ElectrumWebSocketService._(this.url, WebSocketCore channel, {this.defaultRequestTimeOut = const Duration(seconds: 30)}) : _socket = channel {
+    _subscription = channel.stream.cast<String>().listen(_onMessge, onError: _onClose, onDone: _onDone);
+  }
+
+  WebSocketCore? _socket;
+  StreamSubscription<String>? _subscription;
+  final Duration defaultRequestTimeOut;
+
+  Map<int, AsyncRequestCompleter> requests = {};
+  bool _isDiscounnect = false;
+
+  bool get isConnected => _isDiscounnect;
+
+  final String url;
+
+  void add(List<int> params) {
+    if (_isDiscounnect) {
+      throw StateError("socket has been discounected");
+    }
+    _socket?.sink(params);
+  }
+
+  void _onClose(Object? error) {
+    _isDiscounnect = true;
+
+    _socket = null;
+    _subscription?.cancel().catchError((e) {});
+    _subscription = null;
+  }
+
+  void _onDone() {
+    _onClose(null);
+  }
+
+  void discounnect() {
+    _onClose(null);
+  }
+
+  static Future<ElectrumWebSocketService> connect(
+    String url, {
+    Iterable<String>? protocols,
+    Duration defaultRequestTimeOut = const Duration(seconds: 30),
+    final Duration connectionTimeOut = const Duration(seconds: 30),
+  }) async {
+    final channel = await WebSocketCore.connect(url, protocols: protocols?.toList());
+
+    return ElectrumWebSocketService._(url, channel, defaultRequestTimeOut: defaultRequestTimeOut);
+  }
+
+  void _onMessge(String event) {
+    final Map<String, dynamic> decode = json.decode(event);
+    if (decode.containsKey("id")) {
+      final int id = int.parse(decode["id"]!.toString());
+      final request = requests.remove(id);
+      request?.completer.complete(decode);
+    }
+  }
+
+  @override
+  Future<BaseServiceResponse<T>> doRequest<T>(ElectrumRequestDetails params, {Duration? timeout}) async {
+    final AsyncRequestCompleter compeleter = AsyncRequestCompleter(params.params);
+    try {
+      requests[params.requestID] = compeleter;
+      add(params.toWebSocketParams());
+      final result = await compeleter.completer.future.timeout(timeout ?? defaultRequestTimeOut);
+      return params.toResponse(result);
+    } finally {
+      requests.remove(params.requestID);
+    }
+  }
+}
+
+==== END: lib/memo/base/socket/electrum_websocket_service.dart ====
+
+================================================================
+==== FILE [112/340]: lib/memo/base/socket/io.dart (1248 bytes)
+================================================================
+import 'dart:async';
+import 'dart:io';
+
+import 'core.dart';
+
+Future<WebSocketCore> connectSoc(String url, {List<String>? protocols}) async => await WebsocketIO.connect(url);
+
+class WebsocketIO implements WebSocketCore {
+  final WebSocket _socket;
+  final StreamController<dynamic> _streamController = StreamController<dynamic>();
+
+  @override
+  bool get isConnected => _socket.readyState == WebSocket.open;
+
+  WebsocketIO._(this._socket) {
+    _socket.listen(
+      (dynamic data) {
+        _streamController.add(data);
+      },
+      onDone: () {
+        _streamController.close();
+      },
+      onError: (dynamic error) {
+        // Handle errors as needed
+        _streamController.addError(error);
+      },
+    );
+  }
+
+  @override
+  void close({int? code}) {
+    _socket.close(code, 'Closed by client.');
+  }
+
+  @override
+  Stream<dynamic> get stream => _streamController.stream;
+
+  static Future<WebsocketIO> connect(String url, {List<String>? protocols}) async {
+    final completer = Completer<WebsocketIO>();
+    final socket = await WebSocket.connect(url, protocols: protocols);
+    completer.complete(WebsocketIO._(socket));
+
+    return completer.future;
+  }
+
+  @override
+  void sink(List<int> message) {
+    _socket.add(message);
+  }
+}
+
+==== END: lib/memo/base/socket/io.dart ====
+
+================================================================
+==== FILE [113/340]: lib/memo/base/socket/request_completer.dart (195 bytes)
+================================================================
+import 'dart:async';
+
+class AsyncRequestCompleter {
+  AsyncRequestCompleter(this.params);
+
+  final Completer<Map<String, dynamic>> completer = Completer();
+  final Map<String, dynamic> params;
+}
+
+==== END: lib/memo/base/socket/request_completer.dart ====
+
+================================================================
+==== FILE [114/340]: lib/memo/base/socket/web.dart (1398 bytes)
+================================================================
+import 'dart:async';
+
+// ignore: avoid_web_libraries_in_flutter
+import 'dart:html';
+
+import 'core.dart';
+
+Future<WebSocketCore> connectSoc(String url, {List<String>? protocols}) async => await WebsocketWeb.connect(url);
+
+class WebsocketWeb implements WebSocketCore {
+  final WebSocket _socket;
+  final StreamController<dynamic> _streamController = StreamController<dynamic>();
+  final Completer<void> _connectedCompleter = Completer<void>();
+
+  WebsocketWeb._(this._socket) {
+    _socket.onOpen.listen((Event event) {
+      _connectedCompleter.complete();
+    });
+
+    _socket.onMessage.listen((MessageEvent event) {
+      _streamController.add(event.data);
+    });
+
+    _socket.onClose.listen((CloseEvent event) {
+      _streamController.close();
+    });
+  }
+
+  @override
+  void close({int? code}) {
+    _socket.close(code, '');
+  }
+
+  @override
+  bool get isConnected => _socket.readyState == WebSocket.OPEN;
+
+  @override
+  Stream<dynamic> get stream => _streamController.stream;
+
+  static Future<WebsocketWeb> connect(String url, {List<String>? protocols}) async {
+    final completer = Completer<WebsocketWeb>();
+    final socket = WebSocket(url, protocols);
+    WebsocketWeb._(socket)._connectedCompleter.future.then((_) {
+      completer.complete(WebsocketWeb._(socket));
+    });
+    return completer.future;
+  }
+
+  @override
+  void sink(List<int> message) {
+    _socket.send(message);
+  }
+}
+
+==== END: lib/memo/base/socket/web.dart ====
+
+================================================================
+==== FILE [115/340]: lib/memo/base/text_input_verifier.dart (2310 bytes)
+================================================================
+import 'package:mahakka/memo/base/memo_verifier.dart';
+
+/// A function signature for a validation check.
+///
+/// It takes a string of text and returns a MemoVerificationResponse.
+typedef Validator = MemoVerificationResponse Function(String text);
+
+/// A class to encapsulate text input validation logic using a decorator pattern.
+///
+/// It receives text and a list of validators, then executes them sequentially.
+class MemoVerifierDecorator {
+  final String _text;
+  final List<Validator> _validators;
+
+  MemoVerifierDecorator(this._text, [List<Validator>? validators]) : _validators = validators ?? [];
+
+  /// Adds a new validator function to the list of checks.
+  MemoVerifierDecorator addValidator(Validator validator) {
+    _validators.add(validator);
+    return this;
+  }
+
+  /// Executes all validators on the text and returns the first error found.
+  ///
+  /// If all validators pass, it returns MemoVerificationResponse.valid.
+  MemoVerificationResponse getResult() {
+    for (final validator in _validators) {
+      final result = validator(_text);
+      if (result != MemoVerificationResponse.valid) {
+        return result;
+      }
+    }
+    return MemoVerificationResponse.valid;
+  }
+}
+
+/// A centralized class to hold static validation methods.
+///
+/// This provides a clean interface for accessing specific verification rules
+/// to be used with TextInputVerifier.
+class InputValidators {
+  static MemoVerificationResponse verifyPostLength(String text) {
+    return MemoVerifier(text.trim()).verifyPostLength();
+  }
+
+  static MemoVerificationResponse verifyMinWordCount(String text) {
+    return MemoVerifier(text.trim()).verifyMinWordCount();
+  }
+
+  static MemoVerificationResponse verifyUrl(String text) {
+    return MemoVerifier(text.trim()).verifyUrls();
+  }
+
+  static MemoVerificationResponse verifyOffensiveWords(String text) {
+    return MemoVerifier(text.trim()).verifyOffensiveWords();
+  }
+
+  static MemoVerificationResponse verifyHashtags(String text) {
+    return MemoVerifier(text.trim()).verifyHashtagCount();
+  }
+
+  static MemoVerificationResponse verifyNoTopicNorTag(String text) {
+    return MemoVerifier(text.trim()).verifyNoTopicNorTag();
+  }
+
+  static MemoVerificationResponse verifyTopics(String text) {
+    return MemoVerifier(text.trim()).verifyTopicCountAndLength();
+  }
+}
+
+==== END: lib/memo/base/text_input_verifier.dart ====
+
+================================================================
+==== FILE [116/340]: lib/memo/css_injector.dart (10373 bytes)
+================================================================
+// utils/css_injector.dart
+import 'package:flutter/material.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+
+class CssInjector {
+  static Future<bool> injectCSS({
+    required InAppWebViewController webViewController,
+    required BuildContext context,
+    required bool isDarkTheme,
+  }) async {
+    // Define theme colors
+    final backgroundColor = isDarkTheme ? '#121212' : '#f8f8f8';
+    final textColor = isDarkTheme ? '#d2d2d2' : '#000';
+    final postBackground = isDarkTheme ? '#1e1e1e' : '#fff';
+    final postOddBackground = isDarkTheme ? '#2a2a2a' : '#f8f8f8';
+    final borderColor = isDarkTheme ? '#333' : '#e8e8e8';
+    final nameColor = isDarkTheme ? '#e0e0e0' : '#555';
+    final profileColor = isDarkTheme ? '#d2d2d2' : '#333';
+    final linkColor = isDarkTheme ? '#6eb332' : '#487521';
+    final normalLinkColor = isDarkTheme ? '#e0e0e0' : '#444';
+    final mutedTextColor = isDarkTheme ? '#a0a0a0' : '#666';
+    final inputBackground = isDarkTheme ? '#2d2d2d' : '#fff';
+    final inputBorderColor = isDarkTheme ? '#444' : '#ccc';
+    final buttonBackground = isDarkTheme ? '#2d2d2d' : '#f0f0f0';
+    final buttonHoverBackground = isDarkTheme ? '#3d3d3d' : '#e0e0f0';
+    final shadowColor = isDarkTheme ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.1)';
+
+    String css =
+        '''
+      <style>
+      
+        /* Hide navigation and other unwanted elements */
+        .reputation-tooltip,
+        .pagination-center,
+        .load-more-wrapper,
+        .center,
+        .form-new-topic-message,
+        .block-explorer,
+        .actions,
+        .pagination-right,
+        .topics-index-head,
+        .navbar,
+        .footer,
+        #mobile-app-banner,
+        .alert-banner,
+        .posts-nav,
+        .posts-nav-dropdown,
+        .side-header-spacer,
+        .row:not(.post):not([class*="col-"]),
+        .android-link,
+        .ios-link,
+        #mobile-app-banner {
+          display: none !important;
+        }
+
+        /* Global styles */
+        * {
+          box-sizing: border-box !important;
+        }
+        
+        body {
+          margin: 0 !important;
+          padding: 0 !important;
+          overflow-x: hidden !important;
+          background: $backgroundColor !important;
+          color: $textColor !important;
+          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+        }
+
+        /* Container adjustments */
+        .container {
+          width: 100% !important;
+          max-width: 100% !important;
+          padding: 0 12px !important;
+          margin-top: 0 !important;
+        }
+
+        /* Post styling */
+        .post {
+          background: $postBackground !important;
+          border: 1px solid $borderColor !important;
+          border-radius: 12px !important;
+          margin: 16px 0 !important;
+          padding: 16px !important;
+          box-shadow: 0 2px 8px $shadowColor !important;
+        }
+
+        .post.post-odd {
+          background: $postOddBackground !important;
+        }
+
+        /* Post header elements */
+        .post .name .post-header {
+          color: $nameColor !important;
+          font-weight: bold !important;
+          font-size: 16px !important;
+          margin-bottom: 4px !important;
+        }
+
+        .post .name .profile {
+          color: $profileColor !important;
+          text-decoration: none !important;
+        }
+
+        .post .text-muted {
+          color: $mutedTextColor !important;
+          font-size: 14px !important;
+        }
+
+        /* Post content */
+        .post .content .message {
+          color: $textColor !important;
+          font-size: 16px !important;
+          line-height: 1.5 !important;
+          margin: 12px 0 !important;
+          word-break: break-word !important;
+        }
+
+        .post .content p {
+          margin: 8px 0 !important;
+        }
+
+        /* Links */
+        a {
+          color: $linkColor !important;
+          text-decoration: none !important;
+        }
+
+        a:hover {
+          text-decoration: underline !important;
+        }
+
+        a.normal {
+          color: $normalLinkColor !important;
+        }
+
+        /* Buttons and interactive elements */
+        .btn {
+          background: $buttonBackground !important;
+          color: $textColor !important;
+          border: 1px solid $inputBorderColor !important;
+          border-radius: 4px !important;
+          padding: 6px 12px !important;
+        }
+
+        .btn:hover {
+          background: $buttonHoverBackground !important;
+        }
+
+        /* Input fields */
+        .form-control {
+          color: $textColor !important;
+          background: $inputBackground !important;
+          border: 1px solid $inputBorderColor !important;
+          border-radius: 4px !important;
+          padding: 8px 12px !important;
+        }
+
+        /* Remove any fixed positioning that might cause issues */
+        #site-wrapper.active,
+        #site-wrapper-cover.active {
+          position: relative !important;
+          overflow: visible !important;
+          height: auto !important;
+        }
+
+        /* Additional post elements */
+        .post .actions {
+          border-top: 1px solid $borderColor !important;
+          padding-top: 12px !important;
+          margin-top: 12px !important;
+        }
+
+        .post .actions a {
+          margin-right: 16px !important;
+          font-size: 14px !important;
+        }
+
+        .post .media {
+          margin: 12px 0 !important;
+          border-radius: 8px !important;
+          overflow: hidden !important;
+        }
+
+        .post .badge {
+          background: $buttonBackground !important;
+          color: $textColor !important;
+          border: 1px solid $inputBorderColor !important;
+          border-radius: 4px !important;
+          padding: 2px 6px !important;
+          font-size: 11px !important;
+        }
+
+        /* Force portrait-only layout */
+        @media (orientation: landscape) {
+          body {
+            transform: rotate(0deg) !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            overflow: hidden !important;
+          }
+        }
+
+        /* Mobile responsiveness */
+        @media (max-width: 767px) {
+          .post {
+            margin-top: 5px 0 !important;
+            border-radius: 0 !important;
+            padding: 2px !important;
+            box-shadow: none !important;
+          }
+          
+          .container {
+            padding: 0 8px !important;
+          }
+          
+          .post, .content {
+            font-size: 11px !important;
+          }
+          
+        
+          #all-posts {
+              max-height: max-content;
+          }
+        
+        }
+        
+        #all-posts {
+            max-height: max-content;
+        }
+        
+        .message, .post-header, .name, .message-feed-item, .mini-profile-name {
+          background: $postBackground !important;
+        }
+        
+        /*.message .post-header .name .message-feed-item {
+          background: #ccc !important;
+        }*/
+      </style>
+    ''';
+
+    try {
+      // InAppWebView uses evaluateJavascript()
+      await webViewController.evaluateJavascript(
+        source:
+            '''
+        (function() {
+          // First inject CSS
+          var style = document.createElement('style');
+          style.innerHTML = `$css`;
+          document.head.appendChild(style);
+          
+          // Remove unwanted elements
+          var elementsToRemove = [
+            '.pagination-center',
+            '.load-more-wrapper',
+            '.center',
+            '.form-new-topic-message',
+            '.block-explorer',
+            '.actions',
+            '.pagination-right',
+            '.topics-index-head',
+            '.navbar',
+            '.footer',
+            '#mobile-app-banner',
+            '.alert-banner',
+            '.posts-nav',
+            '.posts-nav-dropdown',
+            '.side-header-spacer',
+            '.android-link',
+            '.ios-link'
+          ];
+          
+          elementsToRemove.forEach(function(selector) {
+            var elements = document.querySelectorAll(selector);
+            elements.forEach(function(el) {
+              el.remove();
+            });
+          });
+          
+          // Remove rows that don't contain posts
+          var rows = document.querySelectorAll('.row');
+          rows.forEach(function(row) {
+            var hasPost = row.querySelector('.post');
+            var hasCol = row.querySelector('[class*="col-"]');
+            if (!hasPost && !hasCol) {
+              row.remove();
+            }
+          });
+          
+          // Force body to use theme colors
+          document.body.style.backgroundColor = '$backgroundColor';
+          document.body.style.color = '$textColor';
+          
+          // Add dark class if needed
+          if ($isDarkTheme) {
+            document.body.classList.add('dark');
+          } else {
+            document.body.classList.remove('dark');
+          }
+          
+          // Additional theme-specific adjustments
+          var allElements = document.querySelectorAll('*');
+          allElements.forEach(function(el) {
+            // Fix any remaining background colors
+            var bgColor = window.getComputedStyle(el).backgroundColor;
+            if (bgColor === 'rgb(248, 248, 248)' || bgColor === 'rgba(0, 0, 0, 0)') {
+              el.style.backgroundColor = '$isDarkTheme' ? '$backgroundColor' : '$postBackground';
+            }
+            
+            // Fix any remaining text colors
+            var txtColor = window.getComputedStyle(el).color;
+            if (txtColor === 'rgb(0, 0, 0)' || txtColor === 'rgb(51, 51, 51)') {
+              el.style.color = '$textColor';
+            }
+          });
+          
+          // Calculate height of removed elements and scroll down
+          setTimeout(function() {
+            // Scroll to the top of the post content
+            var firstPost = document.querySelector('.post');
+            if (firstPost) {
+              firstPost.scrollIntoView({behavior: 'smooth'});
+            }
+            
+            // Alternatively, scroll by estimated height of removed elements
+            window.scrollBy(0, 120);
+          }, 300);
+        })();
+      ''',
+      );
+
+      return true;
+    } catch (e) {
+      // If injection fails, return false
+      return false;
+    }
+  }
+}
+
+==== END: lib/memo/css_injector.dart ====
+
+================================================================
+==== FILE [117/340]: lib/memo_data_checker.dart (3841 bytes)
+================================================================
+import 'dart:async'; // For TimeoutException
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:mahakka/memo/memo_reg_exp.dart';
+
+class MemoDataChecker {
+  // Utility function using the 'http' package
+  Future<bool> checkUrlReturns404(String urlString) async {
+    try {
+      Uri uri = Uri.parse(urlString);
+      // You can use http.get() for simple GET or http.head() if you only need status
+      // http.head() is often more efficient if you don't need the body.
+      final response = await http.head(uri).timeout(const Duration(seconds: 3));
+      // Or: final response = await http.get(uri).timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 404) {
+        _print('URL $urlString returned 404 Not Found (http package).');
+        return true; // Indicates 404 was received
+      } else {
+        _print('URL $urlString returned status code: ${response.statusCode} (http package).');
+        return false; // Not a 404
+      }
+    } on http.ClientException catch (e) {
+      // More specific exception from the http package
+      // This can cover various network issues like SocketException, HandshakeException etc.
+      _print('Client error checking URL $urlString (http package): $e');
+      return false;
+    } on TimeoutException catch (e) {
+      _print('Timeout error checking URL $urlString (http package): $e');
+      return false;
+    } on FormatException catch (e) {
+      _print('Invalid URL format for $urlString (http package): $e');
+      return false;
+    } catch (e) {
+      _print('Unexpected error checking URL $urlString (http package): $e');
+      return false;
+    }
+  }
+
+  Future<bool> isImageValid({imageFile, url}) async {
+    if (url.isEmpty || MemoRegExp.extractUrls(url).isEmpty || url.length > 256) return false;
+
+    Completer<bool> completer = Completer<bool>();
+    final Image image = imageFile != null ? Image.file(imageFile) : Image.network(url);
+    // print("URL: ${url} isImageValidCHECK height ${image.height} width ${image.width}");
+    final ImageStream stream = image.image.resolve(const ImageConfiguration());
+    // print("URL: ${url} isImageValidRESOLVE height ${image.height} width ${image.width}");
+
+    ImageStreamListener? listener;
+    listener = ImageStreamListener(
+      (ImageInfo image, bool synchronousCall) {
+        // The image loaded successfully
+        if (!completer.isCompleted) {
+          // print("isImageValid height info ${image.image.height} width info ${image.image.width}");
+          if (image.image.height == 81 && image.image.width == 161) {
+            //THE STANDARD ERROR IMGURL
+            // print("INVALID IMAGE FOUND URL: ${url}");
+            completer.complete(false);
+          } else {
+            // print("VALID IMAGE FOUND URL: ${url}");
+            completer.complete(true);
+          }
+        }
+        stream.removeListener(listener!);
+      },
+      onError: (Object exception, StackTrace? stackTrace) {
+        // An error occurred during image loading
+        if (!completer.isCompleted) {
+          // print("ERROR isImageValid");
+          completer.complete(false);
+        }
+        stream.removeListener(listener!);
+      },
+    );
+
+    stream.addListener(listener);
+    return completer.future;
+  }
+
+  void _print(String s) {
+    if (kDebugMode) print(s);
+  }
+}
+
+final imageValidationProvider = FutureProvider.family<bool, String>((ref, imageUrl) async {
+  try {
+    // You could add actual image validation logic here
+    // For example, check if the image exists or is accessible
+    // This is just a placeholder - implement your actual validation logic
+    return await MemoDataChecker().isImageValid(url: imageUrl);
+  } catch (e) {
+    return false;
+  }
+});
+
+==== END: lib/memo_data_checker.dart ====
+
+================================================================
+==== FILE [118/340]: lib/memo/firebase/admin_dashboard.dart (5295 bytes)
+================================================================
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+// Import your admin panel pages
+import 'package:mahakka/memo/firebase/post_admin.dart';
+import 'package:mahakka/memo/firebase/tag_admin.dart';
+import 'package:mahakka/memo/firebase/topic_admin.dart';
+import 'package:mahakka/memo/firebase/user_admin.dart';
+
+import '../../firebase_options.dart';
+import 'creator_admin.dart'; // Adjust path
+
+// You can keep your main.dart separate or merge this into it.
+// For this example, I'll assume your main.dart will launch MainAdminDashboard.
+
+class MainAdminDashboard extends StatefulWidget {
+  const MainAdminDashboard({super.key});
+
+  @override
+  State<MainAdminDashboard> createState() => _MainAdminDashboardState();
+}
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  runApp(
+    // Add ProviderScope here
+    const ProviderScope(child: AdminApp()),
+  );
+}
+
+class AdminApp extends StatelessWidget {
+  const AdminApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'App Admin Dashboard',
+      theme: ThemeData(
+        primarySwatch: Colors.indigo, // Or your preferred admin theme color
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSwatch(primarySwatch: Colors.indigo).copyWith(
+          secondary: Colors.pinkAccent,
+          onPrimary: Colors.redAccent, // Good for text/icons on primary color AppBar
+        ),
+        cardTheme: CardThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), elevation: 1.5),
+        tabBarTheme: TabBarThemeData(
+          // Optional: Centralized TabBar styling
+          labelColor: Colors.amber,
+          unselectedLabelColor: Colors.greenAccent,
+          indicatorColor: Colors.orange,
+          // indicator: UnderlineTabIndicator( // More customization
+          // borderSide: BorderSide(color: Colors.white, width: 2.0),
+          // ),
+        ),
+      ),
+      home: const MainAdminDashboard(), // Launch the main dashboard
+    );
+  }
+}
+
+// Define the callback type
+typedef CountCallback = void Function(int count);
+
+class _MainAdminDashboardState extends State<MainAdminDashboard> with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  int _currentCount = 0; // State variable to hold the count
+  String _currentSectionName = 'Users'; // Default section name
+
+  // Method to update the count and trigger a rebuild
+  void _updateCount(int count) {
+    if (mounted) {
+      // Ensure the widget is still in the tree
+      setState(() {
+        _currentCount = count;
+      });
+    }
+  }
+
+  void _updateSectionName(int index) {
+    if (mounted) {
+      setState(() {
+        _currentSectionName = _adminTabs[index].text ?? 'Items';
+      });
+    }
+  }
+
+  final List<Tab> _adminTabs = const <Tab>[
+    Tab(icon: Icon(Icons.account_circle_outlined), text: 'Users'),
+    Tab(icon: Icon(Icons.people_alt_outlined), text: 'Creators'),
+    Tab(icon: Icon(Icons.topic_outlined), text: 'Topics'),
+    Tab(icon: Icon(Icons.article_outlined), text: 'Posts'),
+    Tab(icon: Icon(Icons.sell_outlined), text: 'Tags'),
+  ];
+
+  late final List<Widget> _adminTabViews; // Declare here
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Initialize _adminTabViews here, passing the callback
+    _adminTabViews = <Widget>[
+      AdminUsersListPage(onCountChanged: _updateCount),
+      AdminCreatorsListPage(onCountChanged: _updateCount),
+      AdminTopicsListPage(onCountChanged: _updateCount),
+      AdminPostsListPage(onCountChanged: _updateCount),
+      AdminTagsListPage(onCountChanged: _updateCount),
+    ];
+
+    _tabController = TabController(length: _adminTabs.length, vsync: this);
+    _tabController.addListener(() {
+      if (_tabController.indexIsChanging) {
+        // When tab changes, reset count visually or wait for new page to report
+        _updateSectionName(_tabController.index);
+        // _updateCount(0); // Optional: Reset count immediately on tab change
+        // The new page's StreamBuilder will soon report its count
+      } else {
+        // This handles the initial load and when a tab is settled on
+        _updateSectionName(_tabController.index);
+      }
+    });
+    // Initial name update
+    _updateSectionName(_tabController.index);
+  }
+
+  @override
+  void dispose() {
+    _tabController.removeListener(() {}); // Clean up listener
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Construct the title dynamically
+    String appBarTitle = 'Admin - $_currentSectionName ($_currentCount)';
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(appBarTitle), // Dynamic title
+        bottom: TabBar(
+          controller: _tabController,
+          tabs: _adminTabs,
+          isScrollable: false,
+          indicatorColor: Theme.of(context).colorScheme.onPrimary,
+          labelColor: Theme.of(context).colorScheme.onPrimary,
+          unselectedLabelColor: Theme.of(context).colorScheme.onPrimary.withOpacity(0.7),
+        ),
+      ),
+      body: TabBarView(controller: _tabController, children: _adminTabViews),
+    );
+  }
+}
+
+==== END: lib/memo/firebase/admin_dashboard.dart ====
+
+================================================================
+==== FILE [119/340]: lib/memo/firebase/creator_admin.dart (8142 bytes)
+================================================================
+import 'package:flutter/material.dart';
+// Make sure this path is correct for your project
+import 'package:mahakka/memo/firebase/creator_service.dart'; // Your CreatorService path
+import 'package:mahakka/memo/model/memo_model_creator.dart';
+
+// Callback type definition (can be defined in one place and imported if preferred)
+typedef CountChangedCallback = void Function(int count);
+
+class AdminCreatorsListPage extends StatefulWidget {
+  final CountChangedCallback onCountChanged; // Callback property
+
+  const AdminCreatorsListPage({
+    super.key,
+    required this.onCountChanged, // Make callback required
+  });
+
+  @override
+  State<AdminCreatorsListPage> createState() => _AdminCreatorsListPageState();
+}
+
+class _AdminCreatorsListPageState extends State<AdminCreatorsListPage> {
+  // Use your actual CreatorService
+  final CreatorService _creatorService = CreatorService();
+
+  Future<void> _deleteCreator(BuildContext context, String creatorId, String? creatorName) async {
+    final confirmDelete = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('Confirm Delete'),
+          content: Text('Are you sure you want to delete creator "${creatorName ?? 'N/A'}" (ID: $creatorId)? This action cannot be undone.'),
+          actions: <Widget>[
+            TextButton(child: const Text('Cancel'), onPressed: () => Navigator.of(dialogContext).pop(false)),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              child: const Text('Delete'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmDelete == true) {
+      try {
+        await _creatorService.deleteCreator(creatorId);
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Creator $creatorId deleted successfully'), backgroundColor: Colors.green));
+        }
+        // The StreamBuilder will automatically rebuild and show the updated list
+      } catch (e) {
+        print("Error deleting creator: $e");
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Failed to delete creator $creatorId: $e'), backgroundColor: Colors.red));
+        }
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // AppBar is now in MainAdminDashboard
+    return StreamBuilder<List<MemoModelCreator>>(
+      stream: _creatorService.getAllCreatorsStream(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          // Optionally report 0 or a loading state, or wait for data
+          // widget.onCountChanged(0); // Or handle more gracefully
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          widget.onCountChanged(0); // Report 0 on error
+          print("Error in StreamBuilder (Creators): ${snapshot.error}");
+          return Center(child: Text('Error loading creators: ${snapshot.error}'));
+        }
+        if (!snapshot.hasData || snapshot.data!.isEmpty) {
+          widget.onCountChanged(0); // Report 0 if no data or empty
+          return const Center(child: Text('No creators found.'));
+        }
+
+        final List<MemoModelCreator> creators = snapshot.data!;
+        // Call the callback with the current count
+        // Use WidgetsBinding.instance.addPostFrameCallback to ensure it's called after the build phase
+        // if you encounter setState issues during build. For simple count updates, this direct call is often fine.
+
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            // Check if the widget is still mounted before calling callback
+            widget.onCountChanged(creators.length);
+          }
+        });
+
+        return ListView.builder(
+          itemCount: creators.length,
+          itemBuilder: (context, index) {
+            final creator = creators[index];
+            return Card(
+              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              elevation: 2,
+              child: Padding(
+                padding: const EdgeInsets.all(12.0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Creator Avatar (Optional)
+                    if (creator.profileImageAvatar.toString().isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 12.0),
+                        child: CircleAvatar(
+                          radius: 30,
+                          backgroundImage: NetworkImage(creator.profileImageAvatar.toString()),
+                          onBackgroundImageError: (e, s) {
+                            print("Error loading avatar for ${creator.id}: $e");
+                            return; // The CircleAvatar will show its child (Icon)
+                          },
+                          child: Icon(Icons.person, size: 30), // Fallback
+                        ),
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.only(right: 12.0),
+                        child: CircleAvatar(radius: 30, child: Icon(Icons.person, size: 30)),
+                      ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text("${index + 1}. ${creator.name}", style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 4),
+                          Text('ID: ${creator.id}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                          const SizedBox(height: 6),
+                          _buildPropertyRow('Profile:', creator.profileText, maxLines: 2),
+                          _buildPropertyRow('Followers:', creator.followerCount.toString()),
+                          _buildPropertyRow('Actions:', creator.actions.toString()),
+                          _buildPropertyRow('Created:', _formatDateSafe(creator.created)),
+                          _buildPropertyRow('Last Action:', _formatDateSafe(creator.lastActionDate)),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.delete, color: Colors.red[700]),
+                      tooltip: 'Delete Creator',
+                      onPressed: () => _deleteCreator(context, creator.id, creator.name),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildPropertyRow(String label, String? value, {int? maxLines}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2.0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              value ?? 'N/A',
+              maxLines: maxLines,
+              overflow: maxLines != null ? TextOverflow.ellipsis : null,
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatDateSafe(String? dateString) {
+    if (dateString == null || dateString.isEmpty) return "N/A";
+    try {
+      final dateTime = DateTime.parse(dateString);
+      // You can use the intl package for more robust and localized date formatting
+      return "${dateTime.year}-${dateTime.month.toString().padLeft(2, '0')}-${dateTime.day.toString().padLeft(2, '0')} ${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}";
+    } catch (e) {
+      return dateString; // Return original if parsing fails
+    }
+  }
+}
+
+==== END: lib/memo/firebase/creator_admin.dart ====
+
+================================================================
+==== FILE [120/340]: lib/memo/firebase/creator_service.dart (3499 bytes)
+================================================================
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/config.dart';
+import 'package:mahakka/memo/model/memo_model_creator.dart'; // Your model path
+
+class CreatorService {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  static const String _creatorsCollection = FirestoreCollections.creator; // Using a new collection name or path for safety
+
+  Future<void> saveCreator(MemoModelCreator creator) async {
+    try {
+      // MemoModelCreator c = creator.copyWith(id: creator.id, name: creator.name);
+      final DocumentReference docRef = _firestore.collection(_creatorsCollection).doc(creator.id);
+      final Map<String, dynamic> creatorJson = creator.toJson(); // Still works
+      await docRef.set(creatorJson, SetOptions(merge: true));
+      print("Creator ${creator.id} saved successfully to Firestore.");
+    } catch (e) {
+      print("Error saving creator ${creator.id} to Firestore: $e");
+      rethrow;
+    }
+  }
+
+  Future<void> deleteCreator(String creatorId) async {
+    try {
+      await _firestore.collection(_creatorsCollection).doc(creatorId).delete();
+      print("Creator ${creatorId} deleted successfully from Firestore.");
+    } catch (e) {
+      print("Error deleting creator ${creatorId} from Firestore: $e");
+      rethrow; // Or handle more gracefully depending on your app's needs
+    }
+  }
+
+  Stream<MemoModelCreator?> getCreatorStream(String creatorId) {
+    try {
+      final DocumentReference docRef = _firestore.collection(_creatorsCollection).doc(creatorId);
+
+      return docRef
+          .snapshots()
+          .map((snapshot) {
+            if (snapshot.exists && snapshot.data() != null) {
+              return MemoModelCreator.fromJson(snapshot.data()! as Map<String, dynamic>); // Still works
+            } else {
+              print("Creator with ID $creatorId not found in Firestore stream.");
+              return null;
+            }
+          })
+          .handleError((error) {
+            print("Error in creator stream for $creatorId: $error");
+            return null;
+          });
+    } catch (e) {
+      print("Error getting creator stream for $creatorId: $e");
+      return Stream.value(null);
+    }
+  }
+
+  Stream<List<MemoModelCreator>> getAllCreatorsStream() {
+    try {
+      final CollectionReference colRef = _firestore.collection(_creatorsCollection);
+
+      return colRef
+          .snapshots()
+          .map((querySnapshot) {
+            return querySnapshot.docs.map((doc) {
+              return MemoModelCreator.fromJson(doc.data()! as Map<String, dynamic>);
+            }).toList();
+          })
+          .handleError((error) {
+            print("Error in all creators stream: $error");
+            return [];
+          });
+    } catch (e) {
+      print("Error getting all creators stream: $e");
+      return Stream.value([]);
+    }
+  }
+
+  Future<MemoModelCreator?> getCreatorOnce(String creatorId) async {
+    try {
+      final DocumentReference docRef = _firestore.collection(_creatorsCollection).doc(creatorId);
+      final DocumentSnapshot snapshot = await docRef.get();
+
+      if (snapshot.exists && snapshot.data() != null) {
+        return MemoModelCreator.fromJson(snapshot.data()! as Map<String, dynamic>);
+      } else {
+        return null;
+      }
+    } catch (e) {
+      print("Error fetching creator $creatorId once: $e");
+      return null;
+    }
+  }
+}
+
+final creatorServiceProvider = Provider((ref) => CreatorService());
+
+==== END: lib/memo/firebase/creator_service.dart ====
+
+================================================================
+==== FILE [121/340]: lib/memo/firebase/post_admin.dart (8724 bytes)
+================================================================
+import 'package:flutter/material.dart';
+import 'package:mahakka/memo/firebase/post_service_feed.dart';
+import 'package:mahakka/memo/model/memo_model_post.dart';
+
+// Callback type definition
+typedef CountChangedCallback = void Function(int count);
+
+class AdminPostsListPage extends StatefulWidget {
+  final CountChangedCallback onCountChanged;
+
+  const AdminPostsListPage({super.key, required this.onCountChanged});
+
+  @override
+  State<AdminPostsListPage> createState() => _AdminPostsListPageState();
+}
+
+class _AdminPostsListPageState extends State<AdminPostsListPage> {
+  final PostServiceFeed _postService = PostServiceFeed();
+  final int _postsPerPage = 20; // Number of posts to fetch per page
+
+  // State variables for pagination
+  List<MemoModelPost> _posts = [];
+  bool _isLoading = false;
+  bool _hasMorePosts = true;
+  String? _lastPostId;
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchNextPage(); // Initial fetch
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    // Check if the user is at the end of the list and more posts are available
+    if (_scrollController.position.pixels == _scrollController.position.maxScrollExtent && !_isLoading && _hasMorePosts) {
+      _fetchNextPage();
+    }
+  }
+
+  Future<void> _fetchNextPage() async {
+    if (_isLoading) return; // Prevent multiple concurrent fetches
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      // Use the paginated method from your PostService
+      final newPosts = await _postService.getPostsPaginated(limit: _postsPerPage, postId: _lastPostId);
+
+      // Check if we reached the end of the collection
+      _hasMorePosts = newPosts.length == _postsPerPage;
+
+      if (newPosts.isNotEmpty) {
+        // Update the last document for the next page
+        _lastPostId = newPosts.last.id;
+
+        setState(() {
+          _posts.addAll(newPosts);
+          widget.onCountChanged(_posts.length); // Update the total count
+        });
+      } else {
+        setState(() {
+          _hasMorePosts = false;
+        });
+      }
+    } catch (e) {
+      print("Error fetching posts page: $e");
+      // Handle error gracefully, perhaps show a snackbar
+      setState(() {
+        _hasMorePosts = false;
+      });
+    } finally {
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _deletePost(BuildContext context, String postId, String? postTextSnippet) async {
+    final confirmDelete = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('Confirm Delete'),
+          content: Text(
+            'Are you sure you want to delete post ID "$postId"${postTextSnippet != null ? ' starting with "$postTextSnippet..."' : ''}? This action cannot be undone.',
+          ),
+          actions: <Widget>[
+            TextButton(child: const Text('Cancel'), onPressed: () => Navigator.of(dialogContext).pop(false)),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              child: const Text('Delete'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
+          ],
+        );
+      },
+    );
+    //
+    // if (confirmDelete == true) {
+    //   try {
+    //     await _postService.deletePost(postId);
+    //     // Remove the post from the local list to update the UI
+    //     setState(() {
+    //       _posts.removeWhere((post) => post.id == postId);
+    //       widget.onCountChanged(_posts.length); // Update the total count
+    //     });
+    //     if (mounted) {
+    //       ScaffoldMessenger.of(
+    //         context,
+    //       ).showSnackBar(SnackBar(content: Text('Post "$postId" deleted successfully'), backgroundColor: Colors.green));
+    //     }
+    //   } catch (e) {
+    //     print("Error deleting post: $e");
+    //     if (mounted) {
+    //       ScaffoldMessenger.of(
+    //         context,
+    //       ).showSnackBar(SnackBar(content: Text('Failed to delete post "$postId": $e'), backgroundColor: Colors.red));
+    //     }
+    //   }
+    // }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_posts.isEmpty && _isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_posts.isEmpty && !_isLoading && !_hasMorePosts) {
+      return const Center(child: Text('No posts found.'));
+    }
+
+    return ListView.builder(
+      controller: _scrollController,
+      itemCount: _posts.length + (_isLoading ? 1 : 0), // Add 1 for the loading indicator
+      itemBuilder: (context, index) {
+        if (index < _posts.length) {
+          final post = _posts[index];
+          final postTextSnippet = post.text != null && post.text!.length > 20 ? "${post.text!.substring(0, 20)}..." : post.text;
+
+          return Card(
+            margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            elevation: 2,
+            child: Padding(
+              padding: const EdgeInsets.all(12.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Post ID: ${post.id}',
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.delete, color: Colors.red[700]),
+                        tooltip: 'Delete Post',
+                        onPressed: () => _deletePost(context, post.id!, postTextSnippet),
+                      ),
+                    ],
+                  ),
+                  const Divider(),
+                  _buildPropertyRow('Text:', post.text, maxLines: 3),
+                  _buildPropertyRow('Creator ID:', post.creatorId),
+                  _buildPropertyRow('Topic ID:', post.topicId),
+                  _buildPropertyRow('Imgur URL:', post.imgurUrl, isUrl: true),
+                  _buildPropertyRow('YouTube ID:', post.youtubeId),
+                  _buildPropertyRow('Popularity Score:', post.popularityScore.toString()),
+                  _buildPropertyRow('Like Counter:', post.likeCounter?.toString()),
+                  _buildPropertyRow('Reply Counter:', post.replyCounter?.toString()),
+                  _buildPropertyRow('Created:', post.created),
+                  _buildPropertyRow('Created DateTime:', _formatDateTimeSafe(post.createdDateTime)),
+                  _buildPropertyRow('Tag IDs:', post.tagIds.join(', ')),
+                ],
+              ),
+            ),
+          );
+        } else {
+          // This is the loading indicator at the bottom
+          return const Padding(
+            padding: EdgeInsets.all(16.0),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+      },
+    );
+  }
+
+  Widget _buildPropertyRow(String label, String? value, {int? maxLines, bool isUrl = false}) {
+    if (value == null || value.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3.0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Colors.black87),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: maxLines,
+              overflow: maxLines != null ? TextOverflow.ellipsis : null,
+              style: TextStyle(fontSize: 13, color: isUrl ? Colors.blue : Colors.black87),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatDateTimeSafe(DateTime? dateTime) {
+    if (dateTime == null) return "N/A";
+    try {
+      final localDateTime = dateTime.toLocal();
+      return "${localDateTime.year}-${localDateTime.month.toString().padLeft(2, '0')}-${localDateTime.day.toString().padLeft(2, '0')} "
+          "${localDateTime.hour.toString().padLeft(2, '0')}:${localDateTime.minute.toString().padLeft(2, '0')}:${localDateTime.second.toString().padLeft(2, '0')}";
+    } catch (e) {
+      print("Error parsing DateTime: $dateTime, Error: $e");
+      return "Invalid Date";
+    }
+  }
+}
+
+==== END: lib/memo/firebase/post_admin.dart ====
+
+================================================================
+==== FILE [122/340]: lib/memo/firebase/post_scraper_firebase_service.dart (15568 bytes)
+================================================================
+import 'dart:async';
+import 'dart:collection';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+import 'package:mahakka/memo/model/memo_model_post.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
+
+import '../../config.dart';
+
+class PostScraperFirebaseService {
+  static const String orderByField = "createdDateTime";
+  static const bool descendingOrder = true;
+  final FirebaseFirestore _firestore;
+  final String _collectionName;
+  static const String _metadataCollection = '${FirestoreCollections.posts}_metadata';
+  static const int _maxIdsPerDocument = 10000;
+  static final _metadataCache = <String, Set<String>>{}; // document_id -> post_ids
+
+  static final _persistedPostIds = Queue<String>();
+  static const int _maxCacheSize = 100000;
+
+  // Batch processing variables
+  static final _batchQueue = Queue<MemoModelPost>();
+  static Timer? _batchTimer;
+  static const int _maxBatchSize = 500;
+  static const Duration _batchTimeout = Duration(minutes: 3);
+  static Function(bool success, int processedCount, List<String>? failedPostIds)? _currentOnFinishCallback;
+
+  PostScraperFirebaseService({FirebaseFirestore? firestore, String collectionName = FirestoreCollections.posts})
+    : _firestore = firestore ?? FirebaseFirestore.instance,
+      _collectionName = collectionName;
+
+  Future<void> initializePostMetadata() async {
+    try {
+      _print("🔄 Checking if post metadata needs initialization...");
+      final existingMetadata = await _firestore.collection(_metadataCollection).limit(1).get();
+
+      if (existingMetadata.docs.isNotEmpty) {
+        _print("📊 Metadata documents already exist, loading into cache...");
+        await _loadAllMetadataIntoCache();
+        return;
+      }
+
+      _print("🔄 No metadata documents found, initializing from existing posts...");
+      _metadataCache.clear();
+      final allPostIds = await _getAllExistingPostIds();
+
+      if (allPostIds.isEmpty) {
+        _print("No existing posts found for metadata initialization");
+        return;
+      }
+
+      // Distribute post IDs across metadata documents
+      await _distributePostIdsToMetadataDocs(allPostIds);
+      _print("✅ Post metadata initialized with ${allPostIds.length} post IDs across ${_metadataCache.length} documents");
+    } catch (e) {
+      _print("❌ Error initializing post metadata: $e", e: e);
+      rethrow;
+    }
+  }
+
+  /// Loads all existing metadata documents into cache
+  Future<void> _loadAllMetadataIntoCache() async {
+    try {
+      final metadataDocs = await _firestore.collection(_metadataCollection).get();
+
+      for (final doc in metadataDocs.docs) {
+        final data = doc.data();
+        final postIds = Set<String>.from(data['post_ids'] ?? []);
+        _metadataCache[doc.id] = postIds;
+      }
+
+      final totalIds = _metadataCache.values.fold<int>(0, (sum, ids) => sum + ids.length);
+      _print("📊 Loaded ${_metadataCache.length} metadata documents with $totalIds post IDs into cache");
+    } catch (e) {
+      _print("❌ Error loading metadata into cache: $e", e: e);
+      throw e;
+    }
+  }
+
+  /// Fetches all existing post IDs from the posts collection
+  Future<Set<String>> _getAllExistingPostIds() async {
+    final postIds = <String>{};
+
+    try {
+      final querySnapshot = await _firestore.collection(_collectionName).get();
+
+      for (final doc in querySnapshot.docs) {
+        postIds.add(doc.id);
+      }
+
+      _print("📊 Found ${postIds.length} existing post IDs");
+      return postIds;
+    } catch (e) {
+      _print("❌ Error fetching existing post IDs: $e", e: e);
+      return postIds;
+    }
+  }
+
+  /// Distributes post IDs across multiple metadata documents
+  Future<void> _distributePostIdsToMetadataDocs(Set<String> postIds) async {
+    final postIdList = postIds.toList();
+    final totalDocuments = (postIdList.length / _maxIdsPerDocument).ceil();
+
+    for (int i = 0; i < totalDocuments; i++) {
+      final startIndex = i * _maxIdsPerDocument;
+      final endIndex = (i + 1) * _maxIdsPerDocument;
+      final chunkIds = postIdList.sublist(startIndex, endIndex < postIdList.length ? endIndex : postIdList.length);
+
+      final docId = 'metadata_${i + 1}';
+      await _updateMetadataDocument(docId, chunkIds.toSet(), []);
+
+      // Cache the document
+      _metadataCache[docId] = chunkIds.toSet();
+    }
+  }
+
+  /// Enhanced duplicate check that uses metadata documents
+  bool isPostAlreadyOnFirebase(String postId) {
+    for (final ids in _metadataCache.values) {
+      if (ids.contains(postId)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /// Checks if post ID exists in any metadata document (including uncached ones)
+  // Future<bool> _checkPostIdInMetadataDocuments(String postId) async {
+  //   try {
+  //     final metadataDocs = await _firestore.collection(_metadataCollection).get();
+  //
+  //     for (final doc in metadataDocs.docs) {
+  //       final data = doc.data();
+  //       final postIds = List<String>.from(data['post_ids'] ?? []);
+  //
+  //       // Cache this document for future checks
+  //       _metadataCache[doc.id] = postIds.toSet();
+  //
+  //       if (postIds.contains(postId)) {
+  //         return true;
+  //       }
+  //     }
+  //     return false;
+  //   } catch (e) {
+  //     _print("❌ Error checking post ID in metadata documents: $e");
+  //     return false; // Assume not duplicate on error
+  //   }
+  // }
+
+  /// Updates metadata documents with new post IDs
+  Future<void> _updateMetadataWithNewPosts(List<String> newPostIds) async {
+    if (newPostIds.isEmpty) return;
+
+    try {
+      // Get current metadata documents
+      final metadataDocs = await _firestore.collection(_metadataCollection).orderBy('document_number').get();
+
+      if (metadataDocs.docs.isEmpty) {
+        // Create first metadata document
+        await _createNewMetadataDocument(1, newPostIds.toSet());
+        return;
+      }
+
+      // Try to add to existing documents first
+      var remainingIds = newPostIds.toSet();
+
+      for (final doc in metadataDocs.docs) {
+        if (remainingIds.isEmpty) break;
+
+        final data = doc.data();
+        final existingIds = Set<String>.from(data['post_ids'] ?? []);
+        final currentSize = existingIds.length;
+        final availableSpace = _maxIdsPerDocument - currentSize;
+
+        if (availableSpace > 0) {
+          final idsToAdd = remainingIds.take(availableSpace).toSet();
+          await _updateMetadataDocument(doc.id, idsToAdd, []);
+
+          // Update cache
+          _metadataCache[doc.id] = {...existingIds, ...idsToAdd};
+          remainingIds.removeAll(idsToAdd);
+        }
+      }
+
+      // Create new documents for remaining IDs
+      if (remainingIds.isNotEmpty) {
+        final lastDocNumber = metadataDocs.docs.isNotEmpty ? (metadataDocs.docs.last.data()['document_number'] as int? ?? 0) : 0;
+        await _createNewMetadataDocument(lastDocNumber + 1, remainingIds);
+      }
+    } catch (e) {
+      _print("❌ Error updating metadata with new posts: $e", e: e);
+    }
+  }
+
+  /// Creates a new metadata document
+  Future<void> _createNewMetadataDocument(int documentNumber, Set<String> postIds) async {
+    final docId = 'metadata_$documentNumber';
+
+    await _firestore.collection(_metadataCollection).doc(docId).set({
+      'post_ids': postIds.toList(),
+      'document_number': documentNumber,
+      'count': postIds.length,
+      'last_updated': FieldValue.serverTimestamp(),
+    });
+
+    // Cache the new document
+    _metadataCache[docId] = postIds;
+    _print("📄 Created new metadata document $docId with ${postIds.length} post IDs");
+  }
+
+  /// Updates a metadata document with new IDs and optionally removes IDs
+  Future<void> _updateMetadataDocument(String docId, Set<String> idsToAdd, List<String> idsToRemove) async {
+    final docRef = _firestore.collection(_metadataCollection).doc(docId);
+
+    await _firestore.runTransaction((transaction) async {
+      final docSnapshot = await transaction.get(docRef);
+
+      if (!docSnapshot.exists) {
+        // Create new document
+        transaction.set(docRef, {
+          'post_ids': idsToAdd.toList(),
+          'document_number': _extractDocumentNumber(docId),
+          'count': idsToAdd.length,
+          'last_updated': FieldValue.serverTimestamp(),
+        });
+        return;
+      }
+
+      final data = docSnapshot.data()!;
+      final existingIds = Set<String>.from(data['post_ids'] ?? []);
+
+      // Apply changes
+      existingIds.addAll(idsToAdd);
+      existingIds.removeAll(idsToRemove);
+
+      transaction.update(docRef, {'post_ids': existingIds.toList(), 'count': existingIds.length, 'last_updated': FieldValue.serverTimestamp()});
+    });
+  }
+
+  int _extractDocumentNumber(String docId) {
+    final match = RegExp(r'metadata_(\d+)').firstMatch(docId);
+    return match != null ? int.parse(match.group(1)!) : 1;
+  }
+
+  /// Clears the metadata cache (call this in onDispose)
+  static void clearMetadataCache() {
+    _metadataCache.clear();
+    print("🧹 Metadata cache cleared");
+  }
+
+  /// Gets metadata cache statisticsl
+  static Map<String, dynamic> getMetadataCacheStats() {
+    final totalIds = _metadataCache.values.fold<int>(0, (sum, ids) => sum + ids.length);
+    return {'cached_documents': _metadataCache.length, 'total_cached_ids': totalIds};
+  }
+
+  // Check if post is already persisted and add to cache if saving
+  static bool _wasPostPersistedInThisScrapingRun(String postId) {
+    return _persistedPostIds.contains(postId);
+  }
+
+  // Add post ID to cache with FIFO eviction
+  static void _addToPersistedCache(String postId) {
+    if (_persistedPostIds.length >= _maxCacheSize) {
+      // Remove oldest item (FIFO)
+      _persistedPostIds.removeFirst();
+    }
+    _persistedPostIds.add(postId);
+  }
+
+  void forceProcessBatch() {
+    if (_batchQueue.isEmpty) {
+      _print("Batch queue is empty, nothing to process");
+      _executeCallbackIfNeeded(true, 0, null);
+      return;
+    }
+
+    _print("🔄 Manually forcing batch processing with ${_batchQueue.length} posts...");
+    _processBatch();
+  }
+
+  /// Saves posts using batching with timeout and duplicate prevention
+  /// [onFinish] callback receives (success, processedCount, failedPostIds)
+  void savePostsBatch(List<MemoModelPost> posts, {Function(bool success, int processedCount, List<String>? failedPostIds)? onFinish}) {
+    if (_currentOnFinishCallback == null && onFinish != null) {
+      _currentOnFinishCallback = onFinish;
+    }
+
+    final newPosts = _filterDuplicates(posts);
+
+    if (newPosts.isEmpty) {
+      _print("All posts in the batch are duplicates, skipping...");
+      _executeCallbackIfNeeded(true, 0, null);
+      return;
+    }
+
+    _addToBatchQueue(newPosts);
+    _startOrResetTimer();
+
+    if (_batchQueue.length >= _maxBatchSize) {
+      _processBatch();
+    }
+  }
+
+  /// Filters out duplicates from both memory cache and Firebase persistence
+  List<MemoModelPost> _filterDuplicates(List<MemoModelPost> posts) {
+    final uniquePosts = <MemoModelPost>[];
+    final duplicateIds = <String>[];
+
+    for (final post in posts) {
+      if (post.id == null) {
+        _print("Post has null ID, skipping");
+        continue;
+      }
+
+      if (_batchQueue.any((p) => p.id == post.id)) {
+        duplicateIds.add(post.id!);
+        continue;
+      }
+
+      if (_wasPostPersistedInThisScrapingRun(post.id!)) {
+        duplicateIds.add(post.id!);
+        continue;
+      }
+
+      if (isPostAlreadyOnFirebase(post.id!)) {
+        duplicateIds.add(post.id!);
+        continue;
+      }
+
+      uniquePosts.add(post);
+    }
+
+    if (duplicateIds.isNotEmpty) {
+      if (kDebugMode) _print("Filtered out ${duplicateIds.length} duplicates: ${duplicateIds.join(', ')}");
+    }
+
+    return uniquePosts;
+  }
+
+  void _addToBatchQueue(List<MemoModelPost> posts) {
+    for (final post in posts) {
+      _batchQueue.add(post);
+    }
+    _print("Added ${posts.length} posts to batch queue. Queue size: ${_batchQueue.length}");
+  }
+
+  void _startOrResetTimer() {
+    _cancelTimer();
+
+    _batchTimer = Timer(_batchTimeout, () {
+      _print("Batch timeout reached after ${_batchTimeout.inMinutes} minutes");
+      if (_batchQueue.isNotEmpty) {
+        _processBatch();
+      } else {
+        _executeCallbackIfNeeded(true, 0, null);
+      }
+    });
+
+    // _print("Batch timer started/reset (${_batchTimeout.inMinutes} minutes)");
+  }
+
+  void _cancelTimer() {
+    _batchTimer?.cancel();
+    _batchTimer = null;
+  }
+
+  Future<void> _processBatch() async {
+    if (_batchQueue.isEmpty) {
+      _print("Batch queue is empty, nothing to process");
+      _executeCallbackIfNeeded(true, 0, null);
+      return;
+    }
+
+    _cancelTimer();
+
+    final postsToProcess = _batchQueue.toList();
+    _batchQueue.clear();
+
+    _print("Processing batch of ${postsToProcess.length} posts...");
+
+    try {
+      final batch = _firestore.batch();
+      final failedPostIds = <String>[];
+      int successfulSaves = 0;
+      final successfulPostIds = <String>[];
+
+      for (final post in postsToProcess) {
+        if (post.id == null) {
+          _print("Skipping post with null ID");
+          failedPostIds.add('null_id_${postsToProcess.indexOf(post)}');
+          continue;
+        }
+
+        try {
+          final docRef = _firestore.collection(_collectionName).doc(post.id);
+          batch.set(docRef, post.toJson(), SetOptions(merge: true));
+          successfulSaves++;
+          successfulPostIds.add(post.id!);
+        } catch (e) {
+          _print("Error adding post ${post.id} to batch: $e", e: e);
+          failedPostIds.add(post.id!);
+        }
+      }
+
+      if (successfulSaves > 0) {
+        await batch.commit();
+        _print("✅ Batch commit successful! Saved $successfulSaves posts in 1 write operation");
+
+        // Add successful posts to persistence cache
+        for (final post in postsToProcess) {
+          if (post.id != null && !failedPostIds.contains(post.id)) {
+            _addToPersistedCache(post.id!);
+          }
+        }
+        // ✅ NEW: Update metadata documents with successful post IDs
+        await _updateMetadataWithNewPosts(successfulPostIds);
+      } else {
+        _print("❌ No posts were successfully added to the batch");
+      }
+
+      _executeCallbackIfNeeded(true, successfulSaves, failedPostIds.isNotEmpty ? failedPostIds : null);
+    } catch (e) {
+      _print("❌ Batch commit failed: $e", e: e);
+
+      _executeCallbackIfNeeded(false, 0, postsToProcess.where((p) => p.id != null).map((p) => p.id!).toList());
+    }
+  }
+
+  void _executeCallbackIfNeeded(bool success, int processedCount, List<String>? failedPostIds) {
+    if (_currentOnFinishCallback != null) {
+      _currentOnFinishCallback!(success, processedCount, failedPostIds);
+      _currentOnFinishCallback = null;
+    }
+  }
+
+  // Original single save method (for backward compatibility)
+  Future<void> savePost(MemoModelPost post) async {
+    // Check if post is already persisted
+    if (_wasPostPersistedInThisScrapingRun(post.id!)) {
+      _print("Post ${post.id} already persisted, skipping save.");
+      return;
+    }
+
+    try {
+      await _firestore.collection(_collectionName).doc(post.id).set(post.toJson(), SetOptions(merge: true));
+
+      // Add to cache only after successful save
+      _addToPersistedCache(post.id!);
+      _print("${post.id} Post saved successfully. ${post.text}");
+    } catch (e) {
+      _print("Error saving post ${post.id}: $e", e: e);
+      // Don't add to cache if save failed
+    }
+  }
+
+  void _print(String s, {e}) {
+    if (e != null) Sentry.captureException(e);
+    if (kDebugMode) print("PSFS: " + s);
+  }
+}
+
+==== END: lib/memo/firebase/post_scraper_firebase_service.dart ====
+
+================================================================
+==== FILE [123/340]: lib/memo/firebase/post_service_feed.dart (11759 bytes)
+================================================================
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+import 'package:mahakka/memo/model/memo_model_post.dart';
+
+import '../../config.dart';
+
+class PostServiceFeed {
+  static const String orderByField = "createdDateTime";
+  static const bool descendingOrder = true;
+  final FirebaseFirestore _firestore;
+  final String _collectionName;
+  final bool _isDebugMode = kDebugMode; // Add this flag
+
+  PostServiceFeed({FirebaseFirestore? firestore, String collectionName = FirestoreCollections.posts})
+    : _firestore = firestore ?? FirebaseFirestore.instance,
+      _collectionName = collectionName;
+
+  //TODO LIMIT THE TOTAL POSTS THAT CAN BE RETRIEVED IN FREE MODE TO 100
+  // --- PAGINATION METHOD (Primary method for the feed) ---
+  // Future<List<MemoModelPost>> getPostsPaginated({required int limit, String? postId, List<String> mutedCreators = const []}) async {
+  //   if (_isDebugMode) {
+  //     _print('PSF: 🔄📮 PostServiceFeed.getPostsPaginated() called');
+  //     _print('PSF:    📊 Parameters:');
+  //     _print('PSF:    ├── limit: $limit');
+  //     _print('PSF:    ├── postId: $postId');
+  //     _print('PSF:    ├── mutedCreators: ${mutedCreators.length} creators');
+  //     if (mutedCreators.isNotEmpty) {
+  //       _print('PSF:    └── muted IDs: ${mutedCreators.take(5).toList()}${mutedCreators.length > 5 ? '...' : ''}');
+  //     }
+  //   }
+  //
+  //   Query query = _firestore.collection(_collectionName).orderBy(orderByField, descending: descendingOrder);
+  //
+  //   if (_isDebugMode) {
+  //     _print('PSF:    📋 Base query: $_collectionName ordered by $orderByField (descending: $descendingOrder)');
+  //   }
+  //
+  //   var startAfterDoc = postId == null ? null : await _getDocumentSnapshot(postId);
+  //
+  //   if (startAfterDoc != null) {
+  //     if (_isDebugMode) {
+  //       _print('PSF:    🎯 Using pagination cursor for post: $postId');
+  //       _print('PSF:    📍 Cursor orderByField Value: ${startAfterDoc.data()}');
+  //     }
+  //     query = query.startAfterDocument(startAfterDoc);
+  //   } else {
+  //     if (_isDebugMode) _print('PSF:    🏁 No cursor - starting from beginning');
+  //   }
+  //
+  //   var take = mutedCreators.take(10).toList();
+  //   if (take.isNotEmpty) {
+  //     if (_isDebugMode) {
+  //       _print('PSF:    🔇 Applying muted creators filter: ${take.length} creators');
+  //       _print('PSF:    ├── Filtered IDs: $take');
+  //     }
+  //     query = query.where("creatorId", whereNotIn: take);
+  //   } else {
+  //     if (_isDebugMode) _print('PSF:    🔊 No muted creators to filter');
+  //   }
+  //
+  //   if (_isDebugMode) {
+  //     _print('PSF:    🎯 Final query parameters:');
+  //     _print('PSF:    ├── limit: $limit');
+  //     _print('PSF:    ├── hasCursor: ${startAfterDoc != null}');
+  //     _print('PSF:    ├── mutedFilter: ${take.isNotEmpty}');
+  //     _print('PSF:    └── executing Firestore query...');
+  //   }
+  //
+  //   final stopwatch = Stopwatch()..start();
+  //   final querySnapshot = await query.limit(limit).get();
+  //   stopwatch.stop();
+  //
+  //   if (_isDebugMode) {
+  //     _print('PSF:    ✅ Firestore query completed in ${stopwatch.elapsedMilliseconds}ms');
+  //     _print('PSF:    📦 Query result: ${querySnapshot.docs.length} documents');
+  //     _print('PSF:    🏷️ Document IDs: ${querySnapshot.docs.map((doc) => doc.id).toList()}');
+  //   }
+  //
+  //   final posts = querySnapshot.docs.map((doc) {
+  //     return MemoModelPost.fromSnapshot(doc);
+  //   }).toList();
+  //
+  //   if (_isDebugMode) {
+  //     _print('PSF:    🎉 Successfully parsed ${posts.length} posts');
+  //     _print('PSF:    📊 Post details:');
+  //     for (var i = 0; i < posts.length; i++) {
+  //       final post = posts[i];
+  //       _print('PSF:    ├── [$i] ${post.id} by ${post.creatorId}');
+  //       _print('PSF:    │   ├── imageUrl: ${post.imageUrl?.isNotEmpty ?? false}');
+  //       _print('PSF:    │   ├── imgurUrl: ${post.imgurUrl?.isNotEmpty ?? false}');
+  //       _print('PSF:    │   ├── ipfsCid: ${post.ipfsCid?.isNotEmpty ?? false}');
+  //       _print('PSF:    │   └── created: ${post.createdDateTime}');
+  //     }
+  //     _print('PSF:    └── 📮 PostServiceFeed.getPostsPaginated() completed');
+  //   }
+  //
+  //   return posts;
+  // }
+  Future<List<MemoModelPost>> getPostsPaginated({required int limit, String? postId, List<String> mutedCreators = const []}) async {
+    if (_isDebugMode) {
+      _print('PSF: 🔄📮 PostServiceFeed.getPostsPaginated() called');
+      _print('PSF:    📊 Parameters:');
+      _print('PSF:    ├── limit: $limit');
+      _print('PSF:    ├── postId: $postId');
+      _print('PSF:    ├── mutedCreators: ${mutedCreators.length} creators');
+      if (mutedCreators.isNotEmpty) {
+        _print('PSF:    └── muted IDs: ${mutedCreators.take(5).toList()}${mutedCreators.length > 5 ? '...' : ''}');
+      }
+    }
+
+    Query query = _firestore.collection(_collectionName).orderBy(orderByField, descending: descendingOrder);
+
+    if (_isDebugMode) {
+      _print('PSF:    📋 Base query: $_collectionName ordered by $orderByField (descending: $descendingOrder)');
+    }
+
+    // var startAfterDoc = postId == null ? null : await _getDocumentSnapshot(postId);
+    //
+    // if (startAfterDoc != null) {
+    //   if (_isDebugMode) {
+    //     _print('PSF:    🎯 Using pagination cursor for post: $postId');
+    //     _print('PSF:    📍 Cursor orderByField Value: ${startAfterDoc.data()}');
+    //   }
+    //   query = query.startAfterDocument(startAfterDoc);
+    // } else {
+    //   if (_isDebugMode) _print('PSF:    🏁 No cursor - starting from beginning');
+    // }
+
+    // FIX: Validate whereNotIn parameters
+    var take = mutedCreators.take(10).toList();
+    if (take.isNotEmpty) {
+      // Additional validation for whereNotIn
+      if (take.length > 10) {
+        if (_isDebugMode) {
+          _print('PSF:    ⚠️⚠️⚠️ WARNING: whereNotIn clause has ${take.length} items, but Firestore limit is 10');
+          _print('PSF:    ⚠️ Truncating to first 10 items');
+        }
+        take = take.take(10).toList();
+      }
+
+      // Check for empty strings or invalid values
+      final validMutedCreators = take.where((id) => id.isNotEmpty).toList();
+      if (validMutedCreators.length != take.length) {
+        if (_isDebugMode) {
+          _print('PSF:    ⚠️ Filtered out ${take.length - validMutedCreators.length} empty creator IDs');
+        }
+        take = validMutedCreators;
+      }
+
+      if (take.isNotEmpty) {
+        if (_isDebugMode) {
+          _print('PSF:    🔇 Applying muted creators filter: ${take.length} creators');
+          _print('PSF:    ├── Filtered IDs: $take');
+          _print('PSF:    ├── All IDs are non-empty: ${take.every((id) => id.isNotEmpty)}');
+        }
+        query = query.where("creatorId", whereNotIn: take);
+      } else {
+        if (_isDebugMode) _print('PSF:    🔊 No valid muted creators to filter after validation');
+      }
+    } else {
+      if (_isDebugMode) _print('PSF:    🔊 No muted creators to filter');
+    }
+
+    if (_isDebugMode) {
+      _print('PSF:    🎯 Final query parameters:');
+      _print('PSF:    ├── limit: $limit');
+      // _print('PSF:    ├── hasCursor: ${startAfterDoc != null}');
+      _print('PSF:    ├── mutedFilter: ${take.isNotEmpty}');
+      _print('PSF:    ├── mutedFilterCount: ${take.length}');
+      _print('PSF:    └── executing Firestore query...');
+    }
+
+    try {
+      // final stopwatch = Stopwatch()..start();
+      final querySnapshot = await query.limit(limit).get();
+      // stopwatch.stop();
+
+      if (_isDebugMode) {
+        // _print('PSF:    ✅ Firestore query completed in ${stopwatch.elapsedMilliseconds}ms');
+        _print('PSF:    📦 Query result: ${querySnapshot.docs.length} documents');
+        _print('PSF:    🏷️ Document IDs: ${querySnapshot.docs.map((doc) => doc.id).toList()}');
+      }
+
+      final posts = querySnapshot.docs.map((doc) {
+        return MemoModelPost.fromSnapshot(doc);
+      }).toList();
+
+      if (_isDebugMode) {
+        _print('PSF:    🎉 Successfully parsed ${posts.length} posts');
+        // _print('PSF:    📊 Post details:');
+        // for (var i = 0; i < posts.length; i++) {
+        //   final post = posts[i];
+        //   _print('PSF:    ├── [$i] ${post.id} by ${post.creatorId}');
+        //   _print('PSF:    │   ├── imageUrl: ${post.imageUrl?.isNotEmpty ?? false}');
+        //   _print('PSF:    │   ├── imgurUrl: ${post.imgurUrl?.isNotEmpty ?? false}');
+        //   _print('PSF:    │   ├── ipfsCid: ${post.ipfsCid?.isNotEmpty ?? false}');
+        //   _print('PSF:    │   └── created: ${post.createdDateTime}');
+        // }
+        _print('PSF:    └── 📮 PostServiceFeed.getPostsPaginated() completed');
+      }
+
+      return posts;
+    } catch (e) {
+      if (_isDebugMode) {
+        _print('PSF:    ❌❌❌ FIRESTORE QUERY ERROR: $e');
+        _print('PSF:    🔍 Query details that failed:');
+        _print('PSF:    ├── collection: $_collectionName');
+        _print('PSF:    ├── orderBy: $orderByField');
+        _print('PSF:    ├── descending: $descendingOrder');
+        _print('PSF:    ├── limit: $limit');
+        // _print('PSF:    ├── hasCursor: ${startAfterDoc != null}');
+        _print('PSF:    ├── mutedFilterCount: ${take.length}');
+        _print('PSF:    └── mutedIDs: $take');
+      }
+      rethrow;
+    }
+  }
+
+  Future<int> getTotalPostCount() async {
+    if (_isDebugMode) {
+      _print('PSF: 🔢📊 PostServiceFeed.getTotalPostCount() called');
+    }
+
+    try {
+      // final stopwatch = Stopwatch()..start();
+      final querySnapshot = await FirebaseFirestore.instance.collection(_collectionName).count().get();
+      // stopwatch.stop();
+
+      if (_isDebugMode) {
+        // _print('PSF:    ✅ Total count query completed in ${stopwatch.elapsedMilliseconds}ms');
+        _print('PSF:    📈 Total posts in collection: ${querySnapshot.count}');
+        _print('PSF:    🔚 PostServiceFeed.getTotalPostCount() completed');
+      }
+
+      return querySnapshot.count!;
+    } catch (e) {
+      if (_isDebugMode) {
+        _print('PSF:    ❌📊 Error getting post count: $e');
+        _print('PSF:    🔚 PostServiceFeed.getTotalPostCount() failed');
+      }
+      return -1;
+    }
+  }
+
+  // Future<DocumentSnapshot?> _getDocumentSnapshot(String postId) async {
+  //   if (_isDebugMode) {
+  //     _print('PSF:    🔍📄 _getDocumentSnapshot() called for post: $postId');
+  //   }
+  //
+  //   try {
+  //     final stopwatch = Stopwatch()..start();
+  //     final doc = await FirebaseFirestore.instance.collection(_collectionName).doc(postId).get();
+  //     stopwatch.stop();
+  //
+  //     if (_isDebugMode) {
+  //       _print('PSF:    ✅ Document fetch completed in ${stopwatch.elapsedMilliseconds}ms');
+  //       _print('PSF:    📄 Document exists: ${doc.exists}');
+  //       if (doc.exists) {
+  //         _print('PSF:    📍 Document data keys: ${doc.data()?.keys.join(', ')}');
+  //       }
+  //       _print('PSF:    🔚 _getDocumentSnapshot() completed');
+  //     }
+  //
+  //     return doc.exists ? doc : null;
+  //   } catch (e) {
+  //     if (_isDebugMode) {
+  //       _print('PSF:    ❌📄 Error getting document snapshot: $e');
+  //       _print('PSF:    🔚 _getDocumentSnapshot() failed');
+  //     }
+  //     return null;
+  //   }
+  // }
+
+  void _print(String s) {
+    if (kDebugMode) print(s);
+  }
+}
+
+==== END: lib/memo/firebase/post_service_feed.dart ====
+
+================================================================
+==== FILE [124/340]: lib/memo/firebase/post_service_profile.dart (4502 bytes)
+================================================================
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mahakka/memo/model/memo_model_post.dart';
+
+import '../../config.dart';
+import '../../main.dart';
+import '../../repositories/profile_post_cache.dart';
+import '../isar/isar_shared_preferences.dart';
+
+class PostServiceProfile {
+  static const String orderByField = "createdDateTime";
+  static const bool descendingOrder = true;
+  final FirebaseFirestore _firestore;
+  final String _collectionName;
+
+  PostServiceProfile({FirebaseFirestore? firestore, String collectionName = FirestoreCollections.posts})
+    : _firestore = firestore ?? FirebaseFirestore.instance,
+      _collectionName = collectionName;
+
+  // --- SIMPLE LIST IMPLEMENTATION FOR PROFILE POSTS ---
+  Future<List<MemoModelPost>> getPostsByCreatorIdList(String creatorId, Ref ref, int limit) async {
+    _print("🔄 PSP: getPostsByCreatorIdList called for creator: $creatorId");
+
+    try {
+      final postCache = ref.read(profilePostCacheProvider);
+      final sharedPrefs = ref.read(sharedPreferencesProvider);
+      final countKey = '${limit}_post_count_$creatorId';
+
+      final currentCount = await _getPostCountByCreatorId(creatorId);
+      _print("📊 PSP: Current post count for $creatorId: $currentCount");
+
+      final storedCount = sharedPrefs.getInt(countKey) ?? 0;
+      _print("💾 PSP: Stored post count for $creatorId: $storedCount");
+
+      final shouldFetchFromFirebase = storedCount == 0 || currentCount != storedCount;
+
+      if (shouldFetchFromFirebase) {
+        return await fetchFromFirebaseThenSaveToCache(creatorId, limit, postCache, sharedPrefs, countKey, currentCount);
+      } else {
+        _print("💾 PSP: Count unchanged, loading from cache");
+        final cachedPosts = await postCache.getCachedProfilePosts(creatorId, limit);
+        _print("📚 PSP: Loaded ${cachedPosts.length} posts from cache");
+        return cachedPosts;
+      }
+    } catch (e) {
+      _print("❌ PSP: Error in getPostsByCreatorIdList: $e");
+
+      // Fallback to cache on error
+      final postCache = ref.read(profilePostCacheProvider);
+      final cachedPosts = await postCache.getCachedProfilePosts(creatorId, limit);
+      _print("🔄 PSP: Fallback to cache, loaded ${cachedPosts.length} posts");
+      return cachedPosts;
+    }
+  }
+
+  Future<List<MemoModelPost>> fetchFromFirebaseThenSaveToCache(
+    String creatorId,
+    int limit,
+    ProfilePostCache postCache,
+    IsarSharedPreferences sharedPrefs,
+    String countKey,
+    int currentCount,
+  ) async {
+    _print("🔄 PSP: Count changed or first load, fetching from Firebase");
+
+    // var limit = ref.read(profileLimitProvider);
+    final firebasePosts = await _fetchPostsFromFirebase(creatorId, limit);
+    _print("✅ PSP: Fetched ${firebasePosts.length} posts from Firebase");
+
+    await postCache.saveProfilePosts(creatorId, firebasePosts);
+
+    await sharedPrefs.setInt(countKey, currentCount);
+    _print("💾 PSP: Updated stored count to: $currentCount");
+
+    return firebasePosts;
+  }
+
+  Future<int> _getPostCountByCreatorId(String creatorId) async {
+    try {
+      _print("🔢 PSP: Getting post count for creator: $creatorId");
+      final query = _firestore.collection(_collectionName).where('creatorId', isEqualTo: creatorId);
+
+      final countSnapshot = await query.count().get();
+      final count = countSnapshot.count ?? 0;
+      _print("✅ PSP: Post count retrieved: $count");
+      return count;
+    } catch (e) {
+      _print("❌ PSP: Error getting post count: $e");
+      return -1; // Return -1 to indicate error
+    }
+  }
+
+  Future<List<MemoModelPost>> _fetchPostsFromFirebase(String creatorId, int limit) async {
+    _print("🔥 PSP: Fetching posts from Firebase for creator: $creatorId");
+
+    try {
+      final querySnapshot = await _firestore
+          .collection(_collectionName)
+          .where('creatorId', isEqualTo: creatorId)
+          .orderBy(orderByField, descending: descendingOrder)
+          .limit(limit)
+          .get();
+
+      final posts = querySnapshot.docs.map((doc) {
+        return MemoModelPost.fromSnapshot(doc);
+      }).toList();
+
+      _print("✅ PSP: Successfully fetched ${posts.length} posts from Firebase");
+      return posts;
+    } catch (e) {
+      _print("❌ PSP: Error fetching posts from Firebase: $e");
+      return [];
+    }
+  }
+
+  void _print(String s) {
+    if (kDebugMode) print(s);
+  }
+}
+
+==== END: lib/memo/firebase/post_service_profile.dart ====
+
+================================================================
+==== FILE [125/340]: lib/memo/firebase/post_service_provider.dart (294 bytes)
+================================================================
+// // lib/memo/firebase/post_service_provider.dart
+//
+// import 'package:flutter_riverpod/flutter_riverpod.dart';
+// import 'package:mahakka/memo/firebase/post_service.dart';
+//
+// // Provides a singleton instance of PostService
+// final postServiceProvider = Provider((ref) => PostService());
+
+==== END: lib/memo/firebase/post_service_provider.dart ====
+
+================================================================
+==== FILE [126/340]: lib/memo/firebase/tag_admin.dart (7500 bytes)
+================================================================
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:mahakka/memo/firebase/tag_service_admin.dart';
+import 'package:mahakka/memo/model/memo_model_tag.dart';
+
+// Callback type definition
+typedef CountChangedCallback = void Function(int count);
+
+class AdminTagsListPage extends StatefulWidget {
+  final CountChangedCallback onCountChanged;
+
+  const AdminTagsListPage({super.key, required this.onCountChanged});
+
+  @override
+  State<AdminTagsListPage> createState() => _AdminTagsListPageState();
+}
+
+class _AdminTagsListPageState extends State<AdminTagsListPage> {
+  final TagServiceAdmin _tagService = TagServiceAdmin();
+  final int _tagsPerPage = 20;
+
+  List<MemoModelTag> _tags = [];
+  bool _isLoading = false;
+  bool _hasMoreTags = true;
+  DocumentSnapshot? _lastDocument;
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchNextPage();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (_scrollController.position.pixels == _scrollController.position.maxScrollExtent && !_isLoading && _hasMoreTags) {
+      _fetchNextPage();
+    }
+  }
+
+  Future<void> _fetchNextPage() async {
+    if (_isLoading) return;
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      final newTags = await _tagService.getTagsPaginated(limit: _tagsPerPage, startAfterDoc: _lastDocument);
+
+      _hasMoreTags = newTags.length == _tagsPerPage;
+
+      if (newTags.isNotEmpty) {
+        // You'll need to make sure your MemoModelTag has a docSnapshot property
+        // assigned in its fromSnapshot constructor.
+        _lastDocument = newTags.last.docSnapshot;
+        setState(() {
+          _tags.addAll(newTags);
+          widget.onCountChanged(_tags.length);
+        });
+      } else {
+        setState(() {
+          _hasMoreTags = false;
+        });
+      }
+    } catch (e) {
+      print("Error fetching tags page: $e");
+      setState(() {
+        _hasMoreTags = false;
+      });
+    } finally {
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _deleteTag(BuildContext context, String tagId) async {
+    final confirmDelete = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('Confirm Delete'),
+          content: Text(
+            'Are you sure you want to delete tag "$tagId"? This action cannot be undone. \n\nNote: This will not remove the tag from existing posts, only delete the tag entry itself (and its postCount).',
+          ),
+          actions: <Widget>[
+            TextButton(child: const Text('Cancel'), onPressed: () => Navigator.of(dialogContext).pop(false)),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              child: const Text('Delete'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmDelete == true) {
+      try {
+        await _tagService.deleteTag(tagId);
+        // Remove the tag from the local list to update the UI
+        setState(() {
+          _tags.removeWhere((tag) => tag.id == tagId);
+          widget.onCountChanged(_tags.length); // Update the total count
+        });
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Tag "$tagId" deleted successfully'), backgroundColor: Colors.green));
+        }
+      } catch (e) {
+        print("Error deleting tag: $e");
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to delete tag "$tagId": $e'), backgroundColor: Colors.red));
+        }
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_tags.isEmpty && _isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_tags.isEmpty && !_isLoading && !_hasMoreTags) {
+      return const Center(child: Text('No tags found.'));
+    }
+
+    return ListView.builder(
+      controller: _scrollController,
+      itemCount: _tags.length + (_isLoading ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index < _tags.length) {
+          final tag = _tags[index];
+          return Card(
+            margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            elevation: 2,
+            child: Padding(
+              padding: const EdgeInsets.all(12.0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 16.0),
+                    child: Icon(Icons.sell_outlined, size: 30, color: Theme.of(context).colorScheme.primary),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text("${index + 1}. ${tag.id}", style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 6),
+                        _buildPropertyRow('Post Count:', tag.postCount?.toString() ?? '0'),
+                        _buildPropertyRow('Last Used:', _formatDateSafe(tag.lastPost)),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.delete, color: Colors.red[700]),
+                    tooltip: 'Delete Tag',
+                    onPressed: () => _deleteTag(context, tag.id),
+                  ),
+                ],
+              ),
+            ),
+          );
+        } else {
+          return const Padding(
+            padding: EdgeInsets.all(16.0),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+      },
+    );
+  }
+
+  Widget _buildPropertyRow(String label, String? value, {int? maxLines}) {
+    if (value == null || value.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2.0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Colors.black54),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: maxLines,
+              overflow: maxLines != null ? TextOverflow.ellipsis : null,
+              style: const TextStyle(fontSize: 13, color: Colors.black87),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatDateSafe(String? dateString) {
+    if (dateString == null || dateString.isEmpty) return "N/A";
+    try {
+      final dateTime = DateTime.parse(dateString);
+      final localDateTime = dateTime.toLocal();
+      return "${localDateTime.year}-${localDateTime.month.toString().padLeft(2, '0')}-${localDateTime.day.toString().padLeft(2, '0')} "
+          "${localDateTime.hour.toString().padLeft(2, '0')}:${localDateTime.minute.toString().padLeft(2, '0')}";
+    } catch (e) {
+      print("Error parsing date: $dateString, Error: $e");
+      return dateString;
+    }
+  }
+}
+
+==== END: lib/memo/firebase/tag_admin.dart ====
+
+================================================================
+==== FILE [127/340]: lib/memo/firebase/tag_service_admin.dart (1814 bytes)
+================================================================
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:mahakka/config.dart';
+import 'package:mahakka/memo/model/memo_model_tag.dart';
+
+class TagServiceAdmin {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  static const String _tagsCollection = FirestoreCollections.tag;
+
+  Future<List<MemoModelTag>> getTagsPaginated({required int limit, DocumentSnapshot? startAfterDoc}) async {
+    Query query = _firestore.collection(_tagsCollection);
+
+    if (startAfterDoc != null) {
+      query = query.startAfterDocument(startAfterDoc);
+    }
+
+    final querySnapshot = await query.limit(limit).get();
+
+    return querySnapshot.docs.map((doc) {
+      return MemoModelTag.fromSnapshot(doc);
+    }).toList();
+  }
+
+  Future<void> deleteTag(String tagId) async {
+    try {
+      await _firestore.collection(_tagsCollection).doc(tagId).delete();
+      print("Tag '$tagId' deleted successfully.");
+    } catch (e) {
+      print("Error deleting tag '$tagId': $e");
+      rethrow;
+    }
+  }
+
+  Stream<MemoModelTag?> getTagStream(String tagId) {
+    try {
+      final DocumentReference docRef = _firestore.collection(_tagsCollection).doc(tagId);
+
+      return docRef
+          .snapshots()
+          .map((snapshot) {
+            if (snapshot.exists && snapshot.data() != null) {
+              return MemoModelTag.fromJson(snapshot.data()! as Map<String, dynamic>);
+            } else {
+              print("Tag with ID '$tagId' not found in Firestore stream.");
+              return null;
+            }
+          })
+          .handleError((error) {
+            print("Error in tag stream for '$tagId': $error");
+            return null;
+          });
+    } catch (e) {
+      print("Error getting tag stream for '$tagId': $e");
+      return Stream.value(null);
+    }
+  }
+}
+
+==== END: lib/memo/firebase/tag_service_admin.dart ====
+
+================================================================

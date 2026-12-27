@@ -5,6 +5,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar_community/isar.dart';
+import 'package:mahakka/memo/api/graph_cash/graph_cash_client.dart';
+import 'package:mahakka/memo/api/graph_cash/graph_cash_logger.dart';
+import 'package:mahakka/memo/api/graph_cash/transport/http_transport.dart';
+import 'package:mahakka/memo/api/mappers/graph_profile_to_memo_model_creator.dart';
 import 'package:mahakka/memo/base/memo_accountant.dart';
 import 'package:mahakka/memo/base/memo_verifier.dart';
 import 'package:mahakka/memo/firebase/creator_service.dart';
@@ -196,14 +200,36 @@ class CreatorRepository {
 
   // --- PRIVATE METHODS ---
 
+  // Future<MemoModelCreator?> _getFreshScrapedCreator(MemoModelCreator baseCreator) async {
+  //   try {
+  //     // Create minimal creator for scraping
+  //     final scraperService = MemoCreatorScraper();
+  //     return await scraperService.fetchCreatorDetails(baseCreator);
+  //   } catch (e) {
+  //     _print("ERROR: Failed to scrape creator ${baseCreator.id}: $e");
+  //     return null;
+  //   }
+  // }
+
   Future<MemoModelCreator?> _getFreshScrapedCreator(MemoModelCreator baseCreator) async {
+    if (baseCreator.id.isEmpty) return null;
+
+    final GraphCashClient client = GraphCashClient(
+      transport: HttpGraphCashTransport(logger: const DevGraphCashLogger()),
+      logger: const DevGraphCashLogger(),
+    );
     try {
-      // Create minimal creator for scraping
-      final scraperService = MemoCreatorScraper();
-      return await scraperService.fetchCreatorDetails(baseCreator);
+      final profiles = await client.getProfiles([baseCreator.id]);
+      if (profiles.isEmpty) return null;
+      return const GraphProfileToMemoModelCreator().map(
+        profiles.first,
+        existing: baseCreator,
+      );
     } catch (e) {
       _print("ERROR: Failed to scrape creator ${baseCreator.id}: $e");
       return null;
+    } finally {
+      await client.dispose();
     }
   }
 

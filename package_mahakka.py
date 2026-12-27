@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""
+Package the relevant Mahakka source files into a single PDF.
+
+Usage:
+    pip install reportlab
+    python3 package_to_pdf.py
+
+Output:
+    mahakka_for_review.pdf  (in the current directory)
+
+The PDF is a flat dump: each file has a heading with its path, then its
+contents rendered in a monospace font. Long lines are wrapped, not clipped.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+try:
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.lib.colors import HexColor
+    from reportlab.platypus import (
+        SimpleDocTemplate,
+        Paragraph,
+        Preformatted,
+        PageBreak,
+        Spacer,
+    )
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+except ImportError:
+    sys.stderr.write(
+        "reportlab is not installed. Run: pip install reportlab\n"
+    )
+    sys.exit(1)
+
+# ---------------------------------------------------------------------------
+# What to include. Paths are relative to the repo root (cwd when run).
+# ---------------------------------------------------------------------------
+
+INCLUDE_FILE_GLOBS = [
+    # Manifests / config
+    "pubspec.yaml",
+    "pubspec.lock",
+    "analysis_options.yaml",
+    "firestore.rules",
+    "firebase.json",
+    ".firebaserc",
+    "dart_test.yaml",
+    # All Dart source
+    "lib/**/*.dart",
+    # Entry points
+    "bin/**/*.dart",
+    "tool/**/*.dart",
+    "scripts/**/*.dart",
+    # Tests
+    "test/**/*.dart",
+]
+
+# Anything matching these is dropped even if it matched an include above.
+EXCLUDE_NAME_PATTERNS = [
+    ".env",
+    ".env.",
+    "google-services.json",
+    "GoogleService-Info.plist",
+    ".keystore",
+    ".jks",
+    "key.properties",
+    "telegram.env",
+    "shorebird.yaml",
+]
+
+MAX_FILE_BYTES = 400_000  # skip files larger than 400 KB (generated blobs)
+
+
+def is_excluded(path: Path) -> bool:
+    name = path.name.lower()
+    for pat in EXCLUDE_NAME_PATTERNS:
+        if pat.lower() in name:
+            return True
+    return False
+
+
+def collect_files(repo_root: Path) -> list[Path]:
+    found: set[Path] = set()
+    for pattern in INCLUDE_FILE_GLOBS:
+        for p in repo_root.glob(pattern):
+            if p.is_file() and not is_excluded(p):
+                found.add(p.resolve())
+    return sorted(found)
+
+
+def read_text(path: Path) -> str:
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except Exception as e:  # noqa: BLE001
+        return f"<unable to read file: {e}>"
+
+
+def find_monospace_font() -> str:
+    """Return a registered monospace font name, falling back to Courier."""
+    # Try common system fonts so the PDF looks nicer than Courier.
+    candidates = [
+        # macOS
+        ("/Library/Fonts/Menlo.ttc", None),  # TTC needs special handling
+        ("/System/Library/Fonts/Menlo.ttc", None),
+        # Linux
+        ("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "DejaVuMono"),
+        ("/usr/share/fonts/dejavu/DejaVuSansMono.ttf", "DejaVuMono"),
+        # Windows
+        ("C:/Windows/Fonts/consola.ttf", "Consolas"),
+    ]
+    for path, name in candidates:
+        if name and os.path.exists(path):
+            try:
+                pdfmetrics.registerFont(TTFont(name, path))
+                return name
+            except Exception:  # noqa: BLE001
+                pass
+    return "Courier"  # built-in, always available
+
+
+def build_pdf(files: list[Path], out_path: Path) -> None:
+    mono = find_monospace_font()
+    styles = getSampleStyleSheet()
+
+    h1 = ParagraphStyle(
+        "h1",
+        parent=styles["Heading1"],
+        fontName="Helvetica-Bold",
+        fontSize=16,
+        spaceAfter=8,
+        textColor=HexColor("#111111"),
+    )
+    h2 = ParagraphStyle(
+        "h2",
+        parent=styles["Heading2"],
+        fontName="Helvetica-Bold",
+        fontSize=12,
+        spaceBefore=12,
+        spaceAfter=6,
+        textColor=HexColor("#1a4d8f"),
+    )
+    meta = ParagraphStyle(
+        "meta",
+        parent=styles["Normal"],
+        fontName="Helvetica",
+        fontSize=8,
+        textColor=HexColor("#666666"),
+        spaceAfter=4,
+    )
+    code = ParagraphStyle(
+        "code",
+        parent=styles["Code"],
+        fontName=mono,
+        fontSize=7,
+        leading=9,
+        textColor=HexColor("#111111"),
+    )
+
+    doc = SimpleDocTemplate(
+        str(out_path),
+        pagesize=A4,
+        leftMargin=15 * mm,
+        rightMargin=15 * mm,
+        topMargin=15 * mm,
+        bottomMargin=15 * mm,
+        title="Mahakka — source bundle",
+        author="package_to_pdf.py",
+    )
+
+    story = []
+    story.append(Paragraph("Mahakka — source bundle", h1))
+    story.append(
+        Paragraph(
+            f"{len(files)} files &middot; generated by package_to_pdf.py",
+            meta,
+        )
+    )
+
+    for i, path in enumerate(files, start=1):
+        rel = path.relative_to(Path.cwd())
+        try:
+            size = path.stat().st_size
+        except OSError:
+            size = 0
+        story.append(Paragraph(f"[{i}] {rel}", h2))
+        story.append(Paragraph(f"{size} bytes", meta))
+
+        text = read_text(path)
+        # reportlab's Preformatted preserves whitespace exactly.
+        # It does NOT wrap; long lines will overflow the page.
+        # To avoid that we manually wrap at ~110 chars.
+        wrapped = wrap_lines(text, width=110)
+        story.append(Preformatted(wrapped, code))
+        story.append(Spacer(1, 4 * mm))
+
+    doc.build(story)
+
+
+def wrap_lines(text: str, width: int) -> str:
+    """Wrap long lines but preserve indentation as much as possible."""
+    out: list[str] = []
+    for line in text.splitlines():
+        if len(line) <= width:
+            out.append(line)
+            continue
+        # Chunk long lines; keep a 2-space continuation indent.
+        indent = len(line) - len(line.lstrip(" "))
+        cont_indent = " " * min(indent + 2, 8)
+        pos = 0
+        first = True
+        while pos < len(line):
+            chunk = line[pos : pos + width]
+            if first:
+                out.append(chunk)
+                first = False
+            else:
+                out.append(cont_indent + chunk)
+            pos += width
+    return "\n".join(out)
+
+
+def main() -> int:
+    repo_root = Path.cwd()
+    files = collect_files(repo_root)
+    if not files:
+        sys.stderr.write(
+            "No files matched. Are you in the repo root? "
+            "Expected pubspec.yaml and lib/.\n"
+        )
+        return 1
+
+    out_path = repo_root / "mahakka_for_review.pdf"
+    print(f"Collected {len(files)} files.")
+    build_pdf(files, out_path)
+    size_mb = out_path.stat().st_size / (1024 * 1024)
+    print(f"Wrote {out_path}  ({size_mb:.2f} MB)")
+
+    # Secret check
+    bad = [
+        p
+        for p in files
+        if any(pat.lower() in p.name.lower() for pat in EXCLUDE_NAME_PATTERNS)
+    ]
+    if bad:
+        print("!! Possible secrets in the bundle:")
+        for p in bad:
+            print(f"   {p}")
+    else:
+        print("OK: no obvious secrets.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

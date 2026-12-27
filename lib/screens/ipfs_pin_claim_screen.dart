@@ -304,7 +304,7 @@ class _PinClaimScreenState extends ConsumerState<IpfsPinClaimScreen> {
       } else {
         _stopCountdown();
         setState(() {
-          _error = _createPartialErrorMessage('Error pinning file', Exception(result.message));
+          _error = _createPartialErrorMessage('Error pinning file', Exception(result.response.message));
           resetLoadingStates();
         });
       }

@@ -77,7 +77,6 @@ class AddPostController extends StateNotifier<void> {
       }
 
       final user = ref.read(userProvider)!;
-      // MemoModelPost copyPost = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(post: post, ref: ref);
       MemoModelPost copyPost = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(post: post, mediaUrl: getMediaUrl());
 
       copyPost.appendTagsTopicToText();
@@ -91,9 +90,10 @@ class AddPostController extends StateNotifier<void> {
 
       copyPost.appendUrlsToText();
 
-      final response = await ref.read(postRepositoryProvider).publishImageOrVideo(copyPost.text!, topic, validate: false);
+      // Pass the complete canonical model so the repository can commit it locally.
+      final result = await ref.read(postRepositoryProvider).publishImageOrVideo(copyPost);
 
-      if (response == MemoAccountantResponse.yes) {
+      if (result.response == MemoAccountantResponse.yes) {
         MemoConfetti().launch(_context);
         ref.read(urlInputVerificationProvider.notifier).reset();
         _showSnackBar('Successfully published!');
@@ -101,8 +101,8 @@ class AddPostController extends StateNotifier<void> {
         ref.read(telegramBotPublisherProvider).publishPost(postText: copyPost.text!, mediaUrl: null);
         clearMediaAfterPublish();
       } else {
-        _showSnackBar('Publish failed: ${response.message}', isError: true);
-        if (response != MemoAccountantResponse.connectionError) showQrCodeDialog(ctx: _context, user: user, memoOnly: true, withDelay: true);
+        _showSnackBar('Publish failed: ${result.response.message}', isError: true);
+        if (result.response != MemoAccountantResponse.connectionError) showQrCodeDialog(ctx: _context, user: user, memoOnly: true, withDelay: true);
       }
     } catch (e, s) {
       print("Error during publish: $e\n$s");
@@ -117,7 +117,6 @@ class AddPostController extends StateNotifier<void> {
     final imgurUrl = ref.read(imgurUrlProvider);
     final youtubeId = ref.read(youtubeVideoIdProvider);
     final ipfsCid = ref.read(ipfsCidProvider);
-    // final odyseeUrl = ref.read(odyseeUrlProvider);
 
     return MemoModelPost(
       id: null,
@@ -125,7 +124,6 @@ class AddPostController extends StateNotifier<void> {
       imgurUrl: imgurUrl.isNotEmpty ? imgurUrl : null,
       youtubeId: youtubeId.isNotEmpty ? youtubeId : null,
       imageUrl: null,
-      // videoUrl: odyseeUrl.isNotEmpty ? odyseeUrl : null,
       ipfsCid: ipfsCid.isNotEmpty ? ipfsCid : null,
       tagIds: MemoRegExp.extractHashtags(textContent),
       topicId: topic ?? "",
@@ -141,7 +139,6 @@ class AddPostController extends StateNotifier<void> {
         .addValidator(InputValidators.verifyHashtags)
         .addValidator(InputValidators.verifyNoTopicNorTag)
         .addValidator(InputValidators.verifyTopics)
-        // .addValidator(InputValidators.verifyUrl)
         .addValidator(InputValidators.verifyOffensiveWords);
 
     return verifier.getResult();
@@ -151,7 +148,6 @@ class AddPostController extends StateNotifier<void> {
     final imgurUrl = ref.read(imgurUrlProvider);
     final youtubeId = ref.read(youtubeVideoIdProvider);
     final ipfsCid = ref.read(ipfsCidProvider);
-    // final odyseeUrl = ref.read(odyseeUrlProvider);
 
     if (youtubeId.isNotEmpty) {
       return " https://youtu.be/$youtubeId";
@@ -159,8 +155,6 @@ class AddPostController extends StateNotifier<void> {
       return " $imgurUrl";
     } else if (ipfsCid.isNotEmpty) {
       return " ${IpfsConfig.rewriteUrl}$ipfsCid";
-    // } else if (odyseeUrl.isNotEmpty) {
-    //   return " $odyseeUrl";
     }
     return "";
   }
@@ -170,7 +164,6 @@ class AddPostController extends StateNotifier<void> {
       ref.read(imgurUrlProvider.notifier).state = '';
       ref.read(youtubeVideoIdProvider);
       ref.read(ipfsCidProvider);
-      // ref.read(odyseeUrlProvider);
     });
   }
 
@@ -178,16 +171,14 @@ class AddPostController extends StateNotifier<void> {
     final imgurUrl = ref.read(imgurUrlProvider);
     final youtubeId = ref.read(youtubeVideoIdProvider);
     final ipfsCid = ref.read(ipfsCidProvider);
-    // final odyseeUrl = ref.read(odyseeUrlProvider);
 
-    return imgurUrl.isNotEmpty || youtubeId.isNotEmpty || ipfsCid.isNotEmpty; // || odyseeUrl.isNotEmpty;
+    return imgurUrl.isNotEmpty || youtubeId.isNotEmpty || ipfsCid.isNotEmpty;
   }
 
   int mediaUrlLength() {
     final imgurUrl = ref.read(imgurUrlProvider);
     final youtubeId = ref.read(youtubeVideoIdProvider);
     final ipfsCid = ref.read(ipfsCidProvider);
-    // final odyseeUrl = ref.read(odyseeUrlProvider);
 
     return imgurUrl.isNotEmpty
         ? imgurUrl.length
@@ -195,12 +186,9 @@ class AddPostController extends StateNotifier<void> {
         ? youtubeId.length
         : ipfsCid.isNotEmpty
         ? ipfsCid.length
-        // : odyseeUrl.isNotEmpty
-        // ? odyseeUrl.length
         : 0;
   }
 
-  // In AddPostController class
   void showIpfsUploadScreen() {
     IpfsPinClaimScreen.show(_context);
   }

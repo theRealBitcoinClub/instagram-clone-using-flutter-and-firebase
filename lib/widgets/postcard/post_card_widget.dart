@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mahakka/memo/base/memo_accountant.dart';
+import 'package:mahakka/memo/base/memo_publisher.dart';
 import 'package:mahakka/memo/base/memo_verifier.dart';
 import 'package:mahakka/memo/model/memo_model_post.dart';
 import 'package:mahakka/provider/user_provider.dart';
@@ -385,23 +386,23 @@ class _PostCardState extends ConsumerState<PostCard> {
 
     try {
       MemoAccountant account = ref.read(memoAccountantProvider);
-      MemoAccountantResponse response = await account.publishLike(widget.post);
+      MemoPublishResult result = await account.publishLike(widget.post);
       if (!mounted) return;
 
       setState(() {
         _isSendingLikeTx = false;
       });
 
-      if (response == MemoAccountantResponse.yes) {
+      if (result.response == MemoAccountantResponse.yes) {
         Future.delayed(Duration(milliseconds: 100), () {
           setState(() {
             _isAnimatingLikeConfirmation = true;
           });
         });
       } else {
-        ref.read(snackbarServiceProvider).showTranslatedSnackBar(type: SnackbarType.error, response.message);
-        if (response != MemoAccountantResponse.connectionError) showQrQuickDeposit(context);
-        _logError("Accountant error during tip: ${response.name}", response);
+        ref.read(snackbarServiceProvider).showTranslatedSnackBar(type: SnackbarType.error, result.response.message);
+        if (result.response != MemoAccountantResponse.connectionError) showQrQuickDeposit(context);
+        _logError("Accountant error during tip: ${result.response.name}", result);
       }
     } catch (e, s) {
       _logError("Error sending tip", e, s);
@@ -639,20 +640,18 @@ class _PostCardState extends ConsumerState<PostCard> {
     _showInput = false;
     _initializeSelectedHashtags();
   }
-
   Future<void> _publishReplyTopic(MemoModelPost postCopy) async {
     bool? shouldPublish = await _showConfirmationActivity(postCopy);
 
     if (!mounted || shouldPublish != true) return;
 
-    // postCopy = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(post: postCopy, ref: ref);
     postCopy = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(
       post: postCopy,
-      mediaUrl: ref.read(addPostControllerProvider.notifier).getMediaUrl(),   // ← still fine here, we're in a widget
+      mediaUrl: ref.read(addPostControllerProvider.notifier).getMediaUrl(),
     );
     postCopy.appendUrlsTagsTopicToText();
 
-    var result = await ref.read(postRepositoryProvider).publishReplyTopic(postCopy);
+    final result = await ref.read(postRepositoryProvider).publishReplyTopic(postCopy);
     if (!mounted) return;
     _showVerificationResponse(result, context, postCopy);
   }
@@ -662,14 +661,13 @@ class _PostCardState extends ConsumerState<PostCard> {
 
     if (!mounted || shouldPublish != true) return;
 
-    // postCopy = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(post: postCopy, ref: ref);
     postCopy = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(
       post: postCopy,
       mediaUrl: ref.read(addPostControllerProvider.notifier).getMediaUrl(),
     );
     postCopy.appendUrlsTagsTopicToText();
 
-    var result = await ref.read(postRepositoryProvider).publishReplyHashtags(postCopy);
+    final result = await ref.read(postRepositoryProvider).publishReplyHashtags(postCopy);
     if (!mounted) return;
     _showVerificationResponse(result, context, postCopy);
   }
@@ -688,7 +686,15 @@ class _PostCardState extends ConsumerState<PostCard> {
       if (result == MemoVerificationResponse.valid) {
         success = true;
       }
+    } else if (result is MemoPublishResult) {
+      message = result.response.message;
+      if (result.response == MemoAccountantResponse.yes) {
+        success = true;
+      } else {
+        if (result.response != MemoAccountantResponse.connectionError) showQrQuickDeposit(ctx);
+      }
     } else if (result is MemoAccountantResponse) {
+      // Kept for any legacy call sites that still pass a bare response.
       message = result.message;
       if (result == MemoAccountantResponse.yes) {
         success = true;

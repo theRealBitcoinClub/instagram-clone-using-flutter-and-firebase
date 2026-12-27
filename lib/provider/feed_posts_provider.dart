@@ -24,15 +24,6 @@ class FeedState {
   final int feedLimitForThisTier;
   // final bool isMaxFreeLimitReached;
 
-  // List<MemoModelPost> get uniquePosts {
-  //   final seenIds = <String>{};
-  //   return posts.where((post) {
-  //     if (seenIds.contains(post.id)) return false; // Remove duplicate
-  //     seenIds.add(post.id!);
-  //     return true;
-  //   }).toList();
-  // }
-
   List<MemoModelPost> _removeDuplicates(List<MemoModelPost> posts) {
     final seenIds = <String>{};
     return posts.where((post) {
@@ -44,18 +35,17 @@ class FeedState {
   }
 
   FeedState(
-    this.ref, {
-    this.posts = const [],
-    this.isLoadingInitialAtTop = true,
-    this.isLoadingMorePostsAtBottom = false,
-    this.errorMessage,
-    this.totalPostCountInFirebase = 0,
-    this.isRefreshingByUserRequest = false,
-    this.hasReachedCacheEnd = false,
-    this.forceFetchFirebase = false,
-    required this.feedLimitForThisTier,
-    // this.isMaxFreeLimitReached = false,
-  });
+      this.ref, {
+        this.posts = const [],
+        this.isLoadingInitialAtTop = true,
+        this.isLoadingMorePostsAtBottom = false,
+        this.errorMessage,
+        this.totalPostCountInFirebase = 0,
+        this.isRefreshingByUserRequest = false,
+        this.hasReachedCacheEnd = false,
+        this.forceFetchFirebase = false,
+        required this.feedLimitForThisTier,
+      });
 
   FeedState copyWith({
     List<MemoModelPost>? posts,
@@ -68,7 +58,6 @@ class FeedState {
     bool? hasReachedCacheEnd,
     bool? forceFetchFirebase,
     int? feedLimitForThisTier,
-    // bool? isMaxFreeLimitReached,
   }) {
     final uniquePosts = posts != null ? _removeDuplicates(posts) : null;
     print('FPPR:🔄 FeedState.copyWith called - clearErrorMessage: $clearErrorMessage');
@@ -84,7 +73,6 @@ class FeedState {
       hasReachedCacheEnd: hasReachedCacheEnd ?? this.hasReachedCacheEnd,
       forceFetchFirebase: forceFetchFirebase ?? this.forceFetchFirebase,
       feedLimitForThisTier: feedLimitForThisTier ?? this.feedLimitForThisTier,
-      // isMaxFreeLimitReached: isMaxFreeLimitReached ?? this.isMaxFreeLimitReached,
     );
   }
 
@@ -94,7 +82,6 @@ class FeedState {
 
   bool get hasMorePosts {
     final hasMore = posts.length < totalPostCountInFirebase;
-    // print('FPPR:📊 FeedState.hasMorePosts: $hasMore (posts: ${posts.length}, total: $totalPostCountInFirebase)');
     return hasMore;
   }
 }
@@ -110,8 +97,8 @@ class FeedPostsNotifier extends StateNotifier<FeedState> {
   IsarSharedPreferences? _prefs;
 
   FeedPostsNotifier(this._ref, this._postService, this._cacheRepository)
-    : _currentFeedLimit = _ref.read(feedLimitProvider),
-      super(FeedState(_ref, feedLimitForThisTier: _ref.read(feedLimitProvider))) {
+      : _currentFeedLimit = _ref.read(feedLimitProvider),
+        super(FeedState(_ref, feedLimitForThisTier: _ref.read(feedLimitProvider))) {
     print('FPPR:🚀 FeedPostsNotifier constructor called');
 
     _ref.listen<int>(feedLimitProvider, (previous, next) {
@@ -148,6 +135,22 @@ class FeedPostsNotifier extends StateNotifier<FeedState> {
   void dispose() {
     print('FPPR:♻️ FeedPostsNotifier dispose called');
     super.dispose();
+  }
+
+  /// Insert a locally published post at the head of the feed and increment
+  /// the known total count. The incremented count is persisted so that the
+  /// next [_fetchData] call does not observe a stale previous count.
+  void addLocallyPublishedPost(MemoModelPost post) {
+    if (post.id == null) return;
+    if (state.posts.any((p) => p.id == post.id)) return;
+
+    state = state.copyWith(
+      posts: [post, ...state.posts],
+      totalPostCount: state.totalPostCountInFirebase + 1,
+    );
+
+    final key = 'last_total_post_count$_currentFeedLimit';
+    _prefs?.setInt(key, state.totalPostCountInFirebase);
   }
 
   Future<void> fetchInitialPosts({bool forceFetchFire = false}) async {
@@ -208,15 +211,6 @@ class FeedPostsNotifier extends StateNotifier<FeedState> {
     return state;
   }
 
-  // bool _isFreeLimitReached() {
-  //   final bool reached = state.posts.length >= _ref.read(feedLimitProvider);
-  //   if (reached) {
-  //     print('FPPR:💰 Free plan limit reached: ${state.posts.length}/${_ref.read(feedLimitProvider)}');
-  //     // state = state.copyWith(isMaxFreeLimitReached: true);
-  //   }
-  //   return reached;
-  // }
-
   Future<void> refreshFeed() async {
     print('FPPR:🔄 refreshFeed called');
 
@@ -270,15 +264,11 @@ class FeedPostsNotifier extends StateNotifier<FeedState> {
   Future<void> _loadFromCache() async {
     print('FPPR:💾 _loadFromCache');
 
-    // try {
-    // Determine if this is initial load or loading more based on current state
     final bool isTopLoad = state.isLoadingInitialAtTop || state.isRefreshingByUserRequest;
 
-    // final pageNumber = isTopLoad ? 1 : (state.posts.length ~/ pageSize) + 1;
     print('FPPR:📄 Loading page from cache (isTopLoad: $isTopLoad)');
 
     final cachedPosts = await _cacheRepository.getFeedPage(1, _currentFeedLimit);
-    // final cachedPosts = await _cacheRepository.getFeedPage(pageNumber);
     print('FPPR:💾 Cache result - posts: ${cachedPosts?.length}');
 
     if (cachedPosts != null && cachedPosts.isNotEmpty) {
@@ -288,17 +278,10 @@ class FeedPostsNotifier extends StateNotifier<FeedState> {
       state = state.copyWith(
         posts: newPosts,
         isLoadingInitial: false,
-        // hasReachedCacheEnd: cachedPosts.length < pageSize,
         clearErrorMessage: true,
       );
 
       print('FPPR:✅ Loaded ${cachedPosts.length} posts from cache - total: ${state.posts.length}');
-
-      // // If we got less than a full page from cache, we've reached cache end
-      // if (cachedPosts.length < pageSize && state.hasMorePosts) {
-      //   print('FPPR:🏁 Reached end of cache, next load will use network');
-      //   // if (state.posts.length < pageSize) fetchInitialPosts();
-      // }
     } else {
       // No posts in cache
       if (isTopLoad) {
@@ -394,7 +377,7 @@ class FeedPostsNotifier extends StateNotifier<FeedState> {
 final feedPostsProvider = StateNotifierProvider<FeedPostsNotifier, FeedState>((ref) {
   print('FPPR:🏭 feedPostsProvider creating FeedPostsNotifier');
   return FeedPostsNotifier(
-    ref, // Pass ref here
+    ref,
     ref.read(postServiceFeedProvider),
     ref.read(feedPostCacheProvider),
   );

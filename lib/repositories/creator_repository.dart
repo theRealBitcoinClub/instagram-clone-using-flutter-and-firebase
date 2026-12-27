@@ -10,6 +10,7 @@ import 'package:mahakka/memo/api/graph_cash/graph_cash_logger.dart';
 import 'package:mahakka/memo/api/graph_cash/transport/http_transport.dart';
 import 'package:mahakka/memo/api/mappers/graph_profile_to_memo_model_creator.dart';
 import 'package:mahakka/memo/base/memo_accountant.dart';
+import 'package:mahakka/memo/base/memo_publisher.dart';
 import 'package:mahakka/memo/base/memo_verifier.dart';
 import 'package:mahakka/memo/firebase/creator_service.dart';
 import 'package:mahakka/memo/isar/memo_model_creator_db.dart';
@@ -324,17 +325,17 @@ class CreatorRepository {
     }
   }
 
-  Future<MemoAccountantResponse> _updateNameOnBlockchain(String name) async {
+  Future<MemoPublishResult> _updateNameOnBlockchain(String name) async {
     final accountant = ref.read(memoAccountantProvider);
     return await accountant.profileSetName(name);
   }
 
-  Future<MemoAccountantResponse> _updateTextOnBlockchain(String text) async {
+  Future<MemoPublishResult> _updateTextOnBlockchain(String text) async {
     final accountant = ref.read(memoAccountantProvider);
     return await accountant.profileSetText(text);
   }
 
-  Future<MemoAccountantResponse> _updateAvatarOnBlockchain(String avatar) async {
+  Future<MemoPublishResult> _updateAvatarOnBlockchain(String avatar) async {
     final accountant = ref.read(memoAccountantProvider);
     return await accountant.profileSetAvatar(avatar);
   }

@@ -16,6 +16,15 @@ import 'memo_transaction_builder.dart';
 const int hash160DigestLength = QuickCrypto.hash160DigestSize;
 const network = BitcoinCashNetwork.mainnet;
 
+/// Result of a publish attempt.
+/// [txId] is non-null only when [response] is [MemoAccountantResponse.yes].
+class MemoPublishResult {
+  final MemoAccountantResponse response;
+  final String? txId;
+
+  const MemoPublishResult(this.response, {this.txId});
+}
+
 class MemoPublisher {
   // Add a final Ref field to store the Riverpod ref.
   final Ref _ref;
@@ -41,7 +50,7 @@ class MemoPublisher {
     return publisher;
   }
 
-  Future<MemoAccountantResponse> doPublish({String topic = "", List<MemoTip> tips = const []}) async {
+  Future<MemoPublishResult> doPublish({String topic = "", List<MemoTip> tips = const []}) async {
     try {
       if (_ref.read(userProvider)!.mnemonic != null &&
           (_memoAction == MemoCode.profileMessage || _memoAction == MemoCode.topicMessage || _memoAction == MemoCode.postLike)) {
@@ -51,7 +60,7 @@ class MemoPublisher {
           bool hasBurned = await triggerBurnTokens();
           if (hasBurned && tips.isNotEmpty) {
             tips.removeWhere(
-              (element) => element.receiverAddress == MemoBitcoinBase.bchBurnerAddress,
+                  (element) => element.receiverAddress == MemoBitcoinBase.bchBurnerAddress,
             ); //remove the burner tip if user has contributed via token
           }
         }
@@ -67,7 +76,7 @@ class MemoPublisher {
     final List<ElectrumUtxo> eutxos = await base.requestElectrumUtxos(_p2pkhAddress);
 
     if (eutxos.isEmpty) {
-      return MemoAccountantResponse.noUtxo;
+      return const MemoPublishResult(MemoAccountantResponse.noUtxo);
     }
 
     List<UtxoWithAddress> utxos = addUtxoAddressDetails(eutxos);
@@ -75,7 +84,7 @@ class MemoPublisher {
 
     final BigInt walletBalance = utxos.sumOfUtxosValue();
     if (walletBalance == BigInt.zero) {
-      return MemoAccountantResponse.lowBalance;
+      return const MemoPublishResult(MemoAccountantResponse.lowBalance);
     }
     final BtcTransaction tx = createTransaction(walletBalance, utxos, memoTopic: topic, memoTips: tips);
     try {
@@ -83,9 +92,10 @@ class MemoPublisher {
     } catch (e) {
       print("UNEXPECTED ERROR ${e}");
       //TODO CHECK RPC ERROR CODE AND RETURN LOWBALANCE OR DUST
-      return MemoAccountantResponse.lowBalance;
+      return const MemoPublishResult(MemoAccountantResponse.lowBalance);
     }
-    return MemoAccountantResponse.yes;
+    // txId() is available immediately after signing; broadcast does not change it.
+    return MemoPublishResult(MemoAccountantResponse.yes, txId: tx.txId());
   }
 
   String _addSuperTagAndSuperTopic(String topic) {
@@ -161,10 +171,10 @@ class MemoPublisher {
     List<UtxoWithAddress> utxos = elctrumUtxos
         .map(
           (e) => UtxoWithAddress(
-            utxo: e.toUtxo(_p2pkhAddress.type),
-            ownerDetails: UtxoAddressDetails(publicKey: _publicKey.toHex(), address: _p2pkhAddress.baseAddress),
-          ),
-        )
+        utxo: e.toUtxo(_p2pkhAddress.type),
+        ownerDetails: UtxoAddressDetails(publicKey: _publicKey.toHex(), address: _p2pkhAddress.baseAddress),
+      ),
+    )
         .toList();
     return utxos;
   }

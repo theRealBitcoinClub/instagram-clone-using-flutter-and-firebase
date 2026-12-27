@@ -49,7 +49,7 @@ enum MemoRequestType {
 // Request class to hold all necessary data
 class MemoRequest {
   final MemoRequestType type;
-  final Completer<MemoAccountantResponse> completer;
+  final Completer<MemoPublishResult> completer;
   final Map<String, dynamic> data;
 
   MemoRequest({required this.type, required this.completer, required this.data});
@@ -91,8 +91,8 @@ class MemoAccountant {
   }
 
   // Add request to queue and return a future that completes when processed
-  Future<MemoAccountantResponse> _enqueueRequest(MemoRequestType type, {Map<String, dynamic> data = const {}}) {
-    final completer = Completer<MemoAccountantResponse>();
+  Future<MemoPublishResult> _enqueueRequest(MemoRequestType type, {Map<String, dynamic> data = const {}}) {
+    final completer = Completer<MemoPublishResult>();
     final request = MemoRequest(type: type, completer: completer, data: data);
 
     _requestQueue.add(request);
@@ -111,46 +111,46 @@ class MemoAccountant {
 
   Future<void> _processRequest(MemoRequest request) async {
     try {
-      MemoAccountantResponse response;
+      MemoPublishResult result;
 
       switch (request.type) {
         case MemoRequestType.publishReplyTopic:
-          response = await _executePublishReplyTopic(request.data['post'] as MemoModelPost, request.data['postReply'] as String);
+          result = await _executePublishReplyTopic(request.data['post'] as MemoModelPost, request.data['postReply'] as String);
           break;
 
         case MemoRequestType.publishLike:
-          response = await _executePublishLike(request.data['post'] as MemoModelPost);
+          result = await _executePublishLike(request.data['post'] as MemoModelPost);
           break;
 
         case MemoRequestType.publishReplyHashtags:
-          response = await _executePublishReplyHashtags(request.data['post'] as MemoModelPost, request.data['text'] as String);
+          result = await _executePublishReplyHashtags(request.data['post'] as MemoModelPost, request.data['text'] as String);
           break;
 
         case MemoRequestType.publishImgurOrYoutube:
-          response = await _executePublishImgurOrYoutube(request.data['topic'] as String?, request.data['text'] as String);
+          result = await _executePublishImgurOrYoutube(request.data['topic'] as String?, request.data['text'] as String);
           break;
 
         case MemoRequestType.profileSetAvatar:
-          response = await _executeProfileSetAvatar(request.data['imgur'] as String);
+          result = await _executeProfileSetAvatar(request.data['imgur'] as String);
           break;
 
         case MemoRequestType.profileSetName:
-          response = await _executeProfileSetName(request.data['name'] as String);
+          result = await _executeProfileSetName(request.data['name'] as String);
           break;
 
         case MemoRequestType.profileSetText:
-          response = await _executeProfileSetText(request.data['text'] as String);
+          result = await _executeProfileSetText(request.data['text'] as String);
           break;
 
         case MemoRequestType.pinIpfsFile:
-          response = await _executePinIpfsFile(request.data['file'] as File, request.data['cid'] as String);
+          result = await _executePinIpfsFile(request.data['file'] as File, request.data['cid'] as String);
           break;
       }
 
-      request.completer.complete(response);
+      request.completer.complete(result);
     } catch (error) {
       print('MemoAccountant: Error processing request ${request.type}: $error');
-      request.completer.complete(MemoAccountantResponse.connectionError);
+      request.completer.complete(const MemoPublishResult(MemoAccountantResponse.connectionError));
     } finally {
       _isProcessing = false;
       _processNextRequest();
@@ -158,35 +158,35 @@ class MemoAccountant {
   }
 
   // Public methods that now enqueue requests
-  Future<MemoAccountantResponse> publishReplyTopic(MemoModelPost post) {
+  Future<MemoPublishResult> publishReplyTopic(MemoModelPost post) {
     return _enqueueRequest(MemoRequestType.publishReplyTopic, data: {'post': post, 'postReply': post.text});
   }
 
-  Future<MemoAccountantResponse> publishLike(MemoModelPost post) {
+  Future<MemoPublishResult> publishLike(MemoModelPost post) {
     return _enqueueRequest(MemoRequestType.publishLike, data: {'post': post});
   }
 
-  Future<MemoAccountantResponse> publishReplyHashtags(MemoModelPost post) {
+  Future<MemoPublishResult> publishReplyHashtags(MemoModelPost post) {
     return _enqueueRequest(MemoRequestType.publishReplyHashtags, data: {'post': post, 'text': post.text});
   }
 
-  Future<MemoAccountantResponse> publishImgurOrYoutube(String? topic, String text) {
+  Future<MemoPublishResult> publishImgurOrYoutube(String? topic, String text) {
     return _enqueueRequest(MemoRequestType.publishImgurOrYoutube, data: {'topic': topic, 'text': text});
   }
 
-  Future<MemoAccountantResponse> profileSetAvatar(String imgur) {
+  Future<MemoPublishResult> profileSetAvatar(String imgur) {
     return _enqueueRequest(MemoRequestType.profileSetAvatar, data: {'imgur': imgur});
   }
 
-  Future<MemoAccountantResponse> profileSetName(String name) {
+  Future<MemoPublishResult> profileSetName(String name) {
     return _enqueueRequest(MemoRequestType.profileSetName, data: {'name': name});
   }
 
-  Future<MemoAccountantResponse> profileSetText(String text) {
+  Future<MemoPublishResult> profileSetText(String text) {
     return _enqueueRequest(MemoRequestType.profileSetText, data: {'text': text});
   }
 
-  Future<MemoAccountantResponse> pinIpfsFile(File file, String cid) {
+  Future<MemoPublishResult> pinIpfsFile(File file, String cid) {
     return _enqueueRequest(MemoRequestType.pinIpfsFile, data: {'file': file, 'cid': cid});
   }
 
@@ -212,12 +212,12 @@ class MemoAccountant {
   }
 
   // Actual execution methods
-  Future<MemoAccountantResponse> _executePublishReplyTopic(MemoModelPost post, String postReply) async {
-    MemoAccountantResponse response = await _tryPublishReplyTopic(user.wifLegacy, post, postReply);
-    return _memoAccountantResponse(response);
+  Future<MemoPublishResult> _executePublishReplyTopic(MemoModelPost post, String postReply) async {
+    MemoPublishResult result = await _tryPublishReplyTopic(user.wifLegacy, post, postReply);
+    return _memoAccountantResponse(result);
   }
 
-  Future<MemoAccountantResponse> _executePublishLike(MemoModelPost post) async {
+  Future<MemoPublishResult> _executePublishLike(MemoModelPost post) async {
     // Fetch the latest server-side state of the post from Graph.cash before
     // updating the local cache, so the new score is
     //   (server popularityScore + creator's share of this tip)
@@ -226,9 +226,9 @@ class MemoAccountant {
     // `popularityScore` is the *total satoshi amount* of tips received, not
     // a like count. It can be any non-negative integer, not just +1.
     final MemoModelPost? scrapedPost = await _fetchLatestPost(post.id!);
-    final MemoAccountantResponse response = await _tryPublishLike(post, user.wifLegacy);
+    final MemoPublishResult result = await _tryPublishLike(post, user.wifLegacy);
 
-    if (response == MemoAccountantResponse.yes) {
+    if (result.response == MemoAccountantResponse.yes) {
       ref.read(popularityScoreCacheProvider).updatePopularityScore(
         post.id!,
         tipAmount: user.tipAmount,
@@ -236,7 +236,7 @@ class MemoAccountant {
       );
     }
 
-    return _memoAccountantResponse(response);
+    return _memoAccountantResponse(result);
   }
 
   /// Fetch the latest post state from Graph.cash.
@@ -251,18 +251,7 @@ class MemoAccountant {
     return post;
   }
 
-  // Future<MemoAccountantResponse> _executePublishLike(MemoModelPost post) async {
-  //   MemoModelPost? scrapedPost = await MemoPostScraper().fetchAndParsePost(post.id!, filterOn: false);
-  //   MemoAccountantResponse response = await _tryPublishLike(post, user.wifLegacy);
-  //
-  //   if (response == MemoAccountantResponse.yes) {
-  //     ref.read(popularityScoreCacheProvider).updatePopularityScore(post.id!, tipAmount: user.tipAmount, scrapedPost: scrapedPost);
-  //   }
-  //
-  //   return _memoAccountantResponse(response);
-  // }
-
-  Future<MemoAccountantResponse> _executePublishReplyHashtags(MemoModelPost post, String text) async {
+  Future<MemoPublishResult> _executePublishReplyHashtags(MemoModelPost post, String text) async {
     return _publishToMemo(
       MemoCode.profileMessage,
       text,
@@ -270,7 +259,7 @@ class MemoAccountant {
     );
   }
 
-  Future<MemoAccountantResponse> _executePublishImgurOrYoutube(String? topic, String text) async {
+  Future<MemoPublishResult> _executePublishImgurOrYoutube(String? topic, String text) async {
     if (topic != null) {
       return _publishToMemo(MemoCode.topicMessage, text, top: topic, tips: parseTips());
     } else {
@@ -278,19 +267,19 @@ class MemoAccountant {
     }
   }
 
-  Future<MemoAccountantResponse> _executeProfileSetAvatar(String imgur) async {
+  Future<MemoPublishResult> _executeProfileSetAvatar(String imgur) async {
     return _publishToMemo(MemoCode.profileImgUrl, imgur, tips: []);
   }
 
-  Future<MemoAccountantResponse> _executeProfileSetName(String name) async {
+  Future<MemoPublishResult> _executeProfileSetName(String name) async {
     return _publishToMemo(MemoCode.profileName, name, tips: []);
   }
 
-  Future<MemoAccountantResponse> _executeProfileSetText(String text) async {
+  Future<MemoPublishResult> _executeProfileSetText(String text) async {
     return _publishToMemo(MemoCode.profileText, text, tips: []);
   }
 
-  Future<MemoAccountantResponse> _executePinIpfsFile(File file, String cid) async {
+  Future<MemoPublishResult> _executePinIpfsFile(File file, String cid) async {
     try {
       print('MemoAccountant: Starting IPFS pin operation for CID: $cid');
 
@@ -302,14 +291,14 @@ class MemoAccountant {
       final hasSufficientBalance = await checkBalanceForIpfsOperation(bchCost);
 
       if (!hasSufficientBalance) {
-        return MemoAccountantResponse.insufficientBalanceForIpfs;
+        return const MemoPublishResult(MemoAccountantResponse.insufficientBalanceForIpfs);
       }
 
       // Get current user for mnemonic
       final currentUser = ref.read(userProvider);
       if (currentUser == null) {
         print('MemoAccountant: No user found');
-        return MemoAccountantResponse.connectionError;
+        return const MemoPublishResult(MemoAccountantResponse.connectionError);
       }
 
       // Proceed with pinning and verify the result
@@ -318,7 +307,7 @@ class MemoAccountant {
       // Verify the pinClaimBCH result
       final verificationResult = _verifyPinClaimResult(result, cid);
       if (verificationResult != MemoAccountantResponse.yes) {
-        return verificationResult;
+        return MemoPublishResult(verificationResult);
       }
 
       // Update user with the new IPFS URL
@@ -326,15 +315,15 @@ class MemoAccountant {
 
       if (resultMessage != "success") {
         print('MemoAccountant: Failed to update user with CID: $resultMessage');
-        return MemoAccountantResponse.connectionError;
+        return const MemoPublishResult(MemoAccountantResponse.connectionError);
       }
 
       ref.read(ipfsCidProvider.notifier).state = cid;
       print('MemoAccountant: IPFS pin successful, CID added to user: $cid');
-      return MemoAccountantResponse.yes;
+      return const MemoPublishResult(MemoAccountantResponse.yes);
     } catch (e) {
       print('MemoAccountant: Error in IPFS pin operation: $e');
-      return MemoAccountantResponse.connectionError;
+      return const MemoPublishResult(MemoAccountantResponse.connectionError);
     }
   }
 
@@ -372,11 +361,6 @@ class MemoAccountant {
         return MemoAccountantResponse.connectionError;
       }
 
-      // Optional: Verify the transactions exist on the blockchain
-      // This could be added if you want to wait for blockchain confirmation
-      // await _verifyTransactionOnBlockchain(pobTxid);
-      // await _verifyTransactionOnBlockchain(claimTxid);
-
       print('MemoAccountant: Pin claim verified successfully - pobTxid: $pobTxid, claimTxid: $claimTxid');
       return MemoAccountantResponse.yes;
     } catch (e) {
@@ -392,22 +376,24 @@ class MemoAccountant {
     return regex.hasMatch(txid);
   }
 
-  // Original helper methods (unchanged)
-  Future<MemoAccountantResponse> _tryPublishLike(MemoModelPost post, String wif) async {
+  // Original helper methods (unchanged signatures, updated return types)
+  Future<MemoPublishResult> _tryPublishLike(MemoModelPost post, String wif) async {
     var mp = await MemoPublisher.create(ref, MemoBitcoinBase.reOrderTxHash(post.id!), MemoCode.postLike, wif);
     List<MemoTip> tips = parseTips(creatorId: post.creatorId.isNotEmpty ? post.creatorId : post.creator!.id);
     return mp.doPublish(tips: tips);
   }
 
-  MemoAccountantResponse _memoAccountantResponse(MemoAccountantResponse response) =>
-      response != MemoAccountantResponse.yes ? MemoAccountantResponse.lowBalance : MemoAccountantResponse.yes;
+  MemoPublishResult _memoAccountantResponse(MemoPublishResult result) =>
+      result.response != MemoAccountantResponse.yes
+          ? MemoPublishResult(MemoAccountantResponse.lowBalance)
+          : result;
 
-  Future<MemoAccountantResponse> _tryPublishReplyTopic(String wif, MemoModelPost post, String postReply) async {
+  Future<MemoPublishResult> _tryPublishReplyTopic(String wif, MemoModelPost post, String postReply) async {
     List<MemoTip> tips = parseTips(creatorId: post.creatorId.isNotEmpty ? post.creatorId : post.creator!.id);
     return _publishToMemo(MemoCode.topicMessage, postReply, tips: tips, top: post.topicId);
   }
 
-  Future<MemoAccountantResponse> _publishToMemo(MemoCode c, String text, {String? top, required List<MemoTip> tips}) async {
+  Future<MemoPublishResult> _publishToMemo(MemoCode c, String text, {String? top, required List<MemoTip> tips}) async {
     MemoPublisher mp = await MemoPublisher.create(ref, text, c, user.wifLegacy);
     return mp.doPublish(topic: top ?? "", tips: tips);
   }

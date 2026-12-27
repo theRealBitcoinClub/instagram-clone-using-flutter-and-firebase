@@ -17,87 +17,6 @@ class PostServiceFeed {
     : _firestore = firestore ?? FirebaseFirestore.instance,
       _collectionName = collectionName;
 
-  //TODO LIMIT THE TOTAL POSTS THAT CAN BE RETRIEVED IN FREE MODE TO 100
-  // --- PAGINATION METHOD (Primary method for the feed) ---
-  // Future<List<MemoModelPost>> getPostsPaginated({required int limit, String? postId, List<String> mutedCreators = const []}) async {
-  //   if (_isDebugMode) {
-  //     _print('PSF: 🔄📮 PostServiceFeed.getPostsPaginated() called');
-  //     _print('PSF:    📊 Parameters:');
-  //     _print('PSF:    ├── limit: $limit');
-  //     _print('PSF:    ├── postId: $postId');
-  //     _print('PSF:    ├── mutedCreators: ${mutedCreators.length} creators');
-  //     if (mutedCreators.isNotEmpty) {
-  //       _print('PSF:    └── muted IDs: ${mutedCreators.take(5).toList()}${mutedCreators.length > 5 ? '...' : ''}');
-  //     }
-  //   }
-  //
-  //   Query query = _firestore.collection(_collectionName).orderBy(orderByField, descending: descendingOrder);
-  //
-  //   if (_isDebugMode) {
-  //     _print('PSF:    📋 Base query: $_collectionName ordered by $orderByField (descending: $descendingOrder)');
-  //   }
-  //
-  //   var startAfterDoc = postId == null ? null : await _getDocumentSnapshot(postId);
-  //
-  //   if (startAfterDoc != null) {
-  //     if (_isDebugMode) {
-  //       _print('PSF:    🎯 Using pagination cursor for post: $postId');
-  //       _print('PSF:    📍 Cursor orderByField Value: ${startAfterDoc.data()}');
-  //     }
-  //     query = query.startAfterDocument(startAfterDoc);
-  //   } else {
-  //     if (_isDebugMode) _print('PSF:    🏁 No cursor - starting from beginning');
-  //   }
-  //
-  //   var take = mutedCreators.take(10).toList();
-  //   if (take.isNotEmpty) {
-  //     if (_isDebugMode) {
-  //       _print('PSF:    🔇 Applying muted creators filter: ${take.length} creators');
-  //       _print('PSF:    ├── Filtered IDs: $take');
-  //     }
-  //     query = query.where("creatorId", whereNotIn: take);
-  //   } else {
-  //     if (_isDebugMode) _print('PSF:    🔊 No muted creators to filter');
-  //   }
-  //
-  //   if (_isDebugMode) {
-  //     _print('PSF:    🎯 Final query parameters:');
-  //     _print('PSF:    ├── limit: $limit');
-  //     _print('PSF:    ├── hasCursor: ${startAfterDoc != null}');
-  //     _print('PSF:    ├── mutedFilter: ${take.isNotEmpty}');
-  //     _print('PSF:    └── executing Firestore query...');
-  //   }
-  //
-  //   final stopwatch = Stopwatch()..start();
-  //   final querySnapshot = await query.limit(limit).get();
-  //   stopwatch.stop();
-  //
-  //   if (_isDebugMode) {
-  //     _print('PSF:    ✅ Firestore query completed in ${stopwatch.elapsedMilliseconds}ms');
-  //     _print('PSF:    📦 Query result: ${querySnapshot.docs.length} documents');
-  //     _print('PSF:    🏷️ Document IDs: ${querySnapshot.docs.map((doc) => doc.id).toList()}');
-  //   }
-  //
-  //   final posts = querySnapshot.docs.map((doc) {
-  //     return MemoModelPost.fromSnapshot(doc);
-  //   }).toList();
-  //
-  //   if (_isDebugMode) {
-  //     _print('PSF:    🎉 Successfully parsed ${posts.length} posts');
-  //     _print('PSF:    📊 Post details:');
-  //     for (var i = 0; i < posts.length; i++) {
-  //       final post = posts[i];
-  //       _print('PSF:    ├── [$i] ${post.id} by ${post.creatorId}');
-  //       _print('PSF:    │   ├── imageUrl: ${post.imageUrl?.isNotEmpty ?? false}');
-  //       _print('PSF:    │   ├── imgurUrl: ${post.imgurUrl?.isNotEmpty ?? false}');
-  //       _print('PSF:    │   ├── ipfsCid: ${post.ipfsCid?.isNotEmpty ?? false}');
-  //       _print('PSF:    │   └── created: ${post.createdDateTime}');
-  //     }
-  //     _print('PSF:    └── 📮 PostServiceFeed.getPostsPaginated() completed');
-  //   }
-  //
-  //   return posts;
-  // }
   Future<List<MemoModelPost>> getPostsPaginated({required int limit, String? postId, List<String> mutedCreators = const []}) async {
     if (_isDebugMode) {
       _print('PSF: 🔄📮 PostServiceFeed.getPostsPaginated() called');
@@ -115,18 +34,6 @@ class PostServiceFeed {
     if (_isDebugMode) {
       _print('PSF:    📋 Base query: $_collectionName ordered by $orderByField (descending: $descendingOrder)');
     }
-
-    // var startAfterDoc = postId == null ? null : await _getDocumentSnapshot(postId);
-    //
-    // if (startAfterDoc != null) {
-    //   if (_isDebugMode) {
-    //     _print('PSF:    🎯 Using pagination cursor for post: $postId');
-    //     _print('PSF:    📍 Cursor orderByField Value: ${startAfterDoc.data()}');
-    //   }
-    //   query = query.startAfterDocument(startAfterDoc);
-    // } else {
-    //   if (_isDebugMode) _print('PSF:    🏁 No cursor - starting from beginning');
-    // }
 
     // FIX: Validate whereNotIn parameters
     var take = mutedCreators.take(10).toList();
@@ -243,35 +150,6 @@ class PostServiceFeed {
       return -1;
     }
   }
-
-  // Future<DocumentSnapshot?> _getDocumentSnapshot(String postId) async {
-  //   if (_isDebugMode) {
-  //     _print('PSF:    🔍📄 _getDocumentSnapshot() called for post: $postId');
-  //   }
-  //
-  //   try {
-  //     final stopwatch = Stopwatch()..start();
-  //     final doc = await FirebaseFirestore.instance.collection(_collectionName).doc(postId).get();
-  //     stopwatch.stop();
-  //
-  //     if (_isDebugMode) {
-  //       _print('PSF:    ✅ Document fetch completed in ${stopwatch.elapsedMilliseconds}ms');
-  //       _print('PSF:    📄 Document exists: ${doc.exists}');
-  //       if (doc.exists) {
-  //         _print('PSF:    📍 Document data keys: ${doc.data()?.keys.join(', ')}');
-  //       }
-  //       _print('PSF:    🔚 _getDocumentSnapshot() completed');
-  //     }
-  //
-  //     return doc.exists ? doc : null;
-  //   } catch (e) {
-  //     if (_isDebugMode) {
-  //       _print('PSF:    ❌📄 Error getting document snapshot: $e');
-  //       _print('PSF:    🔚 _getDocumentSnapshot() failed');
-  //     }
-  //     return null;
-  //   }
-  // }
 
   void _print(String s) {
     if (kDebugMode) print(s);

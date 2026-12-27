@@ -11,10 +11,19 @@ import '../cached_avatar.dart';
 
 class PostCardHeader extends ConsumerWidget {
   final MemoModelPost post;
+  // FIX: Optional explicit creator override. PostCard now passes the creator
+  // returned by postCreatorProvider instead of mutating post.creator in build().
+  final MemoModelCreator? creatorOverride;
   final VoidCallback onLikePostTipCreator;
   final int? index;
 
-  const PostCardHeader({super.key, required this.post, required this.onLikePostTipCreator, this.index});
+  const PostCardHeader({
+    super.key,
+    required this.post,
+    required this.onLikePostTipCreator,
+    this.index,
+    this.creatorOverride,
+  });
 
   void _navigateToProfile(BuildContext context, WidgetRef ref, String creatorId) {
     ref.read(navigationStateProvider.notifier).navigateToCreatorProfile(creatorId);
@@ -23,7 +32,10 @@ class PostCardHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ThemeData theme = Theme.of(context);
-    final MemoModelCreator creator = post.creator ?? MemoModelCreator(id: post.creatorId, name: post.creatorId); // Fallback
+    // FIX: Prefer the explicit override; fall back to post.creator or a stub.
+    final MemoModelCreator creator = creatorOverride ??
+        post.creator ??
+        MemoModelCreator(id: post.creatorId, name: post.creatorId); // Fallback
     final popularityUpdates = ref.watch(postPopularityProvider);
     final feedLimit = ref.watch(feedLimitProvider);
     final updatedScore = popularityUpdates[post.id!];

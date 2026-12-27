@@ -60,6 +60,10 @@ class _PostCardState extends ConsumerState<PostCard> {
 
   // New prefix topic state
   String _immutableTopicPrefix = "";
+  // FIX: Snapshot of the topic id captured when the user selected the topic.
+  // Used so the prefix and the checkbox agree even if the model is
+  // rebuilt/replaced while the input is open.
+  String _selectedTopicId = "";
   Timer? _inputDebounceTimer;
   static const Duration _inputDebounceDuration = Duration(milliseconds: 1000);
 
@@ -77,6 +81,25 @@ class _PostCardState extends ConsumerState<PostCard> {
     _inputDebounceTimer?.cancel();
     _textEditController.dispose();
     super.dispose();
+  }
+
+  // FIX: Reset per-post UI state when the card is reused for a different
+  // post (or the same post was replaced). Without this, a recycled
+  // _PostCardState could carry _hasSelectedTopic / _immutableTopicPrefix /
+  // _selectedHashtags from a different post.
+  @override
+  void didUpdateWidget(covariant PostCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.post.id != widget.post.id) {
+      _inputDebounceTimer?.cancel();
+      _textEditController.clear();
+      _hasSelectedTopic = false;
+      _immutableTopicPrefix = "";
+      _selectedTopicId = "";
+      _showSend = false;
+      _showInput = false;
+      _initializeSelectedHashtags();
+    }
   }
 
   void _initializeSelectedHashtags() {
@@ -216,8 +239,8 @@ class _PostCardState extends ConsumerState<PostCard> {
 
     if (widget.post.youtubeId != null && widget.post.youtubeId!.isNotEmpty) {
       return Padding(padding: insets, child: _buildYouTubeWidget(theme, colorScheme, textTheme));
-    // } else if (widget.post.videoUrl != null && widget.post.videoUrl!.isNotEmpty) {
-    //   return Padding(padding: insets, child: _buildVideoWidget(theme, colorScheme, textTheme));
+      // } else if (widget.post.videoUrl != null && widget.post.videoUrl!.isNotEmpty) {
+      //   return Padding(padding: insets, child: _buildVideoWidget(theme, colorScheme, textTheme));
     } else if (imgUrl.isNotEmpty) {
       return Padding(
         padding: insets,
@@ -389,14 +412,23 @@ class _PostCardState extends ConsumerState<PostCard> {
     }
   }
 
+  // FIX: Snapshot the topic id at tap time. If the model was mutated/replaced
+  // between the footer build (which drew the checkbox) and this tap, we log
+  // and bail instead of silently rendering a lone "@".
   void _onSelectTopic() {
     if (!mounted) return;
 
+    final rawTopicId = (widget.post.topicId ?? "").trim();
+    if (rawTopicId.isEmpty) {
+      _logError("ON_SELECT_TOPIC: topicId is empty at tap time for post ${widget.post.id}");
+      return;
+    }
+
     setState(() {
-      final topicId = widget.post.topicId.startsWith("@") ? widget.post.topicId.substring(1) : widget.post.topicId;
+      final topicId = rawTopicId.startsWith("@") ? rawTopicId.substring(1) : rawTopicId;
 
       _hasSelectedTopic = !_hasSelectedTopic;
-
+      _selectedTopicId = _hasSelectedTopic ? topicId : "";
       _immutableTopicPrefix = _hasSelectedTopic ? "@$topicId" : "";
 
       _showInput = _hasSelectedTopic || _selectedHashtags.any((selected) => selected);
@@ -601,6 +633,8 @@ class _PostCardState extends ConsumerState<PostCard> {
     _textEditController.clear();
     _hasSelectedTopic = false;
     _immutableTopicPrefix = "";
+    // FIX: clear the topic snapshot too.
+    _selectedTopicId = "";
     _showSend = false;
     _showInput = false;
     _initializeSelectedHashtags();
@@ -692,8 +726,10 @@ class _PostCardState extends ConsumerState<PostCard> {
       skipLoadingOnReload: true,
       skipLoadingOnRefresh: true,
       data: (creator) {
-        widget.post.creator = creator;
-
+        // FIX: No longer mutate widget.post.creator here. Instead pass the
+        // creator down explicitly to PostCardHeader. This removes the second
+        // in-place mutation of the shared MemoModelPost on every provider
+        // emission.
         return _wrapInAnimationStack(
           theme,
           Card(
@@ -705,7 +741,12 @@ class _PostCardState extends ConsumerState<PostCard> {
               children: [
                 SizedBox(height: 3),
                 if (_isSendingLikeTx) AnimGrowFade(show: _isSendingLikeTx, child: LinearProgressIndicator(minHeight: 1.5)),
-                PostCardHeader(post: widget.post, onLikePostTipCreator: _sendTipToCreator, index: widget.index),
+                PostCardHeader(
+                  post: widget.post,
+                  creatorOverride: creator,
+                  onLikePostTipCreator: _sendTipToCreator,
+                  index: widget.index,
+                ),
                 _buildPostMedia(theme, colorScheme, textTheme),
                 PostCardFooter(
                   topicIdPrefix: _immutableTopicPrefix,

@@ -45,30 +45,48 @@ class PostCardFooter extends ConsumerWidget {
     // required this.maxTagsCounter,
   });
 
+  // FIX: Pure derivation of the display text. NEVER mutates [post].
+  // Previously this logic ran as `post.text = ...` inside build(), which
+  // mutated the shared MemoModelPost on every rebuild and raced with
+  // _onSelectTopic reading post.topicId at tap time.
+  static String _deriveDisplayText(MemoModelPost post) {
+    String text = post.text ?? '';
+    final mediaUrl = post.mediaUrl;
+    if (text.isNotEmpty && post.hasMedia && mediaUrl != null && mediaUrl.isNotEmpty) {
+      text = text.replaceAll(mediaUrl, "");
+    }
+    return HtmlUnescape().convert(text);
+  }
+
+  // FIX: Pure derivation of the topic string. NEVER mutates [post].
+  static String _deriveTopicId(MemoModelPost post) {
+    final raw = post.topicId ?? '';
+    return HtmlUnescape().convert(raw);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ThemeData theme = Theme.of(context);
     final MediaQueryData mediaQuery = MediaQuery.of(context);
     final bool isKeyboardVisible = mediaQuery.viewInsets.bottom > 0;
 
-    if (post.text != null && post.text!.isNotEmpty && post.hasMedia) {
-      post.text = post.text!.replaceAll(post.mediaUrl, "");
-    }
-
-    post.text = HtmlUnescape().convert(post.text ?? "");
+    // FIX: Local, immutable snapshots — computed fresh on every build,
+    // but never written back to the shared model.
+    final String displayText = _deriveDisplayText(post);
+    final String displayTopicId = _deriveTopicId(post);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (post.topicId.isNotEmpty) _buildTopicCheckBoxWidget(theme),
+          if (displayTopicId.isNotEmpty) _buildTopicCheckBoxWidget(theme, displayTopicId),
           if (post.tagIds.isNotEmpty) ...[
             const SizedBox(height: 4),
             _buildHashtagCheckboxesWidget(theme),
             const SizedBox(height: 8)
           ],
-          if (post.text != null && post.text!.isNotEmpty) ...[
+          if (displayText.isNotEmpty) ...[
             // Force left alignment for text
             Align(
               alignment: Alignment.centerLeft,
@@ -78,7 +96,7 @@ class PostCardFooter extends ConsumerWidget {
                   onTap: () async {
                     await Clipboard.setData(ClipboardData(
                       text: "${post.creator!.name} wrote on ${post
-                          .dateTimeFormattedSafe()}: ${post.text}",
+                          .dateTimeFormattedSafe()}: $displayText",
                     ));
                     if (context.mounted) {
                       ref.read(snackbarServiceProvider).showTranslatedSnackBar(
@@ -159,7 +177,9 @@ class PostCardFooter extends ConsumerWidget {
     );
   }
 
-  Widget _buildTopicCheckBoxWidget(ThemeData theme) {
+  // FIX: takes displayTopicId as a parameter instead of re-reading
+  // post.topicId and re-unescaping inside.
+  Widget _buildTopicCheckBoxWidget(ThemeData theme, String displayTopicId) {
     var color = theme.colorScheme.secondary;
     return Align(
       alignment: Alignment.centerLeft,
@@ -183,7 +203,7 @@ class PostCardFooter extends ConsumerWidget {
               SizedBox(
                 width: 288,
                 child: Text(
-                  HtmlUnescape().convert(post.topicId),
+                  displayTopicId,
                   style: theme.textTheme.bodyLarge?.copyWith(
                     color: hasSelectedTopic ? color : theme.colorScheme
                         .onSurface,

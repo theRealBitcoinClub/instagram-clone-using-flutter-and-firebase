@@ -153,6 +153,11 @@ class WsGraphCashTransport implements GraphCashTransport {
   }
 
   Future<WsSocket> _ensureSocket() {
+    if (_disposed) {
+      return Future.error(
+        const GraphCashNetworkException('WebSocket transport disposed'),
+      );
+    }
     if (_socket != null) return Future.value(_socket!);
     if (_connecting != null) return _connecting!;
     _connecting = _connect();

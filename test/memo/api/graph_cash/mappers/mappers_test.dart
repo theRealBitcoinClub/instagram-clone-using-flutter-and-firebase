@@ -46,22 +46,62 @@ void main() {
       expect(out.text, 'look');
     });
 
-    test('extracts youtube id from youtu.be', () {
-      final post = GraphPost(
-        txHash: 'tx',
-        text: 'watch https://youtu.be/abc123',
-        seen: DateTime.utc(2026),
-      );
-      expect(mapper.map(post).youtubeId, 'abc123');
-    });
+    group('youtubeId extraction', () {
+      const validId = 'dQw4w9WgXcQ'; // exactly 11 chars
 
-    test('extracts youtube id from watch?v=', () {
-      final post = GraphPost(
-        txHash: 'tx',
-        text: 'watch https://www.youtube.com/watch?v=xyz',
-        seen: DateTime.utc(2026),
-      );
-      expect(mapper.map(post).youtubeId, 'xyz');
+      test('extracts youtube id from youtu.be with 11-char id', () {
+        final post = GraphPost(
+          txHash: 'tx',
+          text: 'watch https://youtu.be/$validId',
+          seen: DateTime.utc(2026),
+        );
+        expect(mapper.map(post).youtubeId, validId);
+      });
+
+      test('extracts youtube id from watch?v= with 11-char id', () {
+        final post = GraphPost(
+          txHash: 'tx',
+          text: 'watch https://www.youtube.com/watch?v=$validId',
+          seen: DateTime.utc(2026),
+        );
+        expect(mapper.map(post).youtubeId, validId);
+      });
+
+      test('rejects youtube id that is one character too short (10 chars)', () {
+        final post = GraphPost(
+          txHash: 'tx',
+          text: 'watch https://youtu.be/dQw4w9WgXc', // 10 chars
+          seen: DateTime.utc(2026),
+        );
+        expect(mapper.map(post).youtubeId, isNull);
+      });
+
+      test('rejects youtube id that is one character too long (12 chars)', () {
+        final post = GraphPost(
+          txHash: 'tx',
+          text: 'watch https://youtu.be/dQw4w9WgXcQQ', // 12 chars
+          seen: DateTime.utc(2026),
+        );
+        expect(mapper.map(post).youtubeId, isNull);
+      });
+
+      test('rejects short synthetic id from youtu.be (abc123)', () {
+        final post = GraphPost(
+          txHash: 'tx',
+          text: 'watch https://youtu.be/abc123',
+          seen: DateTime.utc(2026),
+        );
+        expect(mapper.map(post).youtubeId, isNull);
+      });
+
+      test('rejects short synthetic id from watch?v= (xyz)', () {
+        final post = GraphPost(
+          txHash: 'tx',
+          text: 'watch https://www.youtube.com/watch?v=xyz',
+          seen: DateTime.utc(2026),
+        );
+        expect(mapper.map(post).youtubeId, isNull);
+      });
     });
 
     test('extracts odysee url', () {

@@ -24,12 +24,15 @@ class GraphPost {
   final String? roomName;
 
   factory GraphPost.fromJson(Map<String, dynamic> json) {
-    final tx = json['tx'] as Map<String, dynamic>?;
-    final lock = json['lock'] as Map<String, dynamic>?;
-    final profile = lock?['profile'] as Map<String, dynamic>?;
-    final name = profile?['name'] as Map<String, dynamic>?;
-    final parent = json['parent'] as Map<String, dynamic>?;
-    final room = json['room'] as Map<String, dynamic>?;
+    Map<String, dynamic>? asMap(Object? v) =>
+        v is Map<String, dynamic> ? v : null;
+
+    final tx = asMap(json['tx']);
+    final lock = asMap(json['lock']);
+    final profile = asMap(lock?['profile']);
+    final name = asMap(profile?['name']);
+    final parent = asMap(json['parent']);
+    final room = asMap(json['room']);
 
     return GraphPost(
       txHash: json['tx_hash'] as String?,

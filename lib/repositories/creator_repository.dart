@@ -358,3 +358,11 @@ final getCreatorProvider = FutureProvider.family<MemoModelCreator?, String>((ref
 });
 
 final creatorRepositoryProvider = Provider((ref) => CreatorRepository(ref));
+
+final creatorStreamProvider = StreamProvider.family<MemoModelCreator?, String>((ref, id) async* {
+  final repo = ref.watch(creatorRepositoryProvider);
+  // Emit current cached value immediately so the dialog has something on open.
+  yield await repo.getCreator(id);
+  // Then emit every subsequent saveToCache for this id.
+  yield* repo.watchCreator(id);
+});

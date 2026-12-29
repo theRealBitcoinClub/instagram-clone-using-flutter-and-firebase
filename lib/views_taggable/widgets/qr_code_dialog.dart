@@ -39,6 +39,10 @@ class _QrCodeDialogState extends ConsumerState<QrCodeDialog> {
   bool _zoomQr = false;
   var toggleKey;
 
+  StreamSubscription<MemoModelCreator?>? _creatorSub;
+  MemoModelCreator? _creator;
+  Timer? _dialogRefreshTimer;
+
   // Captured notifier instance — safe to use in dispose() where `ref` is not.
   late final ProfileBalanceProvider _balanceNotifier;
 
@@ -47,6 +51,25 @@ class _QrCodeDialogState extends ConsumerState<QrCodeDialog> {
     super.initState();
     // Capture the notifier once, while `ref` is still valid.
     _balanceNotifier = ref.read(profileBalanceProvider.notifier);
+
+    final repo = ref.read(creatorRepositoryProvider);
+
+    _creatorSub = repo.watchCreator(widget.memoProfileId).listen((c) {
+      if (mounted) setState(() => _creator = c);
+    });
+
+    repo.getCreator(widget.memoProfileId).then((c) {
+      if (mounted) setState(() => _creator = c);
+    });
+
+    _dialogRefreshTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (mounted) {
+        // Force a refresh through the provider, which calls refreshMemoBalance
+        // -> saveToCache -> notifyCreatorUpdated -> _creatorSub.
+        _balanceNotifier.setQrDialogMode(_isCashtokenFormat, widget.memoProfileId);
+      }
+    });
+
     toggleKey = 'qr_code_toggle_state${widget.memoProfileId}';
     _loadToggleState(context);
   }
@@ -159,7 +182,9 @@ class _QrCodeDialogState extends ConsumerState<QrCodeDialog> {
     final ThemeData theme = Theme.of(dialogCtx);
     final ColorScheme colorScheme = theme.colorScheme;
     final TextTheme textTheme = theme.textTheme;
-    MemoModelCreator? creator = ref.watch(getCreatorProvider(widget.memoProfileId)).value;
+    // MemoModelCreator? creator = ref.watch(getCreatorProvider(widget.memoProfileId)).value;
+    // MemoModelCreator? creator = ref.watch(creatorStreamProvider(widget.memoProfileId)).value;
+    MemoModelCreator? creator = _creator;
     String cashtokenAddress = creator?.bchAddressCashtokenAware ?? "";
     String memoAdressCashtokenFormat = convertToBchFormat(creator?.id ?? "");
 
@@ -360,6 +385,9 @@ class _QrCodeDialogState extends ConsumerState<QrCodeDialog> {
   @override
   void dispose() {
     // Use the captured notifier instance — `ref` is unsafe in dispose().
+    _balanceNotifier.stopQrDialogRefresh();
+    _dialogRefreshTimer?.cancel();
+    _creatorSub?.cancel();
     _balanceNotifier.stopQrDialogRefresh();
     super.dispose();
   }

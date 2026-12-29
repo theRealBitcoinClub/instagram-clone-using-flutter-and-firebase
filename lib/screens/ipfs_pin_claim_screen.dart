@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:mahakka/app_bar_burn_mahakka_theme.dart';
 import 'package:mahakka/app_utils.dart';
 import 'package:mahakka/external_browser_launcher.dart';
+import 'package:mahakka/memo/base/memo_publisher.dart';
 import 'package:mahakka/screens/icon_action_button.dart';
 import 'package:mahakka/utils/snackbar.dart';
 import 'package:mahakka/views_taggable/widgets/qr_code_dialog.dart';
@@ -294,10 +295,10 @@ class _PinClaimScreenState extends ConsumerState<IpfsPinClaimScreen> {
     _startCountdown();
 
     try {
-      final accountant = ref.read(memoAccountantProvider);
-      final result = await accountant.pinIpfsFile(_selectedFile!, _cid!);
+      final MemoAccountant accountant = ref.read(memoAccountantProvider);
+      final MemoPublishResult result = await accountant.pinIpfsFile(_selectedFile!, _cid!);
 
-      if (result == MemoAccountantResponse.yes) {
+      if (result.response == MemoAccountantResponse.yes) {
         _stopCountdown();
         if (mounted) ScaffoldMessenger.of(context).clearSnackBars();
         if (mounted) Navigator.pop(context);

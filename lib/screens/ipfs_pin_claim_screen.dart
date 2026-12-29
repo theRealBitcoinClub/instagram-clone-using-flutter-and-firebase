@@ -39,7 +39,6 @@ class _PinClaimScreenState extends ConsumerState<IpfsPinClaimScreen> {
   File? _selectedFile;
   double? _pinClaimPrice;
   String? _cid;
-  String? _pobTxid;
   String? _claimTxid;
   String? _error;
   bool _isLoading = false;
@@ -50,7 +49,7 @@ class _PinClaimScreenState extends ConsumerState<IpfsPinClaimScreen> {
 
   // Timer variables
   Timer? _countdownTimer;
-  int _countdownSeconds = 78;
+  int _countdownSeconds = 28;
   bool _showOverlay = false;
 
   final String _serverUrl = 'https://file-stage.fullstack.cash';
@@ -345,7 +344,6 @@ class _PinClaimScreenState extends ConsumerState<IpfsPinClaimScreen> {
   void _resetState() {
     setState(() {
       _cid = null;
-      _pobTxid = null;
       _claimTxid = null;
       _error = null;
     });

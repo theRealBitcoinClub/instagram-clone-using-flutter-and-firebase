@@ -74,6 +74,16 @@ class _PinClaimScreenState extends ConsumerState<IpfsPinClaimScreen> {
     context.afterBuildAsync(refreshUI: false, () async {
       (await ipfsPinClaimServiceFactory()).executeFakeApiRequestForWakeUp();
     });
+    ref.listenManual(
+      getCreatorProvider(ref.read(userProvider)!.id),
+          (previous, next) {
+        final balance = next.value?.balanceMemo ?? -1;
+        if (balance > lastBalance && balance > 0 && _error != null) {
+          setState(() => _error = null);
+        }
+        lastBalance = balance;
+      },
+    );
     print('IpfsPinClaimScreen: Initialized');
   }
 
@@ -361,13 +371,13 @@ class _PinClaimScreenState extends ConsumerState<IpfsPinClaimScreen> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final textTheme = theme.textTheme;
-    MemoModelCreator? creator = ref.watch(getCreatorProvider(ref.read(userProvider)!.id)).value;
-    var currentBalance = creator != null ? creator.balanceMemo : -1;
-    if (currentBalance > lastBalance && currentBalance > 0)
-      setState(() {
-        _error = null;
-      });
-    lastBalance = currentBalance;
+    // MemoModelCreator? creator = ref.watch(getCreatorProvider(ref.read(userProvider)!.id)).value;
+    // var currentBalance = creator != null ? creator.balanceMemo : -1;
+    // if (currentBalance > lastBalance && currentBalance > 0)
+    //   setState(() {
+    //     _error = null;
+    //   });
+    // lastBalance = currentBalance;
 
     return WillPopScope(
       onWillPop: _onWillPop,

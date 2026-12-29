@@ -10,6 +10,12 @@ import '../../main.dart';
 import '../../repositories/profile_post_cache.dart';
 import '../isar/isar_shared_preferences.dart';
 
+/// Builds the SharedPreferences key that stores the last known Firebase post
+/// count for [creatorId] at [limit]. Used by both PostServiceProfile (to read
+/// and write the count after a Firebase fetch) and PostRepository (to bump the
+/// count after a successful local publication).
+String profilePostCountKey(int limit, String creatorId) => '${limit}_post_count_$creatorId';
+
 class PostServiceProfile {
   static const String orderByField = "createdDateTime";
   static const bool descendingOrder = true;
@@ -17,8 +23,8 @@ class PostServiceProfile {
   final String _collectionName;
 
   PostServiceProfile({FirebaseFirestore? firestore, String collectionName = FirestoreCollections.posts})
-    : _firestore = firestore ?? FirebaseFirestore.instance,
-      _collectionName = collectionName;
+      : _firestore = firestore ?? FirebaseFirestore.instance,
+        _collectionName = collectionName;
 
   // --- SIMPLE LIST IMPLEMENTATION FOR PROFILE POSTS ---
   Future<List<MemoModelPost>> getPostsByCreatorIdList(String creatorId, Ref ref, int limit) async {
@@ -27,7 +33,7 @@ class PostServiceProfile {
     try {
       final postCache = ref.read(profilePostCacheProvider);
       final sharedPrefs = ref.read(sharedPreferencesProvider);
-      final countKey = '${limit}_post_count_$creatorId';
+      final countKey = profilePostCountKey(limit, creatorId);
 
       final currentCount = await _getPostCountByCreatorId(creatorId);
       _print("📊 PSP: Current post count for $creatorId: $currentCount");
@@ -57,13 +63,13 @@ class PostServiceProfile {
   }
 
   Future<List<MemoModelPost>> fetchFromFirebaseThenSaveToCache(
-    String creatorId,
-    int limit,
-    ProfilePostCache postCache,
-    IsarSharedPreferences sharedPrefs,
-    String countKey,
-    int currentCount,
-  ) async {
+      String creatorId,
+      int limit,
+      ProfilePostCache postCache,
+      IsarSharedPreferences sharedPrefs,
+      String countKey,
+      int currentCount,
+      ) async {
     _print("🔄 PSP: Count changed or first load, fetching from Firebase");
 
     // var limit = ref.read(profileLimitProvider);

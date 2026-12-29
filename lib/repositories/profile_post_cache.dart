@@ -59,12 +59,41 @@ class ProfilePostCache {
       _print('❌ PPC: Stack trace: $stack');
     }
   }
-  //
-  // Future<void> cacheProfilePosts(String creatorId, List<MemoModelPost> posts) async {
-  //   _print('👤 PPC: cacheProfilePosts called for creator: $creatorId, posts: ${posts.length}');
-  //   await saveProfilePosts(creatorId, posts);
-  //   _print('✅ PPC: cacheProfilePosts completed for creator: $creatorId');
-  // }
+
+  /// Insert or update the given posts in the profile cache without removing
+  /// the creator's other cached posts. Use this for local commits after a
+  /// publication; [saveProfilePosts] replaces the creator's whole cache and
+  /// must not be used for that purpose.
+  ///
+  /// Returns true if the write transaction completed, false otherwise.
+  Future<bool> upsertProfilePosts(List<MemoModelPost> posts) async {
+    final validPosts = posts.where((post) => post.id != null && post.id!.isNotEmpty).toList();
+    if (validPosts.isEmpty) {
+      _print('❌ PPC: upsertProfilePosts — no valid posts to save');
+      return false;
+    }
+
+    final isar = await _profileIsar;
+    final postsDb = validPosts.map((post) => MemoModelPostDb.fromAppModel(post, postType: PostTypes.profile)).toList();
+
+    try {
+      await isar.writeTxn(() async {
+        for (final row in postsDb) {
+          await isar.memoModelPostDbs
+              .where()
+              .postIdPostTypeEqualTo(row.postId, PostTypes.profile.id)
+              .deleteAll();
+        }
+        await isar.memoModelPostDbs.putAll(postsDb);
+      });
+      _print('✅ PPC: upsertProfilePosts inserted/updated ${postsDb.length} posts');
+      return true;
+    } catch (e, stack) {
+      _print('❌ PPC: ERROR in upsertProfilePosts transaction: $e');
+      _print('❌ PPC: Stack trace: $stack');
+      return false;
+    }
+  }
 
   Future<List<MemoModelPost>> getCachedProfilePosts(String creatorId, limit) async {
     _print('👤 PPC: getCachedProfilePosts called for creator: $creatorId');
@@ -79,7 +108,7 @@ class ProfilePostCache {
           .postTypeEqualTo(PostTypes.profile.id)
           .sortByCreatedDateTimeDesc()
           .limit(limit)
-          // .limit(ref.read(profileLimitProvider))
+      // .limit(ref.read(profileLimitProvider))
           .findAll();
 
       final posts = postsDb.map((db) => db.toAppModel()).toList();

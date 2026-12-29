@@ -583,6 +583,7 @@ class _PostCardState extends ConsumerState<PostCard> {
     }
 
     MemoModelPost postCopy = widget.post.copyWith(
+      creatorId: ref.read(userProvider)!.id,
       videoUrl: isRepost ? widget.post.videoUrl : "",
       imageUrl: isRepost ? widget.post.imageUrl : "",
       ipfsCid: isRepost ? widget.post.ipfsCid : "",

@@ -71,6 +71,36 @@ class ProfileDataNotifier extends AsyncNotifier<ProfileData> {
     return state.value ?? ProfileData.empty();
   }
 
+  /// Insert a post into the profile state after a successful local
+  /// publication. No-op if the currently loaded profile is not the author's.
+  ///
+  /// The loaded profile is the authority on what [state.value] represents.
+  /// The notifier is called unconditionally from [PostRepository]; if the
+  /// app is displaying another creator's profile, `state.value.creator.id`
+  /// will not match [post.creatorId] and the method returns without touching
+  /// state.
+  void addLocallyPublishedPost(MemoModelPost post) {
+    final data = state.value;
+    if (data == null || post.id == null) return;
+
+    // The loaded profile is the authority on what state currently represents.
+    if (data.creator?.id != post.creatorId) return;
+
+    if (data.posts.any((p) => p.id == post.id)) return;
+
+    final updatedPosts = [post, ...data.posts];
+    final updatedCategorizer = PostsCategorizer.fromPosts(updatedPosts);
+
+    state = AsyncValue.data(
+      data.copyWith(
+        posts: updatedPosts,
+        categorizer: updatedCategorizer,
+      ),
+    );
+
+    _print("✅ PDN: Locally published post inserted into profile: ${post.id}");
+  }
+
   void _setupCreatorSubscription(String profileId) {
     if (_currentWatchedCreatorId == profileId) return;
     _cancelCreatorSubscription();

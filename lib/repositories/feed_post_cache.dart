@@ -47,13 +47,13 @@ class FeedPostCache {
 
   // --- Feed Posts Operations ---
 
-  Future<void> saveFeedPosts(List<MemoModelPost> posts) async {
+  Future<bool> saveFeedPosts(List<MemoModelPost> posts) async {
     _print('💾 FPC: saveFeedPosts called with ${posts.length} posts');
     final validPosts = posts.where((post) => post.id != null && post.id!.isNotEmpty).toList();
 
     if (validPosts.isEmpty) {
       _print('❌ FPC: No valid posts to save (all muted or invalid)');
-      return;
+      return false;
     }
     _print('💾 FPC: Saving ${validPosts.length} valid posts to feed cache (filtered from ${posts.length})');
 
@@ -79,9 +79,11 @@ class FeedPostCache {
         await _enforceFeedDiskSizeLimit(isar);
       });
       _print('✅ FPC: saveFeedPosts transaction completed successfully');
+      return true;
     } catch (e, stack) {
       _print('❌ FPC: ERROR in saveFeedPosts transaction: $e');
       _print('❌ FPC: Stack trace: $stack');
+      return false;
     }
   }
 
@@ -113,15 +115,15 @@ class FeedPostCache {
             .not()
             .anyOf(mutedCreators, (q, String creatorId) => q.creatorIdEqualTo(creatorId))
             .sortByCreatedDateTimeDesc()
-            // .offset(offset)
-            // .limit(FeedPostsNotifier.pageSize)
+        // .offset(offset)
+        // .limit(FeedPostsNotifier.pageSize)
             .findAll();
       } else {
         postsDb = await isar.memoModelPostDbs
             .where()
             .sortByCreatedDateTimeDesc()
-            // .offset(offset)
-            // .limit(FeedPostsNotifier.pageSize)
+        // .offset(offset)
+        // .limit(FeedPostsNotifier.pageSize)
             .findAll();
       }
 

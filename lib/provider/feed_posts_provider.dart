@@ -137,20 +137,26 @@ class FeedPostsNotifier extends StateNotifier<FeedState> {
     super.dispose();
   }
 
-  /// Insert a locally published post at the head of the feed and increment
-  /// the known total count. The incremented count is persisted so that the
-  /// next [_fetchData] call does not observe a stale previous count.
+  /// Insert a locally published post at the head of the feed state.
+  /// Does not modify the stored total post count.
   void addLocallyPublishedPost(MemoModelPost post) {
     if (post.id == null) return;
     if (state.posts.any((p) => p.id == post.id)) return;
 
     state = state.copyWith(
       posts: [post, ...state.posts],
-      totalPostCount: state.totalPostCountInFirebase + 1,
     );
+  }
+
+  /// Increment the stored total post count for the current feed limit so the
+  /// next [_fetchData] call does not re-fetch from Firebase. Also updates
+  /// the in-memory [FeedState.totalPostCountInFirebase] to match.
+  Future<void> bumpFeedPostCount() async {
+    final newCount = state.totalPostCountInFirebase + 1;
+    state = state.copyWith(totalPostCount: newCount);
 
     final key = 'last_total_post_count$_currentFeedLimit';
-    _prefs?.setInt(key, state.totalPostCountInFirebase);
+    await _prefs?.setInt(key, newCount);
   }
 
   Future<void> fetchInitialPosts({bool forceFetchFire = false}) async {
@@ -264,11 +270,15 @@ class FeedPostsNotifier extends StateNotifier<FeedState> {
   Future<void> _loadFromCache() async {
     print('FPPR:💾 _loadFromCache');
 
+    // try {
+    // Determine if this is initial load or loading more based on current state
     final bool isTopLoad = state.isLoadingInitialAtTop || state.isRefreshingByUserRequest;
 
+    // final pageNumber = isTopLoad ? 1 : (state.posts.length ~/ pageSize) + 1;
     print('FPPR:📄 Loading page from cache (isTopLoad: $isTopLoad)');
 
     final cachedPosts = await _cacheRepository.getFeedPage(1, _currentFeedLimit);
+    // final cachedPosts = await _cacheRepository.getFeedPage(pageNumber);
     print('FPPR:💾 Cache result - posts: ${cachedPosts?.length}');
 
     if (cachedPosts != null && cachedPosts.isNotEmpty) {
@@ -278,10 +288,17 @@ class FeedPostsNotifier extends StateNotifier<FeedState> {
       state = state.copyWith(
         posts: newPosts,
         isLoadingInitial: false,
+        // hasReachedCacheEnd: cachedPosts.length < pageSize,
         clearErrorMessage: true,
       );
 
       print('FPPR:✅ Loaded ${cachedPosts.length} posts from cache - total: ${state.posts.length}');
+
+      // // If we got less than a full page from cache, we've reached cache end
+      // if (cachedPosts.length < pageSize && state.hasMorePosts) {
+      //   print('FPPR:🏁 Reached end of cache, next load will use network');
+      //   // if (state.posts.length < pageSize) fetchInitialPosts();
+      // }
     } else {
       // No posts in cache
       if (isTopLoad) {

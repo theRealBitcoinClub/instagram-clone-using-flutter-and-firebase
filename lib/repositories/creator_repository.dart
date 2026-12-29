@@ -69,7 +69,8 @@ class CreatorRepository {
 
   // --- CACHE MANAGEMENT ---
 
-  /// Gets a creator from cache (memory -> Isar)
+  /// Gets a creator from cache (memory -> Isar).
+  /// Returns the cached instance (callers must NOT mutate it — use copyWith).
   Future<MemoModelCreator?> _getFromCache(String creatorId) async {
     // Layer 1: Check in-memory cache
     if (_inMemoryCache.containsKey(creatorId)) {
@@ -117,24 +118,25 @@ class CreatorRepository {
   // --- PUBLIC API ---
 
   Future<MemoModelCreator?> getCreator(
-    String creatorId, {
-    bool saveToFirebase = false,
-    bool forceScrape = false,
-    bool useCache = true, // New parameter to control cache usage
-  }) async {
+      String creatorId, {
+        bool saveToFirebase = false,
+        bool forceScrape = false,
+        bool useCache = true, // New parameter to control cache usage
+      }) async {
     final cachedCreator = await _getFromCache(creatorId);
     if (useCache && cachedCreator != null
-        // && !isIncompleteModel(cachedCreator)
+    // && !isIncompleteModel(cachedCreator)
     ) {
-        return cachedCreator;
+      // Defensive copy so callers can't mutate the shared cached instance.
+      return cachedCreator.copyWith();
     }
 
     MemoModelCreator? resultCreator;
-    resultCreator = cachedCreator ?? MemoModelCreator(id: creatorId, name: "Loading...");
+    resultCreator = cachedCreator?.copyWith() ?? MemoModelCreator(id: creatorId, name: "Loading...");
     MemoModelCreator? firebaseCreator;
 
     if (!forceScrape) {
-    firebaseCreator = await ref.read(creatorServiceProvider).getCreatorOnce(creatorId);
+      firebaseCreator = await ref.read(creatorServiceProvider).getCreatorOnce(creatorId);
       if (firebaseCreator != null) {
         _print("INFO: Fetched creator $creatorId from Firebase. Saving to cache.");
         await saveToCache(firebaseCreator, saveToFirebase: false); // Already in Firebase
@@ -154,7 +156,8 @@ class CreatorRepository {
       }
     }
 
-    return resultCreator;
+    // Always hand back a defensive copy.
+    return resultCreator.copyWith();
   }
 
   bool isIncompleteModel(MemoModelCreator resultCreator) => resultCreator.name.isEmpty || resultCreator.name.startsWith("https");
@@ -169,7 +172,7 @@ class CreatorRepository {
 
     //TODO MAYBE ADD BOOL TO ONLY SAVE ON PROFILE UPDATES BECAUSE OTHERWISE WHO CARES ABOUT CREATOR BEING ON FIREBASE AS THAT ONLY MATTERS IF THEY ARE REGISTERED USERS WITH CUSTOM IMAGE URL
     if (creator.profileImageAvatar().isNotEmpty && creator.profileImageAvatar() != oldUrl) {
-      await saveToCache(creator, saveToFirebase: true);
+      await saveToCache(creator.copyWith(), saveToFirebase: true);
       return creator.profileImageAvatar();
     }
     ref.read(avatarRefreshStateProvider.notifier).completeRefresh(creatorId);

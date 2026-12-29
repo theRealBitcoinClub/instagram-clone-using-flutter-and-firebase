@@ -20,6 +20,13 @@ class ProfileBalanceProvider extends Notifier<void> {
   bool _isQrDialogOpen = false;
   bool _isQrCashtokenMode = false;
 
+  /// Whether the periodic profile timer was running when the QR dialog opened.
+  bool _resumeProfileTimerOnQrClose = false;
+
+  /// Monotonic request sequence per profile. Any response whose seq is lower
+  /// than the latest issued seq for that profile is dropped.
+  final Map<String, int> _balanceReqSeq = {};
+
   // Debug mode
   final bool _debugMode = kDebugMode;
 
@@ -42,6 +49,20 @@ class ProfileBalanceProvider extends Notifier<void> {
     if (_debugMode) {
       print(message);
     }
+  }
+
+  // --- SEQUENCING HELPERS ---
+
+  /// Returns a new monotonic sequence number for the given profile.
+  int _nextSeq(String profileId) {
+    final next = (_balanceReqSeq[profileId] ?? 0) + 1;
+    _balanceReqSeq[profileId] = next;
+    return next;
+  }
+
+  /// True if [seq] is still the latest issued sequence for [profileId].
+  bool _isLatestSeq(String profileId, int seq) {
+    return (_balanceReqSeq[profileId] ?? 0) == seq;
   }
 
   // Balance-related methods only
@@ -69,26 +90,43 @@ class ProfileBalanceProvider extends Notifier<void> {
       var creatorRepository = ref.read(creatorRepositoryProvider);
       _print('🔧 PBP: 🛠️ Creator repository obtained');
 
+      final seq = _nextSeq(profileId);
+
       final creator = await creatorRepository.getCreator(profileId, saveToFirebase: false);
       _print('👤 PBP: 🔍 Creator fetched: ${creator != null ? "SUCCESS" : "FAILED"}');
 
-      if (creator != null) {
-        _print('🔄 PBP: 💾 Starting balance refresh for creator: ${creator.id}');
-        await creator.refreshBalances(ref, creatorRepository);
-        _print('✅ PBP: 💰 Balance refresh completed for creator: ${creator.id}');
-      } else {
+      if (creator == null) {
         _print('❌ PBP: 👤 Creator is null, skipping balance refresh');
+        _print('✅ PBP: 💰 refreshBalances() completed');
+        return;
       }
 
+      _print('🔄 PBP: 💾 Starting balance refresh for creator: ${creator.id}');
+      MemoModelCreator? updated;
+      try {
+        updated = await creator.refreshBalances(ref, creatorRepository);
+      } catch (e) {
+        _print('❌ PBP: 🚨 Balance refresh failed: $e');
+        _print('✅ PBP: 💰 refreshBalances() completed');
+        return;
+      }
+
+      // Drop stale responses.
+      if (!_isLatestSeq(profileId, seq)) {
+        _print('🚫 PBP: ⏭️ Dropping stale balance refresh (seq=$seq) for $profileId');
+        _print('✅ PBP: 💰 refreshBalances() completed');
+        return;
+      }
+
+      _print('✅ PBP: 💰 Balance refresh completed for creator: ${creator.id}');
+
       _print('📢 PBP: 🔄 Notifying state update for creator');
-      ref.read(profileDataNotifier.notifier).notifyStateUpdateCreator(c: creator);
+      ref.read(profileDataNotifier.notifier).notifyStateUpdateCreator(c: updated);
       _print('📢 PBP: 🔄 Notifying creator repository of update');
-      ref.read(creatorRepositoryProvider).notifyCreatorUpdated(profileId, creator);
-      _print('📢 PBP: 🔄 Invalidating creator repository');
-      ref.invalidate(creatorRepositoryProvider);
+      ref.read(creatorRepositoryProvider).notifyCreatorUpdated(profileId, updated);
 
       _print('📢 PBP: 🔄 Handling token limits update');
-      ref.read(tokenLimitsProvider.notifier).handleCreatorUpdateOnlyIfOwnCreator(creator);
+      ref.read(tokenLimitsProvider.notifier).handleCreatorUpdateOnlyIfOwnCreator(updated);
       _print('✅ PBP: 📢 All notifications sent');
     } else {
       _print('❌ PBP: 👤 No valid profile ID, skipping balance refresh');
@@ -106,9 +144,15 @@ class ProfileBalanceProvider extends Notifier<void> {
 
     if (creator != null && creator.hasRegisteredAsUserFixed) {
       _print('✅ PBP: 👤 Creator is registered user, refreshing Mahakka balance');
-      await creator.refreshBalanceMahakka(ref);
-      _print('✅ PBP: 🪙 Mahakka balance refresh completed');
-      return creator;
+      // _refreshBalanceMahakka is private; use refreshBalances() which refreshes both.
+      try {
+        final updated = await creator.refreshBalances(ref, ref.read(creatorRepositoryProvider));
+        _print('✅ PBP: 🪙 Mahakka balance refresh completed');
+        return updated;
+      } catch (e) {
+        _print('❌ PBP: 🚨 Mahakka balance refresh failed: $e');
+        return null;
+      }
     } else {
       if (creator == null) {
         _print('❌ PBP: 👤 Creator is null, cannot refresh Mahakka balance');
@@ -130,9 +174,14 @@ class ProfileBalanceProvider extends Notifier<void> {
 
     if (creator != null) {
       _print('✅ PBP: 👤 Creator found, refreshing Memo balance');
-      await creator.refreshBalanceMemo(ref);
-      _print('✅ PBP: 📝 Memo balance refresh completed');
-      return creator;
+      try {
+        final updated = await creator.refreshBalances(ref, ref.read(creatorRepositoryProvider));
+        _print('✅ PBP: 📝 Memo balance refresh completed');
+        return updated;
+      } catch (e) {
+        _print('❌ PBP: 🚨 Memo balance refresh failed: $e');
+        return null;
+      }
     } else {
       _print('❌ PBP: 👤 Creator is null, cannot refresh Memo balance');
       return null;
@@ -147,6 +196,14 @@ class ProfileBalanceProvider extends Notifier<void> {
     _isQrDialogOpen = true;
     _isQrCashtokenMode = isCashtokenMode;
     _print('📱 PBP: 🎯 QR Dialog state - Open: $_isQrDialogOpen, CashtokenMode: $_isQrCashtokenMode');
+
+    // Pause the profile timer while the QR dialog is open so only one writer
+    // runs per profile. Remember whether it was running so we can restore it.
+    _resumeProfileTimerOnQrClose = _balanceRefreshTimer != null;
+    if (_resumeProfileTimerOnQrClose) {
+      _print('⏸️ PBP: ⏰ Pausing profile balance timer while QR dialog is open');
+      _stopProfileRefreshTimer();
+    }
 
     _stopQrDialogTimer();
     _print('⏹️ PBP: ⏰ Previous QR timer stopped');
@@ -174,6 +231,14 @@ class ProfileBalanceProvider extends Notifier<void> {
     _print('📱 PBP: 🎯 QR Dialog state set to closed');
 
     _stopQrDialogTimer();
+
+    // Restore the profile timer if it was running before the dialog opened.
+    if (_resumeProfileTimerOnQrClose) {
+      _resumeProfileTimerOnQrClose = false;
+      _print('▶️ PBP: ⏰ Resuming profile balance timer after QR dialog close');
+      _startBalanceRefreshTimerProfile();
+    }
+
     _print('✅ PBP: 📱 stopQrDialogRefresh() completed');
   }
 
@@ -199,6 +264,8 @@ class ProfileBalanceProvider extends Notifier<void> {
     }
 
     _print('✅ PBP: 🎯 Conditions met, proceeding with QR balance refresh');
+    final seq = _nextSeq(profileId);
+
     MemoModelCreator? creator;
 
     if (_isQrCashtokenMode) {
@@ -211,17 +278,24 @@ class ProfileBalanceProvider extends Notifier<void> {
 
     _print('👤 PBP: 🔍 QR Dialog balance refresh result - Creator: ${creator != null ? "SUCCESS" : "NULL"}');
 
-    _print('📢 PBP: 🔄 Invalidating creator repository');
-    ref.invalidate(creatorRepositoryProvider);
+    // Drop stale responses.
+    if (!_isLatestSeq(profileId, seq)) {
+      _print('🚫 PBP: ⏭️ Dropping stale QR balance refresh (seq=$seq) for $profileId');
+      return;
+    }
 
-    _print('📢 PBP: 🔄 Notifying profile data state update');
-    ref.read(profileDataNotifier.notifier).notifyStateUpdateCreator();
+    if (creator != null) {
+      _print('📢 PBP: 🔄 Notifying profile data state update');
+      ref.read(profileDataNotifier.notifier).notifyStateUpdateCreator(c: creator);
 
-    _print('📢 PBP: 🔄 Notifying creator repository of update');
-    ref.read(creatorRepositoryProvider).notifyCreatorUpdated(profileId, creator);
+      _print('📢 PBP: 🔄 Notifying creator repository of update');
+      ref.read(creatorRepositoryProvider).notifyCreatorUpdated(profileId, creator);
 
-    _print('📢 PBP: 🔄 Handling token limits update');
-    ref.read(tokenLimitsProvider.notifier).handleCreatorUpdateOnlyIfOwnCreator(creator);
+      _print('📢 PBP: 🔄 Handling token limits update');
+      ref.read(tokenLimitsProvider.notifier).handleCreatorUpdateOnlyIfOwnCreator(creator);
+    } else {
+      _print('❌ PBP: 🚫 Creator is null, skipping notifications');
+    }
 
     _print('✅ PBP: 📱 _refreshQrDialogBalance() completed');
   }

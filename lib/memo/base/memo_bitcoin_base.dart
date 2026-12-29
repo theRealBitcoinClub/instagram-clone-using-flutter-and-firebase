@@ -112,7 +112,6 @@ class MemoBitcoinBase {
     }
     return utxos;
   }
-
   Future<Balance> getBalances(String address) async {
     const tokenId = MemoBitcoinBase.tokenId;
     final isLegacy = !address.startsWith('bitcoincash:');
@@ -151,11 +150,12 @@ class MemoBitcoinBase {
 
       return Balance(bch: bchBalance, token: tokenBalance);
     } catch (e) {
+      // Throw instead of returning (0, 0) so callers don't overwrite a good
+      // balance with zeros on transient electrum failures.
       print('An error occurred while checking balances: $e');
-      return Balance(bch: BigInt.zero, token: BigInt.zero);
+      rethrow;
     }
   }
-
   ForkedTransactionBuilder buildTxToTransferTokens(
     int tokenAmountToSend,
     BitcoinCashAddress senderBCHp2pkhwt,

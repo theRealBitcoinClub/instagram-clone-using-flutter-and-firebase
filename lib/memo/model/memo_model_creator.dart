@@ -1,7 +1,3 @@
-// [1]
-// The user has this file open:
-// /home/pachamama/github/mahakka/lib/memo/model/memo_model_creator.dart.
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:json_annotation/json_annotation.dart';
 import 'package:mahakka/memo/base/memo_bitcoin_base.dart';
@@ -217,15 +213,18 @@ class MemoModelCreator {
       final isNowRegistered = userData != null;
 
       if (isNowRegistered) {
-        // Update the creator with registration info
-        hasRegisteredAsUserFixed = true;
-        bchAddressCashtokenAware = userData.bchAddressCashtokenAware;
+        // Build a NEW instance instead of mutating the shared cached one.
+        final updated = copyWith(
+          hasRegisteredAsUserFixed: true,
+          bchAddressCashtokenAware: userData.bchAddressCashtokenAware,
+        );
 
         // Use the passed repository instead of reading from ref
-        await repository.saveToCache(this, saveToFirebase: true);
-        await refreshBalances(ref, repository);
+        await repository.saveToCache(updated, saveToFirebase: true);
+        await updated.refreshBalances(ref, repository);
 
         _print('Creator $id is now registered');
+        return updated;
       } else {
         _print('Creator $id is not registered yet');
       }
@@ -237,29 +236,48 @@ class MemoModelCreator {
     }
   }
 
-  Future<void> refreshBalances(Ref ref, CreatorRepository repository) async {
+  /// Refreshes balances on a NEW instance and saves it to cache.
+  /// Returns the updated creator (or the current one if nothing could be fetched).
+  ///
+  /// NOTE: never mutates `this` — the caller may be holding a cached reference.
+  Future<MemoModelCreator> refreshBalances(Ref ref, CreatorRepository repository) async {
+    MemoModelCreator updated = this;
+
     if (hasRegisteredAsUserFixed) {
-      await refreshBalanceMahakka(ref);
-      await refreshBalanceMemo(ref);
+      updated = await updated._refreshBalanceMahakka(ref);
+      updated = await updated._refreshBalanceMemo(ref);
     } else {
-      await refreshBalanceMemo(ref);
+      updated = await updated._refreshBalanceMemo(ref);
     }
+
+    // Only persist if something actually changed.
+    if (!identical(updated, this)) {
+      await repository.saveToCache(updated, saveToFirebase: false);
+    }
+    return updated;
   }
 
-  Future<void> refreshBalanceMahakka(Ref ref) async {
-    print("refreshBalanceMahakka");
+  /// Fetches the CashToken-aware BCH + token balances and returns a NEW instance.
+  /// Throws if the fetch fails (so callers never overwrite a good balance with 0).
+  Future<MemoModelCreator> _refreshBalanceMahakka(Ref ref) async {
+    _print("refreshBalanceMahakka");
+    if (bchAddressCashtokenAware.isEmpty) {
+      _print("refreshBalanceMahakka: no cashtoken-aware address, skipping");
+      return this;
+    }
+
     final MemoBitcoinBase base = await ref.read(electrumServiceProvider.future);
-    Balance balances = await base.getBalances(bchAddressCashtokenAware);
-    balanceBch = balances.bch;
-    balanceToken = balances.token;
-    ref.read(creatorRepositoryProvider).saveToCache(this, saveToFirebase: false);
+    final Balance balances = await base.getBalances(bchAddressCashtokenAware);
+    return copyWith(balanceBch: balances.bch, balanceToken: balances.token);
   }
 
-  Future<void> refreshBalanceMemo(Ref ref) async {
-    print("refreshBalanceMemo");
+  /// Fetches the MEMO (legacy) BCH balance and returns a NEW instance.
+  /// Throws if the fetch fails.
+  Future<MemoModelCreator> _refreshBalanceMemo(Ref ref) async {
+    _print("refreshBalanceMemo");
     final MemoBitcoinBase base = await ref.read(electrumServiceProvider.future);
-    balanceMemo = await base.getBalances(id).then((value) => value.bch);
-    ref.read(creatorRepositoryProvider).saveToCache(this, saveToFirebase: false);
+    final balances = await base.getBalances(id);
+    return copyWith(balanceMemo: balances.bch);
   }
 
   MemoModelCreator copyWith({
@@ -285,20 +303,20 @@ class MemoModelCreator {
     int? hasCheckedUrlDetailCount,
   }) {
     return MemoModelCreator(
-        id: id ?? this.id,
-        name: name ?? this.name,
-        profileText: profileText ?? this.profileText,
-        followerCount: followerCount ?? this.followerCount,
-        actions: actions ?? this.actions,
-        created: created ?? this.created,
-        bchAddressCashtokenAware: bchAddressCashtokenAware ?? this.bchAddressCashtokenAware,
-        lastActionDate: lastActionDate ?? this.lastActionDate,
-        profileImgurUrl: profileImgurUrl ?? this.profileImgurUrl,
-        hasRegisteredAsUserFixed: hasRegisteredAsUserFixed ?? this.hasRegisteredAsUserFixed,
-        lastRegisteredCheck: lastRegisteredCheck ?? this.lastRegisteredCheck,
-        profileImageAvatarSerialized: profileImageAvatarSerialized ?? this.profileImageAvatarSerialized,
-        profileImageDetailSerialized: profileImageDetailSerialized ?? this.profileImageDetailSerialized,
-      )
+      id: id ?? this.id,
+      name: name ?? this.name,
+      profileText: profileText ?? this.profileText,
+      followerCount: followerCount ?? this.followerCount,
+      actions: actions ?? this.actions,
+      created: created ?? this.created,
+      bchAddressCashtokenAware: bchAddressCashtokenAware ?? this.bchAddressCashtokenAware,
+      lastActionDate: lastActionDate ?? this.lastActionDate,
+      profileImgurUrl: profileImgurUrl ?? this.profileImgurUrl,
+      hasRegisteredAsUserFixed: hasRegisteredAsUserFixed ?? this.hasRegisteredAsUserFixed,
+      lastRegisteredCheck: lastRegisteredCheck ?? this.lastRegisteredCheck,
+      profileImageAvatarSerialized: profileImageAvatarSerialized ?? this.profileImageAvatarSerialized,
+      profileImageDetailSerialized: profileImageDetailSerialized ?? this.profileImageDetailSerialized,
+    )
       ..balanceBch = balanceBch ?? this.balanceBch
       ..balanceMemo = balanceMemo ?? this.balanceMemo
       ..balanceToken = balanceToken ?? this.balanceToken

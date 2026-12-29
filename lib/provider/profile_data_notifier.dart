@@ -121,16 +121,13 @@ class ProfileDataNotifier extends AsyncNotifier<ProfileData> {
     // This handles SettingsWidget updates - only update creator, keep posts unchanged
     if (updatedCreator != null && state.value != null) {
       final currentData = state.value!;
-
-      Future.microtask(() {
-        try {
-          // Update only the creator fields, preserve existing posts and categorizer
-          state = AsyncValue.data(currentData.copyWith(creator: updatedCreator));
-          _print("✅ PDN: Creator updated via subscription, posts preserved");
-        } catch (e) {
-          _print("❌ PDN: Creator update failed: $e");
-        }
-      });
+      try {
+        // Update only the creator fields, preserve existing posts and categorizer
+        state = AsyncValue.data(currentData.copyWith(creator: updatedCreator));
+        _print("✅ PDN: Creator updated via subscription, posts preserved");
+      } catch (e) {
+        _print("❌ PDN: Creator update failed: $e");
+      }
     }
   }
 
@@ -223,7 +220,9 @@ class ProfileDataNotifier extends AsyncNotifier<ProfileData> {
     _print("🔄 PDN: Manual state update notification watchedId $_currentWatchedCreatorId");
     _print("🔄 PDN: Manual state update notification targetId $pId");
 
-    MemoModelCreator? creator = c ?? await ref.read(creatorRepositoryProvider).getCreator(pId);
+    // Do NOT re-read from the repository when a creator is explicitly passed;
+    // re-reading can resurrect an older Isar/Firebase snapshot.
+    final MemoModelCreator? creator = c;
     if (state.value != null && creator != null) {
       state = AsyncValue.data(state.value!.copyWith(creator: creator));
     }

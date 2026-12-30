@@ -176,14 +176,6 @@ void main() async {
       isarProvider.overrideWithValue(isar), // Provide the ready Isar instance
     ],
   );
-  // Get Isar instance first
-  // final isar = await containerInit.read(unifiedIsarProvider.future);
-  // // Initialize IsarSharedPreferences
-  // await IsarSharedPreferences.initialize(isar: isar);
-  // final isarPrefs = await IsarSharedPreferences.getInstance();
-  //
-  // // Override the provider with IsarSharedPreferences instance
-  // final container = ProviderContainer(overrides: [sharedPreferencesProvider.overrideWithValue(isarPrefs)]);
 
   // Get Sentry config
   final sentryConfig = SentryConfig(
@@ -237,14 +229,6 @@ void createSentryConfig(SentryFlutterOptions options, SentryConfig sentryConfig)
   // === BREADCRUMBS (ESSENTIAL ONLY) ===
   options.enableAppLifecycleBreadcrumbs = true;
   options.enableUserInteractionBreadcrumbs = true;
-
-  // === REMOVED COMPLEX FEATURES CAUSING ERRORS ===
-  // options.attachScreenshot = false; // Remove for now
-  // options.attachViewHierarchy = false; // Remove for now
-  // options.enableTimeToFullDisplayTracing = false; // Remove for now
-  // options.replay.sessionSampleRate = 0.0; // Disable session replay
-  // options.profilesSampleRate = 0.0; // Disable profiling for now
-  // options.enableFramesTracking = true; // This should work now with SentryWidgetsFlutterBinding
 
   // === SIMPLIFIED NETWORK SETTINGS ===
   options.connectionTimeout = Duration(seconds: 10);

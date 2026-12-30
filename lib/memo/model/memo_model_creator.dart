@@ -26,6 +26,8 @@ class MemoModelCreator {
   DateTime? lastRegisteredCheck;
   String? profileImageAvatarSerialized;
   String? profileImageDetailSerialized;
+  // NEW: unique link addresses (alternative ids that may host the avatar).
+  List<String> linkAddresses = [];
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   int balanceBch = -1;
@@ -61,6 +63,7 @@ class MemoModelCreator {
     this.lastRegisteredCheck,
     this.profileImageAvatarSerialized,
     this.profileImageDetailSerialized,
+    this.linkAddresses = const [],
   });
 
   // Constants are not part of JSON serialization
@@ -128,8 +131,11 @@ class MemoModelCreator {
   String profileImageAvatar() {
     return profileImgurUrl ?? profileImageAvatarSerialized ?? "";
   }
-
-  Future<bool> _checkProfileImageAvatar({bool forceRefreshAfterProfileUpdate = false, String? forcedImageType}) async {
+  /// Avatar check now tries the primary id first, then each linked address.
+  Future<bool> _checkProfileImageAvatar({
+    bool forceRefreshAfterProfileUpdate = false,
+    String? forcedImageType,
+  }) async {
     if (forceRefreshAfterProfileUpdate) {
       profileImageAvatarSerialized = null;
       _isCheckingAvatar = false;
@@ -137,23 +143,25 @@ class MemoModelCreator {
     }
 
     if (profileImageAvatarSerialized != null || _isCheckingAvatar) return true;
-    if (_hasCheckedUrlAvatarCount >= maxCheckImage) return false; // Use >= for safety
+    if (_hasCheckedUrlAvatarCount >= maxCheckImage) return false;
     _isCheckingAvatar = true;
 
-    for (String t in imageTypes) {
-      if (forcedImageType != null && forcedImageType.toLowerCase() != t) continue;
-      if (profileImgurUrl != null && profileImgurUrl!.split(".").last != t) continue;
+    // Candidate ids: primary id first, then deduped link addresses.
+    final candidateIds = <String>[id, ...linkAddresses];
 
-      String avatarUrl = _profileImageUrl(sizeAvatar, t);
-      // Assuming checkUrlReturns404 is available and works as intended
-      //we have to make this check to find out if image is jpg or png
-      if (!await MemoDataChecker().checkUrlReturns404(avatarUrl)) {
-        profileImageAvatarSerialized = avatarUrl;
-        //TODO you mixing things here must separate concerns better
-        // _creatorService.saveCreator(this);
-        _hasCheckedUrlAvatarCount = 0;
-        _isCheckingAvatar = false;
-        return true;
+    for (final candidateId in candidateIds) {
+      for (String t in imageTypes) {
+        if (forcedImageType != null && forcedImageType.toLowerCase() != t) continue;
+        if (profileImgurUrl != null && profileImgurUrl!.split(".").last != t) continue;
+
+        String avatarUrl = _profileImageUrl(sizeAvatar, t, candidateId);
+        //we have to make this check to find out if image is jpg or png
+        if (!await MemoDataChecker().checkUrlReturns404(avatarUrl)) {
+          profileImageAvatarSerialized = avatarUrl;
+          _hasCheckedUrlAvatarCount = 0;
+          _isCheckingAvatar = false;
+          return true;
+        }
       }
     }
     _hasCheckedUrlAvatarCount++;
@@ -189,9 +197,11 @@ class MemoModelCreator {
     _isCheckingDetail = false;
     return false;
   }
-
-  String _profileImageUrl(String size, String type) {
-    return "$imageBaseUrl$id-$size.$type?v=${DateTime.now().millisecondsSinceEpoch}"; // Added 'v=' for cache busting, more standard
+  /// Builds the profile image URL. `candidateId` defaults to `id` for
+  /// backwards compatibility; pass a linked address to probe alternatives.
+  String _profileImageUrl(String size, String type, [String? candidateId]) {
+    final targetId = candidateId ?? id;
+    return "$imageBaseUrl$targetId-$size.$type?v=${DateTime.now().millisecondsSinceEpoch}";
   }
 
   // Consider implementing equals and hashCode if you store these in Sets or use them as Map keys.
@@ -301,6 +311,7 @@ class MemoModelCreator {
     bool? isCheckingDetail,
     int? hasCheckedUrlAvatarCount,
     int? hasCheckedUrlDetailCount,
+    List<String>? linkAddresses, // NEW
   }) {
     return MemoModelCreator(
       id: id ?? this.id,
@@ -316,6 +327,7 @@ class MemoModelCreator {
       lastRegisteredCheck: lastRegisteredCheck ?? this.lastRegisteredCheck,
       profileImageAvatarSerialized: profileImageAvatarSerialized ?? this.profileImageAvatarSerialized,
       profileImageDetailSerialized: profileImageDetailSerialized ?? this.profileImageDetailSerialized,
+      linkAddresses: linkAddresses ?? this.linkAddresses,
     )
       ..balanceBch = balanceBch ?? this.balanceBch
       ..balanceMemo = balanceMemo ?? this.balanceMemo

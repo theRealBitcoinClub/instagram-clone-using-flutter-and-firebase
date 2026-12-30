@@ -163,7 +163,7 @@ void main() async {
   final isar = await Isar.open(
     [MemoModelCreatorDbSchema, MemoModelPostDbSchema, CachedTranslationDbSchema, IsarPreferenceSchema],
     directory: dir.path,
-    name: 'mahakka_mka',
+    name: 'mahakka_mka_2026123001',
     maxSizeMiB: 144,
   );
 

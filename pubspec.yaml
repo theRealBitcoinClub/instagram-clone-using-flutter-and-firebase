@@ -1,7 +1,7 @@
 name: mahakka
 description: An app using the memo protocol to publish content to the BCH blockchain.
 publish_to: 'none'
-version: 5.0.2-BCH+2026122901
+version: 5.1.0-BCH+2026123001
 
 environment:
   sdk: '>=3.8.0 <4.0.0'

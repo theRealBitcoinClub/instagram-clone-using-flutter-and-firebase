@@ -24,6 +24,11 @@ MemoModelCreator _$MemoModelCreatorFromJson(
       : DateTime.parse(json['lastRegisteredCheck'] as String),
   profileImageAvatarSerialized: json['profileImageAvatarSerialized'] as String?,
   profileImageDetailSerialized: json['profileImageDetailSerialized'] as String?,
+  linkAddresses:
+      (json['linkAddresses'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const [],
 );
 
 Map<String, dynamic> _$MemoModelCreatorToJson(MemoModelCreator instance) =>
@@ -41,4 +46,5 @@ Map<String, dynamic> _$MemoModelCreatorToJson(MemoModelCreator instance) =>
       'lastRegisteredCheck': instance.lastRegisteredCheck?.toIso8601String(),
       'profileImageAvatarSerialized': instance.profileImageAvatarSerialized,
       'profileImageDetailSerialized': instance.profileImageDetailSerialized,
+      'linkAddresses': instance.linkAddresses,
     };

@@ -24,8 +24,16 @@ class CreatorRepository {
   final Ref ref;
   final Map<String, MemoModelCreator> _inMemoryCache = {};
   final Map<String, StreamController<MemoModelCreator?>> _creatorStreamControllers = {};
+  // NEW: injectable for tests; defaults to the real client in production.
+  final GraphCashClient Function() _clientFactory;
 
-  CreatorRepository(this.ref);
+  CreatorRepository(this.ref, {GraphCashClient Function()? clientFactory})
+      : _clientFactory = clientFactory ?? _defaultClientFactory;
+
+  static GraphCashClient _defaultClientFactory() => GraphCashClient(
+    transport: HttpGraphCashTransport(logger: const DevGraphCashLogger()),
+    logger: const DevGraphCashLogger(),
+  );
 
   Isar get _isar => ref.read(isarProvider);
 
@@ -151,7 +159,7 @@ class CreatorRepository {
       _print("INFO: Fetching fresh data for creator $creatorId from scraper.");
       final scrapedCreator = await _getFreshScrapedCreator(resultCreator);
       if (scrapedCreator != null) {
-        // resultCreator = resultCreator.copyWith(profileText: scrapedCreator.profileText, name: scrapedCreator.name, profileImgurUrl: scrapedCreator.profileImgurUrl);
+        resultCreator = resultCreator.copyWith(profileText: scrapedCreator.profileText, name: scrapedCreator.name, profileImgurUrl: scrapedCreator.profileImgurUrl);
         await saveToCache(resultCreator, saveToFirebase: saveToFirebase);
       }
     }
@@ -215,26 +223,120 @@ class CreatorRepository {
   //   }
   // }
 
+  // Future<MemoModelCreator?> _getFreshScrapedCreator(MemoModelCreator baseCreator) async {
+  //   if (baseCreator.id.isEmpty) return null;
+  //
+  //   final GraphCashClient client = GraphCashClient(
+  //     transport: HttpGraphCashTransport(logger: const DevGraphCashLogger()),
+  //     logger: const DevGraphCashLogger(),
+  //   );
+  //   try {
+  //     final profiles = await client.getProfiles([baseCreator.id]);
+  //     if (profiles.isEmpty) return null;
+  //     return const GraphProfileToMemoModelCreator().map(
+  //       profiles.first,
+  //       existing: baseCreator,
+  //     );
+  //   } catch (e) {
+  //     _print("ERROR: Failed to scrape creator ${baseCreator.id}: $e");
+  //     return null;
+  //   } finally {
+  //     await client.dispose();
+  //   }
+  // }
+  // Test-only accessor. Prefer testing via getCreator in production tests.
+  @visibleForTesting
+  Future<MemoModelCreator?> debugGetFreshScrapedCreator(MemoModelCreator base) =>
+      _getFreshScrapedCreator(base);
+
   Future<MemoModelCreator?> _getFreshScrapedCreator(MemoModelCreator baseCreator) async {
     if (baseCreator.id.isEmpty) return null;
-
-    final GraphCashClient client = GraphCashClient(
-      transport: HttpGraphCashTransport(logger: const DevGraphCashLogger()),
-      logger: const DevGraphCashLogger(),
-    );
+    final GraphCashClient client = _clientFactory();
     try {
-      final profiles = await client.getProfiles([baseCreator.id]);
-      if (profiles.isEmpty) return null;
-      return const GraphProfileToMemoModelCreator().map(
-        profiles.first,
-        existing: baseCreator,
-      );
+      // Collect all candidate ids to probe: primary first, then linked addresses.
+      final candidateIds = <String>[baseCreator.id];
+      final seenIds = <String>{baseCreator.id};
+
+      // Seed from whatever we already know about this creator's links.
+      for (final a in baseCreator.linkAddresses) {
+        if (a.isNotEmpty && seenIds.add(a)) {
+          candidateIds.add(a);
+        }
+      }
+
+      // Accumulated creator across probes. Start from a clean base so a null
+      // field in one profile never clobbers a good value from another.
+      MemoModelCreator? merged;
+
+      // Track which link addresses we've discovered while probing so we can
+      // also explore links exposed by the returned profiles.
+      final linkAddresses = <String>{...baseCreator.linkAddresses};
+
+      // Probe loop. Index-based because candidateIds can grow as we discover links.
+      for (int i = 0; i < candidateIds.length; i++) {
+        final candidateId = candidateIds[i];
+
+        final profiles = await client.getProfiles([candidateId]);
+        if (profiles.isEmpty) continue;
+
+        final profile = profiles.first;
+
+        // Discover any new link addresses this profile exposes.
+        for (final a in profile.dedupedLinkAddresses) {
+          if (a.isNotEmpty && seenIds.add(a)) {
+            candidateIds.add(a);
+            linkAddresses.add(a);
+          }
+        }
+
+        // Map into a fresh candidate, but keep whatever we've merged so far
+        // so non-null fields from this probe override, and nulls are skipped.
+        final mapped = const GraphProfileToMemoModelCreator().map(
+          profile,
+          existing: merged ?? MemoModelCreator(id: candidateId),
+        );
+
+        merged = _mergeNonEmpty(merged, mapped);
+
+        // Early exit: all required fields are present.
+        if (_isComplete(merged)) break;
+      }
+
+      if (merged == null) return null;
+
+      // Attach the full set of discovered link addresses.
+      merged.linkAddresses = linkAddresses.where((a) => a != baseCreator.id).toList();
+
+      // Preserve the caller's id as the canonical id.
+      merged.id = baseCreator.id;
+
+      return merged;
     } catch (e) {
       _print("ERROR: Failed to scrape creator ${baseCreator.id}: $e");
       return null;
     } finally {
       await client.dispose();
     }
+  }
+
+  /// Merges `incoming` onto `current`, skipping empty/null fields so a sparse
+  /// probe never overwrites good data.
+  MemoModelCreator _mergeNonEmpty(MemoModelCreator? current, MemoModelCreator incoming) {
+    if (current == null) return incoming.copyWith();
+
+    return current.copyWith(
+      name: incoming.name.isNotEmpty ? incoming.name : current.name,
+      profileText: incoming.profileText.isNotEmpty ? incoming.profileText : current.profileText,
+      profileImgurUrl: (incoming.profileImgurUrl != null && incoming.profileImgurUrl!.isNotEmpty)
+          ? incoming.profileImgurUrl
+          : current.profileImgurUrl,
+    );
+  }
+
+  /// True when every required field has a value.
+  bool _isComplete(MemoModelCreator? c) {
+    if (c == null) return false;
+    return c.name.isNotEmpty && c.profileText.isNotEmpty && c.profileImgurUrl != null && c.profileImgurUrl!.isNotEmpty;
   }
 
   Future<Map<String, dynamic>> updateProfile({required MemoModelCreator creator, String? name, String? text, String? avatar}) async {

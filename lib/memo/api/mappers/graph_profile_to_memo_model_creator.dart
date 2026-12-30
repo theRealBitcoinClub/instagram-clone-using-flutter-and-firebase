@@ -5,9 +5,9 @@ class GraphProfileToMemoModelCreator {
   const GraphProfileToMemoModelCreator();
 
   MemoModelCreator map(
-    GraphProfile profile, {
-    MemoModelCreator? existing,
-  }) {
+      GraphProfile profile, {
+        MemoModelCreator? existing,
+      }) {
     final base = existing ?? MemoModelCreator(id: profile.address ?? '');
 
     final name = profile.name?.trim();
@@ -24,6 +24,9 @@ class GraphProfileToMemoModelCreator {
     if (pic != null && pic.isNotEmpty && pic != 'null') {
       base.profileImgurUrl = pic;
     }
+
+    // NEW: persist unique link addresses so avatar probing can fall back to them.
+    base.linkAddresses = profile.dedupedLinkAddresses;
 
     return base;
   }

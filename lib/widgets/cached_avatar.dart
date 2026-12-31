@@ -178,6 +178,16 @@ class _CachedAvatarState extends ConsumerState<CachedAvatar> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<Map<String, bool>>(avatarRefreshStateProvider, (prev, next) {
+      final wasRefreshing = prev?[widget.creatorId] ?? false;
+      final isRefreshingNow = next[widget.creatorId] ?? false;
+      if (wasRefreshing && !isRefreshingNow && mounted) {
+        setState(() {
+          _loadCreator();
+        });
+      }
+    });
+
     final avatarRefreshState = ref.watch(avatarRefreshStateProvider);
     final isRefreshing = avatarRefreshState[widget.creatorId] ?? false;
     final mutedCreators = ref.watch(muteCreatorProvider);

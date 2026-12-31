@@ -264,18 +264,6 @@ class _SettingsWidgetState extends ConsumerState<SettingsWidget> with SingleTick
       ),
     );
   }
-  // Container buildTitleHeader(theme) {
-  //   return Container(
-  //     padding: const EdgeInsets.all(12),
-  //     decoration: BoxDecoration(
-  //       color: theme.colorScheme.primary,
-  //       borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
-  //     ),
-  //     child: Center(
-  //       child: Text(_selectedTabTitle, style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.onPrimary)),
-  //     ),
-  //   );
-  // }
 
   Widget _buildTabSelector(ThemeData theme) {
     return Container(

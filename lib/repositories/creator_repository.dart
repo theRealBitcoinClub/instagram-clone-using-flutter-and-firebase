@@ -180,9 +180,9 @@ class CreatorRepository {
     String oldUrl = creator.profileImageAvatar();
     await creator.refreshAvatar(forceRefreshAfterProfileUpdate: forceRefreshAfterProfileUpdate, forceImageType: forceImageType);
 
-    //TODO MAYBE ADD BOOL TO ONLY SAVE ON PROFILE UPDATES BECAUSE OTHERWISE WHO CARES ABOUT CREATOR BEING ON FIREBASE AS THAT ONLY MATTERS IF THEY ARE REGISTERED USERS WITH CUSTOM IMAGE URL
     if (creator.profileImageAvatar().isNotEmpty && creator.profileImageAvatar() != oldUrl) {
       await saveToCache(creator.copyWith(), saveToFirebase: true);
+      ref.read(avatarRefreshStateProvider.notifier).completeRefresh(creatorId);
       return creator.profileImageAvatar();
     }
     ref.read(avatarRefreshStateProvider.notifier).completeRefresh(creatorId);

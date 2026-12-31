@@ -15,7 +15,6 @@ import 'package:mahakka/memo/base/memo_verifier.dart';
 import 'package:mahakka/memo/firebase/creator_service.dart';
 import 'package:mahakka/memo/isar/memo_model_creator_db.dart';
 import 'package:mahakka/memo/model/memo_model_creator.dart';
-import 'package:mahakka/memo/scraper/memo_creator_scraper.dart';
 
 import '../main.dart';
 import '../providers/avatar_refresh_provider.dart';
@@ -27,8 +26,7 @@ class CreatorRepository {
   // NEW: injectable for tests; defaults to the real client in production.
   final GraphCashClient Function() _clientFactory;
 
-  CreatorRepository(this.ref, {GraphCashClient Function()? clientFactory})
-      : _clientFactory = clientFactory ?? _defaultClientFactory;
+  CreatorRepository(this.ref, {GraphCashClient Function()? clientFactory}) : _clientFactory = clientFactory ?? _defaultClientFactory;
 
   static GraphCashClient _defaultClientFactory() => GraphCashClient(
     transport: HttpGraphCashTransport(logger: const DevGraphCashLogger()),
@@ -126,21 +124,19 @@ class CreatorRepository {
   // --- PUBLIC API ---
 
   Future<MemoModelCreator?> getCreator(
-      String creatorId, {
-        bool saveToFirebase = false,
-        bool forceScrape = false,
-        bool useCache = true, // New parameter to control cache usage
-      }) async {
+    String creatorId, {
+    bool saveToFirebase = false,
+    bool forceScrape = false,
+    bool useCache = true, // New parameter to control cache usage
+  }) async {
     final cachedCreator = await _getFromCache(creatorId);
-    if (useCache && cachedCreator != null
-    // && !isIncompleteModel(cachedCreator)
-    ) {
+    if (useCache && cachedCreator != null) {
       // Defensive copy so callers can't mutate the shared cached instance.
       return cachedCreator.copyWith();
     }
 
     MemoModelCreator? resultCreator;
-    resultCreator = cachedCreator?.copyWith() ?? MemoModelCreator(id: creatorId, name: "Loading...");
+    resultCreator = cachedCreator?.copyWith() ?? MemoModelCreator(id: creatorId, name: MemoModelCreator.loadingName);
     MemoModelCreator? firebaseCreator;
 
     if (!forceScrape) {
@@ -159,7 +155,12 @@ class CreatorRepository {
       _print("INFO: Fetching fresh data for creator $creatorId from scraper.");
       final scrapedCreator = await _getFreshScrapedCreator(resultCreator);
       if (scrapedCreator != null) {
-        resultCreator = resultCreator.copyWith(profileText: scrapedCreator.profileText, name: scrapedCreator.name, profileImgurUrl: scrapedCreator.profileImgurUrl);
+        resultCreator = resultCreator.copyWith(
+          profileText: scrapedCreator.profileText,
+          name: scrapedCreator.name,
+          profileImgurUrl: scrapedCreator.profileImgurUrl,
+          linkAddresses: scrapedCreator.linkAddresses,
+        );
         await saveToCache(resultCreator, saveToFirebase: saveToFirebase);
       }
     }
@@ -168,7 +169,8 @@ class CreatorRepository {
     return resultCreator.copyWith();
   }
 
-  bool isIncompleteModel(MemoModelCreator resultCreator) => resultCreator.name.isEmpty || resultCreator.name.startsWith("https");
+  bool isIncompleteModel(MemoModelCreator resultCreator) =>
+      resultCreator.name.isEmpty || resultCreator.name.startsWith("https") || resultCreator.name == MemoModelCreator.loadingName;
 
   Future<String?> refreshAndCacheAvatar(String creatorId, {bool forceRefreshAfterProfileUpdate = false, String? forceImageType}) async {
     ref.read(avatarRefreshStateProvider.notifier).setRefreshing(creatorId, true);
@@ -187,67 +189,9 @@ class CreatorRepository {
     return oldUrl;
   }
 
-  // Future<void> refreshCreatorCache(String creatorId) async {
-  //   final scrapedCreator = await _getFreshScrapedCreator(MemoModelCreator(id: creatorId));
-  //   if (scrapedCreator == null) {
-  //     return;
-  //   }
-  //
-  //   final cachedCreator = await _getFromCache(creatorId);
-  //
-  //   // Check if data has changed
-  //   final hasSameData =
-  //       cachedCreator != null && scrapedCreator.name == cachedCreator.name && scrapedCreator.profileText == cachedCreator.profileText;
-  //
-  //   if (hasSameData) {
-  //     return;
-  //   }
-  //
-  //   // Update creator data
-  //   final updatedCreator = cachedCreator?.copyWith(name: scrapedCreator.name, profileText: scrapedCreator.profileText) ?? scrapedCreator;
-  //
-  //   _print("INFO: New data found for creator $creatorId. Updating all storage layers.");
-  //   await saveToCache(updatedCreator, saveToFirebase: false);
-  // }
-
-  // --- PRIVATE METHODS ---
-
-  // Future<MemoModelCreator?> _getFreshScrapedCreator(MemoModelCreator baseCreator) async {
-  //   try {
-  //     // Create minimal creator for scraping
-  //     final scraperService = MemoCreatorScraper();
-  //     return await scraperService.fetchCreatorDetails(baseCreator);
-  //   } catch (e) {
-  //     _print("ERROR: Failed to scrape creator ${baseCreator.id}: $e");
-  //     return null;
-  //   }
-  // }
-
-  // Future<MemoModelCreator?> _getFreshScrapedCreator(MemoModelCreator baseCreator) async {
-  //   if (baseCreator.id.isEmpty) return null;
-  //
-  //   final GraphCashClient client = GraphCashClient(
-  //     transport: HttpGraphCashTransport(logger: const DevGraphCashLogger()),
-  //     logger: const DevGraphCashLogger(),
-  //   );
-  //   try {
-  //     final profiles = await client.getProfiles([baseCreator.id]);
-  //     if (profiles.isEmpty) return null;
-  //     return const GraphProfileToMemoModelCreator().map(
-  //       profiles.first,
-  //       existing: baseCreator,
-  //     );
-  //   } catch (e) {
-  //     _print("ERROR: Failed to scrape creator ${baseCreator.id}: $e");
-  //     return null;
-  //   } finally {
-  //     await client.dispose();
-  //   }
-  // }
   // Test-only accessor. Prefer testing via getCreator in production tests.
   @visibleForTesting
-  Future<MemoModelCreator?> debugGetFreshScrapedCreator(MemoModelCreator base) =>
-      _getFreshScrapedCreator(base);
+  Future<MemoModelCreator?> debugGetFreshScrapedCreator(MemoModelCreator base) => _getFreshScrapedCreator(base);
 
   Future<MemoModelCreator?> _getFreshScrapedCreator(MemoModelCreator baseCreator) async {
     if (baseCreator.id.isEmpty) return null;
@@ -291,10 +235,7 @@ class CreatorRepository {
 
         // Map into a fresh candidate, but keep whatever we've merged so far
         // so non-null fields from this probe override, and nulls are skipped.
-        final mapped = const GraphProfileToMemoModelCreator().map(
-          profile,
-          existing: merged ?? MemoModelCreator(id: candidateId),
-        );
+        final mapped = const GraphProfileToMemoModelCreator().map(profile, existing: merged ?? MemoModelCreator(id: candidateId));
 
         merged = _mergeNonEmpty(merged, mapped);
 
@@ -357,7 +298,7 @@ class CreatorRepository {
         }
 
         final result = await _updateNameOnBlockchain(name);
-        if (result == MemoAccountantResponse.yes) {
+        if (result.response == MemoAccountantResponse.yes) {
           successfulChanges['name'] = true;
           hasChanges = true;
         } else {
@@ -373,7 +314,7 @@ class CreatorRepository {
         }
 
         final result = await _updateTextOnBlockchain(text);
-        if (result == MemoAccountantResponse.yes) {
+        if (result.response == MemoAccountantResponse.yes) {
           successfulChanges['text'] = true;
           hasChanges = true;
         } else {
@@ -389,7 +330,7 @@ class CreatorRepository {
         }
 
         final result = await _updateAvatarOnBlockchain(avatar);
-        if (result == MemoAccountantResponse.yes) {
+        if (result.response == MemoAccountantResponse.yes) {
           successfulChanges['avatar'] = true;
           hasChanges = true;
         } else {
@@ -459,12 +400,9 @@ final getCreatorProvider = FutureProvider.family<MemoModelCreator?, String>((ref
   return await repository.getCreator(creatorId);
 });
 
-final creatorRepositoryProvider = Provider((ref) => CreatorRepository(ref));
-
-final creatorStreamProvider = StreamProvider.family<MemoModelCreator?, String>((ref, id) async* {
-  final repo = ref.watch(creatorRepositoryProvider);
-  // Emit current cached value immediately so the dialog has something on open.
-  yield await repo.getCreator(id);
-  // Then emit every subsequent saveToCache for this id.
-  yield* repo.watchCreator(id);
+final getCreatorForProfileProvider = FutureProvider.autoDispose.family<MemoModelCreator?, String>((ref, creatorId) async {
+  final repository = ref.watch(creatorRepositoryProvider);
+  return await repository.getCreator(creatorId, forceScrape: true);
 });
+
+final creatorRepositoryProvider = Provider((ref) => CreatorRepository(ref));

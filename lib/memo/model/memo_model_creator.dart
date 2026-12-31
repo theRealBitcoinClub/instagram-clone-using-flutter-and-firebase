@@ -211,6 +211,8 @@ class MemoModelCreator {
   @override
   int get hashCode => id.hashCode;
 
+  static const String loadingName = "Loading...";
+
   Future<MemoModelCreator> refreshUserHasRegistered(Ref ref, CreatorRepository repository) async {
     // Early return if already registered
     if (hasRegisteredAsUserFixed) {

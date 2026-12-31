@@ -60,7 +60,7 @@ class MemoPublisher {
           bool hasBurned = await triggerBurnTokens();
           if (hasBurned && tips.isNotEmpty) {
             tips.removeWhere(
-                  (element) => element.receiverAddress == MemoBitcoinBase.bchBurnerAddress,
+              (element) => element.receiverAddress == MemoBitcoinBase.bchBurnerAddress,
             ); //remove the burner tip if user has contributed via token
           }
         }
@@ -102,10 +102,10 @@ class MemoPublisher {
     if (!_memoMessage.contains(MemoVerifier.super_tag)) _memoMessage += MemoVerifier.super_tag;
 
     if (topic.isEmpty) {
-      if (_memoMessage.length + MemoVerifier.super_topic.length < MemoVerifier.maxPostLength) {
-        topic = MemoVerifier.super_topic;
-        _memoAction = MemoCode.topicMessage;
-      }
+      // if (_memoMessage.length + MemoVerifier.super_topic.length < MemoVerifier.maxPostLength) {
+      topic = MemoVerifier.super_topic;
+      _memoAction = MemoCode.topicMessage;
+      // }
     }
     return topic;
   }
@@ -171,10 +171,10 @@ class MemoPublisher {
     List<UtxoWithAddress> utxos = elctrumUtxos
         .map(
           (e) => UtxoWithAddress(
-        utxo: e.toUtxo(_p2pkhAddress.type),
-        ownerDetails: UtxoAddressDetails(publicKey: _publicKey.toHex(), address: _p2pkhAddress.baseAddress),
-      ),
-    )
+            utxo: e.toUtxo(_p2pkhAddress.type),
+            ownerDetails: UtxoAddressDetails(publicKey: _publicKey.toHex(), address: _p2pkhAddress.baseAddress),
+          ),
+        )
         .toList();
     return utxos;
   }

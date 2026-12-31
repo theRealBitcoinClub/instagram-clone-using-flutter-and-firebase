@@ -29,8 +29,8 @@ val flutterCompileSdkVersion = 37
 val flutterMinSdkVersion = 27
 val flutterTargetSdkVersion = 36
 val flutterNdkVersion = "28.2.13676358"
-val flutterVersionCode = 2026123001
-val flutterVersionName = "5.1.0-BCH"
+val flutterVersionCode = 2026123101
+val flutterVersionName = "5.1.1-BCH"
 
 android {
     namespace = "com.mahakka"

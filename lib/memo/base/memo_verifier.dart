@@ -50,6 +50,8 @@ class MemoVerifier {
   static const int minPostLength = 5; // Example, adjust as needed
   //TODO check if that max length works with attaching #mahakka to every post
   //TODO posts with topics will have shorter length for mentioning @topic and in addition the additional OP_CODE,
+  //TODO ALL POSTS HAVE TOPICS, QUESTION IS IF TOPIC IS MANUAL OR @MAHAKKA
+  //TODO ALL POSTS HAVE LANGUAGEFLAG THAT TAKES ANOTHER 3 CHARACTERS INCLUDING THE SPACE
   //TODO but I could try to read the OP_CODE and build the visually appearing @topic on client side and give the user a character bonus for the textfield
   static int maxPostLength = 207 - super_tag.length - super_topic.length; // Example, adjust as needed
   static const int minWordCount = 1; // Example for posts

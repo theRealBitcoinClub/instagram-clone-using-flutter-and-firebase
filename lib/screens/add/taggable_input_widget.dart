@@ -18,7 +18,7 @@ class TaggableInputWidget extends ConsumerWidget {
     final theme = Theme.of(context);
     final searchViewModel = ref.read(searchViewModelProvider.notifier);
     final postController = ref.watch(addPostControllerProvider.notifier);
-    int mediaUrlLength = postController.mediaUrlLength();
+    int mediaUrlLength = postController.getMediaUrl().length;
     final textInputController = ref.watch(taggableControllerProvider);
     final focusNode = ref.watch(focusNodeProvider);
     final viewInsets = MediaQuery.of(context).viewInsets;

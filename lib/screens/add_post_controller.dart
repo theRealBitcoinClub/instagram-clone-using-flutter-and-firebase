@@ -49,7 +49,7 @@ class AddPostController extends StateNotifier<void> {
 
   // Publish functionality
   Future<void> publishPost() async {
-    String textContent = ref.read(taggableControllerProvider).text;
+    String textContent = ref.read(taggableControllerProvider).text.trim();
     if (ref.read(isPublishingProvider)) return;
     ref.read(isPublishingProvider.notifier).state = true;
 
@@ -82,7 +82,7 @@ class AddPostController extends StateNotifier<void> {
       copyPost.appendTagsTopicToText();
 
       //VERIFY AGAIN THAT TEXT FITS AFTER TRANSLATION
-      verification = _handleVerification(copyPost.text!);
+      verification = _handleVerification(copyPost.text!.trim());
       if (verification != MemoVerificationResponse.valid) {
         _showSnackBar(verification.message, isError: true);
         return;
@@ -102,7 +102,8 @@ class AddPostController extends StateNotifier<void> {
         clearMediaAfterPublish();
       } else {
         _showSnackBar('Publish failed: ${result.response.message}', isError: true);
-        if (result.response != MemoAccountantResponse.connectionError) showQrCodeDialog(ctx: _context, user: user, memoOnly: true, withDelay: true);
+        if (result.response != MemoAccountantResponse.connectionError)
+          showQrCodeDialog(ctx: _context, user: user, memoOnly: true, withDelay: true);
       }
     } catch (e, s) {
       print("Error during publish: $e\n$s");
@@ -173,20 +174,6 @@ class AddPostController extends StateNotifier<void> {
     final ipfsCid = ref.read(ipfsCidProvider);
 
     return imgurUrl.isNotEmpty || youtubeId.isNotEmpty || ipfsCid.isNotEmpty;
-  }
-
-  int mediaUrlLength() {
-    final imgurUrl = ref.read(imgurUrlProvider);
-    final youtubeId = ref.read(youtubeVideoIdProvider);
-    final ipfsCid = ref.read(ipfsCidProvider);
-
-    return imgurUrl.isNotEmpty
-        ? imgurUrl.length
-        : youtubeId.isNotEmpty
-        ? youtubeId.length
-        : ipfsCid.isNotEmpty
-        ? ipfsCid.length
-        : 0;
   }
 
   void showIpfsUploadScreen() {

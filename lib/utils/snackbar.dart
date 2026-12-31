@@ -6,9 +6,9 @@ import '../main.dart';
 import '../provider/translation_service.dart';
 
 enum SnackbarType {
-  success(duration: Duration(seconds: 9), backgroundColor: Color(0xFF2E7D32), icon: Icons.check_circle_outline_rounded),
-  error(duration: Duration(seconds: 9), backgroundColor: Color(0xFFC62828), icon: Icons.error_outline_rounded),
-  info(duration: Duration(seconds: 9), backgroundColor: Color(0xFF1565C0), icon: Icons.info_outline_rounded);
+  success(duration: Duration(seconds: 3), backgroundColor: Color(0xFF2E7D32), icon: Icons.check_circle_outline_rounded),
+  error(duration: Duration(seconds: 3), backgroundColor: Color(0xFFC62828), icon: Icons.error_outline_rounded),
+  info(duration: Duration(seconds: 3), backgroundColor: Color(0xFF1565C0), icon: Icons.info_outline_rounded);
 
   final Duration duration;
   final Color backgroundColor;

@@ -18,7 +18,6 @@ import 'package:path/path.dart' show basename;
 
 import '../ipfs/ipfs_pin_claim_service.dart';
 import '../memo/base/memo_accountant.dart';
-import '../memo/model/memo_model_creator.dart';
 import '../provider/electrum_provider.dart';
 import '../provider/translation_service.dart';
 import '../provider/user_provider.dart';
@@ -49,7 +48,8 @@ class _PinClaimScreenState extends ConsumerState<IpfsPinClaimScreen> {
 
   // Timer variables
   Timer? _countdownTimer;
-  int _countdownSeconds = 28;
+  static const countdownDefault = 28;
+  int _countdownSeconds = countdownDefault;
   bool _showOverlay = false;
 
   final String _serverUrl = 'https://file-stage.fullstack.cash';
@@ -73,16 +73,13 @@ class _PinClaimScreenState extends ConsumerState<IpfsPinClaimScreen> {
     context.afterBuildAsync(refreshUI: false, () async {
       (await ipfsPinClaimServiceFactory()).executeFakeApiRequestForWakeUp();
     });
-    ref.listenManual(
-      getCreatorProvider(ref.read(userProvider)!.id),
-          (previous, next) {
-        final balance = next.value?.balanceMemo ?? -1;
-        if (balance > lastBalance && balance > 0 && _error != null) {
-          setState(() => _error = null);
-        }
-        lastBalance = balance;
-      },
-    );
+    ref.listenManual(getCreatorProvider(ref.read(userProvider)!.id), (previous, next) {
+      final balance = next.value?.balanceMemo ?? -1;
+      if (balance > lastBalance && balance > 0 && _error != null) {
+        setState(() => _error = null);
+      }
+      lastBalance = balance;
+    });
     print('IpfsPinClaimScreen: Initialized');
   }
 
@@ -95,7 +92,7 @@ class _PinClaimScreenState extends ConsumerState<IpfsPinClaimScreen> {
   void _startCountdown() {
     setState(() {
       _showOverlay = true;
-      _countdownSeconds = 78;
+      _countdownSeconds = countdownDefault;
     });
 
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {

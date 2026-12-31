@@ -57,8 +57,8 @@ class _CharacterLimitedTextFieldState extends ConsumerState<CharacterLimitedText
     if (mounted) {
       setState(() {
         // Calculate total length including prefix
-        final prefixLength = widget.topicIdPrefix?.length ?? 0;
-        final textLength = widget.controller.text.length;
+        final prefixLength = widget.topicIdPrefix?.trim().length ?? 0;
+        final textLength = widget.controller.text.trim().length;
         final totalLength = prefixLength + textLength;
 
         _remainingCharacters = widget.maxLength - totalLength;
@@ -82,8 +82,8 @@ class _CharacterLimitedTextFieldState extends ConsumerState<CharacterLimitedText
     var postController = ref.watch(addPostControllerProvider.notifier);
 
     // Calculate if exceeded - include prefix length
-    final prefixLength = widget.topicIdPrefix?.length ?? 0;
-    final totalLength = prefixLength + widget.controller.text.length;
+    final prefixLength = widget.topicIdPrefix?.trim().length ?? 0;
+    final totalLength = prefixLength + widget.controller.text.trim().length;
     final isExceeded = totalLength > widget.maxLength;
 
     // Calculate the top padding needed to accommodate the prefix

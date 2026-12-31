@@ -60,10 +60,7 @@ class AddPostController extends StateNotifier<void> {
         _showSnackBar(verification.message, isError: true);
         return;
       }
-
-      final topics = MemoRegExp.extractTopics(textContent);
-      final topic = topics.isNotEmpty ? topics.first : "";
-      final post = createPostFromCurrentState(textContent, topic);
+      final post = createPostFromCurrentState(textContent, MemoRegExp.extractFirstTopic(textContent));
       post.parseUrlsTagsTopicClearText();
       //save ipfs cid whatever happens
       ref.read(userNotifierProvider.notifier).addIpfsUrlAndUpdate(ref.read(ipfsCidProvider));

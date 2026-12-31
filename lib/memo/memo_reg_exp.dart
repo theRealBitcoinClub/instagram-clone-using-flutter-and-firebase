@@ -74,8 +74,7 @@ class MemoRegExp {
     // Add any pbs.twimg.com URLs that don't end with an image extension
     final extraTwitter = allUrls.where((url) {
       final lower = url.toLowerCase();
-      return lower.contains('pbs.twimg.com') &&
-          !result.contains(url);
+      return lower.contains('pbs.twimg.com') && !result.contains(url);
     });
 
     result.addAll(extraTwitter);
@@ -193,8 +192,7 @@ class MemoRegExp {
     for (final pattern in whitelistPatterns) {
       allUrls.addAll(_extractAllUrlsByPattern(pattern));
     }
-    return allUrls.where((url) => url.isNotEmpty)
-        .map(HtmlUnescape().convert).toList();
+    return allUrls.where((url) => url.isNotEmpty).map(HtmlUnescape().convert).toList();
   }
 
   // Check if has only whitelisted URLs (no non-whitelisted URLs)
@@ -211,6 +209,11 @@ class MemoRegExp {
   }
 
   static List<String> extractTopics(String? text) => _extractMatches(text, topicRegex);
+
+  static String extractFirstTopic(String? text) {
+    final topics = extractTopics(text);
+    return topics.isNotEmpty ? topics.first : '';
+  }
 
   static List<String> extractUrls(String? text) => _extractMatches(text, urlRegex);
   // static List<String> extractUrlsNew(String? text) => _extractMatches(text, urlRegex);

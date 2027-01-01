@@ -51,7 +51,8 @@ class PostComposerWidget extends ConsumerWidget {
                 child: SizedBox(
                   child: CharacterLimitedTextField(
                     controller: controller,
-                    maxLength: MemoVerifier.maxPostLength - mediaUrlLength,
+                    // maxLength: MemoVerifier.maxPostLengthFromText(controller.text) - mediaUrlLength,
+                    maxLength: MemoVerifier.maxPostLengthEstimate,
                     hintText: hintText,
                     onChanged: onInputText,
                     minLines: 4,

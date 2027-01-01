@@ -5,11 +5,9 @@ import 'package:mahakka/memo/base/memo_publisher.dart';
 import 'package:mahakka/memo/base/memo_verifier.dart';
 import 'package:mahakka/memo/firebase/post_service_feed.dart';
 import 'package:mahakka/memo/firebase/post_service_profile.dart';
-import 'package:mahakka/memo/isar/isar_shared_preferences.dart';
 import 'package:mahakka/memo/model/memo_model_post.dart';
 import 'package:mahakka/provider/feed_posts_provider.dart';
 import 'package:mahakka/provider/profile_data_model_provider.dart';
-import 'package:mahakka/provider/profile_data_notifier.dart';
 import 'package:mahakka/providers/token_limits_provider.dart';
 
 import '../repositories/feed_post_cache.dart';
@@ -25,7 +23,7 @@ class PostRepository {
   PostRepository(this.ref);
 
   Future<MemoPublishResult> publishReplyTopic(MemoModelPost post) async {
-    MemoVerificationResponse verifier = MemoVerifier(post.text!).checkAllPostValidations(ref);
+    MemoVerificationResponse verifier = MemoVerifier(post.text!).checkAllPostValidations(post.topicId, ref);
     if (verifier == MemoVerificationResponse.valid) {
       final result = await ref.read(memoAccountantProvider).publishReplyTopic(post);
       if (result.response == MemoAccountantResponse.yes && result.txId != null) {
@@ -38,7 +36,7 @@ class PostRepository {
   }
 
   Future<MemoPublishResult> publishReplyHashtags(MemoModelPost post) async {
-    MemoVerificationResponse verifier = MemoVerifier(post.text!).checkAllPostValidations(ref);
+    MemoVerificationResponse verifier = MemoVerifier(post.text!).checkAllPostValidations(post.topicId, ref);
     if (verifier != MemoVerificationResponse.valid) {
       return MemoPublishResult(MemoAccountantResponse.connectionError);
     }
@@ -51,7 +49,7 @@ class PostRepository {
 
   Future<MemoPublishResult> publishImageOrVideo(MemoModelPost post, {bool validate = false}) async {
     if (validate) {
-      MemoVerificationResponse res = MemoVerifier(post.text!).checkAllPostValidations(ref);
+      MemoVerificationResponse res = MemoVerifier(post.text!).checkAllPostValidations(post.topicId, ref);
       if (res != MemoVerificationResponse.valid) {
         return MemoPublishResult(MemoAccountantResponse.connectionError);
       }

@@ -51,9 +51,27 @@ class MemoVerifier {
   //TODO check if that max length works with attaching #mahakka to every post
   //TODO posts with topics will have shorter length for mentioning @topic and in addition the additional OP_CODE,
   //TODO ALL POSTS HAVE TOPICS, QUESTION IS IF TOPIC IS MANUAL OR @MAHAKKA
+  //TODO must check if topic is chosen or super topic length be deducted, cant deduct super topic length just generally
   //TODO ALL POSTS HAVE LANGUAGEFLAG THAT TAKES ANOTHER 3 CHARACTERS INCLUDING THE SPACE
   //TODO but I could try to read the OP_CODE and build the visually appearing @topic on client side and give the user a character bonus for the textfield
-  static int maxPostLength = 207 - super_tag.length - super_topic.length; // Example, adjust as needed
+  static final int _maxPostLength = 204;
+  //this is to make the composer work more simple and the -10 is to be more fail safe, better allow less characters but fail less
+  static int maxPostLengthEstimate = _maxPostLength - 10 - super_tag.length - super_topic.length - " ".length - " LC".length;
+
+  /**
+   *
+   * Returns the maximum post length for a given topicId.
+   * If topicId is null or empty, the super_topic length is used instead.
+   *
+   * @param topicId the topic identifier (may be null or empty)
+   * @return maximum allowed post length in characters/bytes
+   */
+  static int maxPostLength(String? topicId) {
+    String effectiveTopic = (topicId == null || topicId.isEmpty) ? super_topic : topicId;
+
+    return _maxPostLength - super_tag.length - effectiveTopic.length - " ".length - " LC".length;
+  }
+
   static const int minWordCount = 1; // Example for posts
 
   static const int maxProfileImgurUrlLength = 200;
@@ -156,12 +174,17 @@ class MemoVerifier {
     return MemoVerificationResponse.valid;
   }
 
-  MemoVerificationResponse verifyPostLength({String mediaUrl = ''}) {
-    if (mediaUrl.length > maxPostLength) return MemoVerificationResponse.tooLongMediaUrl;
+  static int maxPostLengthFromText(String? text) {
+    final topic = MemoRegExp.extractFirstTopic(text);
+    return MemoVerifier.maxPostLength(topic);
+  }
+
+  MemoVerificationResponse verifyPostLength(String topic, {String mediaUrl = ''}) {
+    if (mediaUrl.length > maxPostLength(topic)) return MemoVerificationResponse.tooLongMediaUrl;
     final checkText = mediaUrl.isNotEmpty ? text.replaceAll(mediaUrl, "") : text;
 
     final trimmedText = checkText.trim();
-    if (trimmedText.length > (maxPostLength - mediaUrl.length)) {
+    if (trimmedText.length > (maxPostLength(topic) - mediaUrl.length)) {
       return MemoVerificationResponse.tooLong;
     }
     // Note: 'tooShort' might also be covered by minWordCount, decide which is primary
@@ -223,10 +246,10 @@ class MemoVerifier {
   }
 
   // --- Combined Check for Post Content (used before publishing) ---
-  MemoVerificationResponse checkAllPostValidations(Ref ref) {
+  MemoVerificationResponse checkAllPostValidations(String topic, Ref ref) {
     MemoVerificationResponse result;
 
-    result = verifyPostLength(mediaUrl: ref.read(addPostControllerProvider.notifier).getMediaUrl());
+    result = verifyPostLength(topic, mediaUrl: ref.read(addPostControllerProvider.notifier).getMediaUrl());
     if (result != MemoVerificationResponse.valid) return result;
 
     result = verifyMinWordCount();

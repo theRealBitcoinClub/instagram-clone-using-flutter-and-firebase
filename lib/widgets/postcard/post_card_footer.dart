@@ -81,11 +81,7 @@ class PostCardFooter extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (displayTopicId.isNotEmpty) _buildTopicCheckBoxWidget(theme, displayTopicId),
-          if (post.tagIds.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            _buildHashtagCheckboxesWidget(theme),
-            const SizedBox(height: 8)
-          ],
+          if (post.tagIds.isNotEmpty) ...[const SizedBox(height: 4), _buildHashtagCheckboxesWidget(theme), const SizedBox(height: 8)],
           if (displayText.isNotEmpty) ...[
             // Force left alignment for text
             Align(
@@ -94,19 +90,14 @@ class PostCardFooter extends ConsumerWidget {
                 padding: const EdgeInsets.only(left: 4),
                 child: GestureDetector(
                   onTap: () async {
-                    await Clipboard.setData(ClipboardData(
-                      text: "${post.creator!.name} wrote on ${post
-                          .dateTimeFormattedSafe()}: $displayText",
-                    ));
+                    await Clipboard.setData(
+                      ClipboardData(text: "${post.creator!.name} wrote on ${post.dateTimeFormattedSafe()}: $displayText"),
+                    );
                     if (context.mounted) {
-                      ref.read(snackbarServiceProvider).showTranslatedSnackBar(
-                        "Text copied to clipboard",
-                        type: SnackbarType.success,
-                      );
+                      ref.read(snackbarServiceProvider).showTranslatedSnackBar("Text copied to clipboard", type: SnackbarType.success);
                     }
                   },
-                  child: PostExpandableText(
-                      post: post, hidePrefix: true, doTranslate: true),
+                  child: PostExpandableText(post: post, hidePrefix: true, doTranslate: true),
                 ),
               ),
             ),
@@ -116,17 +107,14 @@ class PostCardFooter extends ConsumerWidget {
             delay: const Duration(milliseconds: 200),
             show: showInput,
             child: Padding(
-              padding: EdgeInsets.only(
-                  bottom: isKeyboardVisible ? 0 : mediaQuery.padding.bottom + 2,
-                  left: 4,
-                  right: 4,
-                  top: 4),
+              padding: EdgeInsets.only(bottom: isKeyboardVisible ? 0 : mediaQuery.padding.bottom + 2, left: 4, right: 4, top: 4),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: CharacterLimitedTextField(
                   topicIdPrefix: topicIdPrefix,
                   controller: textEditController,
-                  maxLength: MemoVerifier.maxPostLength,
+                  // maxLength: MemoVerifier.maxPostLengthFromText(textEditController.text),
+                  maxLength: MemoVerifier.maxPostLengthEstimate,
                   hintText: "Touch here to write...",
                   onChanged: onInputText,
                 ),
@@ -145,8 +133,7 @@ class PostCardFooter extends ConsumerWidget {
                   Padding(
                     padding: EdgeInsets.symmetric(vertical: 0, horizontal: 3),
                     child: Container(
-                      decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12)),
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(12)),
                       clipBehavior: Clip.antiAlias,
                       padding: EdgeInsets.zero,
                       // padding: EdgeInsets.symmetric(vertical: 0, horizontal: 3),
@@ -154,8 +141,7 @@ class PostCardFooter extends ConsumerWidget {
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           // IconAction(text: "RESET", onTap: onCancel, type: IAB.cancel, icon: Icons.cancel_outlined),
-                          IconAction(text: "COMMENT", onTap: onSend, type: IAB
-                              .alternative, icon: Icons.comment),
+                          IconAction(text: "COMMENT", onTap: onSend, type: IAB.alternative, icon: Icons.comment),
                           IconAction(
                             disabled: !post.hasMedia,
                             disabledMessage: "There is not image nor video attached to this publication.",
@@ -205,8 +191,7 @@ class PostCardFooter extends ConsumerWidget {
                 child: Text(
                   displayTopicId,
                   style: theme.textTheme.bodyLarge?.copyWith(
-                    color: hasSelectedTopic ? color : theme.colorScheme
-                        .onSurface,
+                    color: hasSelectedTopic ? color : theme.colorScheme.onSurface,
                     fontWeight: FontWeight.bold,
                     overflow: TextOverflow.ellipsis,
                   ),

@@ -1,4 +1,5 @@
 import 'package:mahakka/memo/base/memo_verifier.dart';
+import 'package:mahakka/memo/memo_reg_exp.dart';
 
 /// A function signature for a validation check.
 ///
@@ -40,7 +41,7 @@ class MemoVerifierDecorator {
 /// to be used with TextInputVerifier.
 class InputValidators {
   static MemoVerificationResponse verifyPostLength(String text) {
-    return MemoVerifier(text.trim()).verifyPostLength();
+    return MemoVerifier(text.trim()).verifyPostLength(MemoRegExp.extractFirstTopic(text));
   }
 
   static MemoVerificationResponse verifyMinWordCount(String text) {

@@ -521,8 +521,10 @@ class _PostCardState extends ConsumerState<PostCard> {
     }
 
     final totalLength = currentText.length + (_hasSelectedTopic ? _immutableTopicPrefix.length : 0);
-
-    final bool meetsLengthRequirement = currentText.length >= MemoVerifier.minPostLength && totalLength <= MemoVerifier.maxPostLength;
+    //
+    // final bool meetsLengthRequirement =
+    //     currentText.length >= MemoVerifier.minPostLength && totalLength <= MemoVerifier.maxPostLengthFromText(currentText);
+    final bool meetsLengthRequirement = currentText.length >= MemoVerifier.minPostLength && totalLength <= MemoVerifier.maxPostLengthEstimate;
 
     final bool hasRequiredContent = _checkContentRequirements(currentText);
 
@@ -641,15 +643,15 @@ class _PostCardState extends ConsumerState<PostCard> {
     _showInput = false;
     _initializeSelectedHashtags();
   }
+
   Future<void> _publishReplyTopic(MemoModelPost postCopy) async {
     bool? shouldPublish = await _showConfirmationActivity(postCopy);
 
     if (!mounted || shouldPublish != true) return;
 
-    postCopy = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(
-      post: postCopy,
-      mediaUrl: ref.read(addPostControllerProvider.notifier).getMediaUrl(),
-    );
+    postCopy = ref
+        .read(postCreationTranslationProvider)
+        .applyTranslationAndAppendMediaUrl(post: postCopy, mediaUrl: ref.read(addPostControllerProvider.notifier).getMediaUrl());
     postCopy.appendUrlsTagsTopicToText();
 
     final result = await ref.read(postRepositoryProvider).publishReplyTopic(postCopy);
@@ -662,10 +664,9 @@ class _PostCardState extends ConsumerState<PostCard> {
 
     if (!mounted || shouldPublish != true) return;
 
-    postCopy = ref.read(postCreationTranslationProvider).applyTranslationAndAppendMediaUrl(
-      post: postCopy,
-      mediaUrl: ref.read(addPostControllerProvider.notifier).getMediaUrl(),
-    );
+    postCopy = ref
+        .read(postCreationTranslationProvider)
+        .applyTranslationAndAppendMediaUrl(post: postCopy, mediaUrl: ref.read(addPostControllerProvider.notifier).getMediaUrl());
     postCopy.appendUrlsTagsTopicToText();
 
     final result = await ref.read(postRepositoryProvider).publishReplyHashtags(postCopy);
@@ -748,12 +749,7 @@ class _PostCardState extends ConsumerState<PostCard> {
               children: [
                 SizedBox(height: 3),
                 if (_isSendingLikeTx) AnimGrowFade(show: _isSendingLikeTx, child: LinearProgressIndicator(minHeight: 1.5)),
-                PostCardHeader(
-                  post: widget.post,
-                  creatorOverride: creator,
-                  onLikePostTipCreator: _sendTipToCreator,
-                  index: widget.index,
-                ),
+                PostCardHeader(post: widget.post, creatorOverride: creator, onLikePostTipCreator: _sendTipToCreator, index: widget.index),
                 _buildPostMedia(theme, colorScheme, textTheme),
                 PostCardFooter(
                   topicIdPrefix: _immutableTopicPrefix,

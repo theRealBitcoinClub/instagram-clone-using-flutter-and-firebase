@@ -154,6 +154,7 @@ class MemoRegExp {
   bool hasTelegramUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.telegram);
   bool hasTwitterImageUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.twitterImages);
   bool hasTwitterInternalUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.twitterInternal);
+  bool hasTwitterVideoUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.twitterVideos);
   bool hasRedditUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.reddit);
   bool hasRedditImageUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.redditImages);
   bool hasWhitelistedDomainUrl() => _hasUrlMatchingPattern(WhitelistMediaDomains.domains);
@@ -171,6 +172,7 @@ class MemoRegExp {
         hasTwitterUrl() ||
         hasTwitterImageUrl() ||
         hasTwitterInternalUrl() ||
+        hasTwitterVideoUrl() ||
         hasRedditUrl() ||
         hasRedditImageUrl() ||
         hasWhitelistedDomainUrl();

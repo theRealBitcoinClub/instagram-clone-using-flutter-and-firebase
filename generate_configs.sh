@@ -23,6 +23,7 @@ const whitelistPatterns = [
   WhitelistMediaDomains.twitter,
   WhitelistMediaDomains.twitterInternal,
   WhitelistMediaDomains.twitterImages,
+  WhitelistMediaDomains.twitterVideos,
   WhitelistMediaDomains.telegram,
 ];
 
@@ -39,7 +40,8 @@ class WhitelistMediaDomains {
   static const String redditImages = r'https?:\/\/(?:i\.redd\.it|preview\.redd\.it|external-preview\.redd\.it)\/(?:\S+\.(?:jpg|png|gif|gifv|jpeg|webp)|[a-zA-Z0-9]+)(?:\?.*)?';
   static const String twitter = r'https?:\/\/(?:www\.)?(?:twitter\.com|x\.com)\/[a-zA-Z0-9_]+\/?(?:status\/\d+)?';
   static const String twitterInternal = r'https?:\/\/t\.co\/[a-zA-Z0-9]+';
-  static const String twitterImages = r'https?:\/\/pbs\.twimg\.com\/media\/[a-zA-Z0-9_-]+\.(?:jpg|png|gif|webp|jpeg)';
+  static const String twitterImages = r'https?:\/\/pbs\.twimg\.com\/[^\s]+';
+  static const String twitterVideos = r'https?:\/\/video\.twimg\.com\/[^\s]+';
   static const String telegram = r'https?:\/\/(?:www\.)?(?:t\.me|telegram\.org|telegram\.me|telegram\.dog|telesco\.pe|web\.telegram\.org|api\.telegram\.org|core\.telegram\.org)\/?(?:[a-zA-Z0-9_-]+)?(?:\/\S+)?';
 }" > lib/config_whitelist.dart
 
@@ -67,6 +69,7 @@ class IpfsConfig {
   static const String ghToken = '$IPFS_GH_TOKEN';
   static const String ghRepo = '$IPFS_GH_REPO';
   static const String preferredNode = '$IPFS_PREFERRED_NODE';
+  static const String rewriteUrl = 'https://mahakka.com/ipfs/';
 }" > lib/config_ipfs.dart
 
 # -----------------
@@ -88,10 +91,11 @@ class FirestoreCollections {
 # -----------------
 # Generate Firebase .env file for functions
 # -----------------
+mkdir -p functions
 echo "# functions/.env.local
 # This file is auto-generated. Do not edit.
 
-POSTS_COLLECTION='$POSTS_COLLECTION'
-METADATA_COLLECTION='$METADATA_COLLECTION'" > functions/.env.local
+POSTS_COLLECTION='$PREFIX$POSTS_COLLECTION'
+METADATA_COLLECTION='$PREFIX$METADATA_COLLECTION'" > functions/.env.local
 
 echo "Configuration files generated successfully!"

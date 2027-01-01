@@ -15,7 +15,8 @@ class GraphPostToMemoModelPost {
     final mainTopic = topics.isNotEmpty ? topics.first : '';
 
     final imgurUrl = memoRegExp.extractValidImgurOrGiphyUrl();
-    final odyseeUrl = memoRegExp.extractOdyseeUrl();
+    //TODO odysee urls shall be be treated as normal urls with a linkpreview and external launcher
+    // final odyseeUrl = memoRegExp.extractOdyseeUrl();
     final youtubeUrl = memoRegExp.extractYoutubeUrl();
     final ipfsCid = memoRegExp.extractIpfsCid();
     final firstImageUrl = memoRegExp.extractFirstWhitelistedImageUrl();
@@ -23,10 +24,7 @@ class GraphPostToMemoModelPost {
 
     String? youtubeId;
     if (youtubeUrl.isNotEmpty) {
-      final match = RegExp(
-        r'(?:youtube\.com/watch\?v=|youtu\.be/)([a-zA-Z0-9_-]+)',
-        caseSensitive: false,
-      ).firstMatch(youtubeUrl);
+      final match = RegExp(r'(?:youtube\.com/watch\?v=|youtu\.be/)([a-zA-Z0-9_-]+)', caseSensitive: false).firstMatch(youtubeUrl);
       youtubeId = match?.group(1);
     }
 
@@ -43,7 +41,8 @@ class GraphPostToMemoModelPost {
     cleanText = cleanText.replaceAll(RegExp(r'\s+'), ' ').trim();
 
     final imageUrl = imgurUrl.isNotEmpty ? imgurUrl : firstImageUrl;
-    final videoUrl = odyseeUrl.isNotEmpty ? odyseeUrl : firstVideoUrl;
+    // final videoUrl = odyseeUrl.isNotEmpty ? odyseeUrl : firstVideoUrl;
+    final videoUrl = firstVideoUrl;
 
     final seen = post.seen;
     final createdString = seen?.toIso8601String();

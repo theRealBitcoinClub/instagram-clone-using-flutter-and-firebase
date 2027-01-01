@@ -716,5 +716,113 @@ void main() {
       expect(result.length, 1000);
       expect(stopwatch.elapsedMilliseconds, lessThan(1000)); // Should be fast
     });
+
+    // ========== TWITTER VIDEOS TESTS ==========
+
+    test('hasTwitterVideoUrl should return true for video.twimg.com URL', () {
+      final memoRegExp = MemoRegExp(
+        "check this out https://video.twimg.com/amplify_video/2138022363983740928/vid/avc1/1280x720/cd3EXGYxnQ3oCylM.mp4",
+      );
+      expect(memoRegExp.hasTwitterVideoUrl(), isTrue);
+    });
+
+    test('hasTwitterVideoUrl should return false when no twitter video URL present', () {
+      final memoRegExp = MemoRegExp("just some text https://pbs.twimg.com/media/abc123.jpg");
+      expect(memoRegExp.hasTwitterVideoUrl(), isFalse);
+    });
+
+    test('extractAllWhitelistedMediaUrls should extract twitter video URL', () {
+      const text =
+          "Watch this https://video.twimg.com/amplify_video/2138022363983740928/vid/avc1/1280x720/cd3EXGYxnQ3oCylM.mp4 and also https://example.com/other.mp4";
+      final memoRegExp = MemoRegExp(text);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result, contains('https://video.twimg.com/amplify_video/2138022363983740928/vid/avc1/1280x720/cd3EXGYxnQ3oCylM.mp4'));
+      expect(result, isNot(contains('https://example.com/other.mp4')));
+    });
+
+    test('extractAllWhitelistedVideoUrls should include twitter video URL', () {
+      const text = "Video: https://video.twimg.com/amplify_video/2138022363983740928/vid/avc1/1280x720/cd3EXGYxnQ3oCylM.mp4";
+      final memoRegExp = MemoRegExp(text);
+      final result = memoRegExp.extractAllWhitelistedVideoUrls();
+
+      expect(result.length, equals(1));
+      expect(result.first, equals('https://video.twimg.com/amplify_video/2138022363983740928/vid/avc1/1280x720/cd3EXGYxnQ3oCylM.mp4'));
+    });
+
+    test('twitter video regex should match various twitter video URL formats', () {
+      const twitterVideoUrls = """
+      https://video.twimg.com/amplify_video/2138022363983740928/vid/avc1/1280x720/cd3EXGYxnQ3oCylM.mp4
+      https://video.twimg.com/ext_tw_video/1234567890/pu/vid/720x1280/abc123.mp4
+      https://video.twimg.com/tweet_video/ABC123.mp4
+      https://video.twimg.com/amplify_video/999/vid/avc1/1920x1080/xyz.m3u8
+      https://video.twimg.com/amplify_video/999/vid/avc1/1920x1080/xyz.webm
+      https://video.twimg.com/foo/bar
+      https://video.twimg.com/video.mp4?token=abc
+      """;
+
+      final memoRegExp = MemoRegExp(twitterVideoUrls);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result.length, equals(7));
+      expect(result, contains('https://video.twimg.com/amplify_video/2138022363983740928/vid/avc1/1280x720/cd3EXGYxnQ3oCylM.mp4'));
+      expect(result, contains('https://video.twimg.com/ext_tw_video/1234567890/pu/vid/720x1280/abc123.mp4'));
+      expect(result, contains('https://video.twimg.com/tweet_video/ABC123.mp4'));
+      expect(result, contains('https://video.twimg.com/amplify_video/999/vid/avc1/1920x1080/xyz.m3u8'));
+      expect(result, contains('https://video.twimg.com/amplify_video/999/vid/avc1/1920x1080/xyz.webm'));
+      expect(result, contains('https://video.twimg.com/foo/bar'));
+      expect(result, contains('https://video.twimg.com/video.mp4?token=abc'));
+    });
+
+    test('twitter video regex should not match non-twimg domains', () {
+      const text = """
+      https://video.example.com/amplify_video/123/vid/avc1/1280x720/abc.mp4
+      https://pbs.twimg.com/media/abc123.jpg
+      https://twitter.com/user/status/123
+      """;
+
+      final memoRegExp = MemoRegExp(text);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result, isNot(contains('https://video.example.com/amplify_video/123/vid/avc1/1280x720/abc.mp4')));
+      // pbs.twimg.com and twitter.com should still match their own patterns
+      expect(result, contains('https://pbs.twimg.com/media/abc123.jpg'));
+      expect(result, contains('https://twitter.com/user/status/123'));
+    });
+
+    test('twitter video regex should stop at whitespace', () {
+      const text = "prefix https://video.twimg.com/amplify_video/123/vid/avc1/1280x720/abc.mp4 suffix";
+      final memoRegExp = MemoRegExp(text);
+      final result = memoRegExp.extractAllWhitelistedMediaUrls();
+
+      expect(result.length, equals(1));
+      expect(result.first, equals('https://video.twimg.com/amplify_video/123/vid/avc1/1280x720/abc.mp4'));
+    });
+
+    test('hasAnyWhitelistedMediaUrl should be true for twitter video only', () {
+      final memoRegExp = MemoRegExp("https://video.twimg.com/amplify_video/2138022363983740928/vid/avc1/1280x720/cd3EXGYxnQ3oCylM.mp4");
+      expect(memoRegExp.hasAnyWhitelistedMediaUrl(), isTrue);
+    });
+
+    test('TextFilter.findWhitelistedVideoUrls should include twitter videos', () {
+      const text = """
+      https://video.twimg.com/amplify_video/2138022363983740928/vid/avc1/1280x720/cd3EXGYxnQ3oCylM.mp4
+      https://example.com/other.mp4
+      https://pbs.twimg.com/media/abc123.jpg
+      """;
+      final result = TextFilter.findWhitelistedVideoUrls(text);
+
+      expect(result, contains('https://video.twimg.com/amplify_video/2138022363983740928/vid/avc1/1280x720/cd3EXGYxnQ3oCylM.mp4'));
+      expect(result, isNot(contains('https://example.com/other.mp4')));
+      expect(result, isNot(contains('https://pbs.twimg.com/media/abc123.jpg')));
+    });
+
+    test('isUrlWhitelisted should return true for twitter video URL', () {
+      expect(
+        MemoRegExp.isUrlWhitelisted('https://video.twimg.com/amplify_video/2138022363983740928/vid/avc1/1280x720/cd3EXGYxnQ3oCylM.mp4'),
+        isTrue,
+      );
+      expect(MemoRegExp.isUrlWhitelisted('https://video.example.com/abc.mp4'), isFalse);
+    });
   });
 }

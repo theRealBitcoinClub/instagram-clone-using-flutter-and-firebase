@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mahakka/app_bar_burn_mahakka_theme.dart';
 import 'package:mahakka/app_utils.dart';
+import 'package:mahakka/screens/add/video_media_widget.dart';
 import 'package:mahakka/widgets/animations/animated_grow_fade_in.dart';
 import 'package:mahakka/widgets/circular_loading_overlay.dart';
 
@@ -93,14 +94,15 @@ class _AddPostState extends ConsumerState<AddPost> with TickerProviderStateMixin
   }
 
   Widget _buildMediaInputSection(ThemeData theme, ColorScheme colorScheme, TextTheme textTheme) {
-    final imgurUrl = ref.watch(imgurUrlProvider);
+    final imgurUrl = ref.watch(imgUrlProvider);
     final youtubeId = ref.watch(youtubeVideoIdProvider);
     final ipfsCid = ref.watch(ipfsCidProvider);
+    final videoUrl = ref.watch(videoUrlProvider);
     // final odyseeUrl = ref.watch(odyseeUrlProvider);
     ref.watch(mediaSelectionProvider);
 
     // Check for media content and return appropriate widget
-    final mediaWidget = _getMediaWidget(imgurUrl, youtubeId, ipfsCid, theme, colorScheme, textTheme);
+    final mediaWidget = _getMediaWidget(imgurUrl, youtubeId, ipfsCid, videoUrl, theme, colorScheme, textTheme);
     if (mediaWidget != null) {
       // Clear selection when media is actually loaded
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -124,6 +126,7 @@ class _AddPostState extends ConsumerState<AddPost> with TickerProviderStateMixin
     String imgurUrl,
     String youtubeId,
     String ipfsCid,
+    String videoUrl,
     // String odyseeUrl,
     ThemeData theme,
     ColorScheme colorScheme,
@@ -137,6 +140,9 @@ class _AddPostState extends ConsumerState<AddPost> with TickerProviderStateMixin
     }
     if (ipfsCid.isNotEmpty) {
       return IpfsMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme);
+    }
+    if (videoUrl.isNotEmpty) {
+      return VideoMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme);
     }
     // if (odyseeUrl.isNotEmpty) {
     //   return OdyseeMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme);

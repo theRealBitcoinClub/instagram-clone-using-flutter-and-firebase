@@ -579,9 +579,10 @@ class _PostCardState extends ConsumerState<PostCard> {
     }
 
     if (isRepost) {
-      ref.read(imgurUrlProvider.notifier).state = widget.post.imgurUrl ?? "";
+      ref.read(imgUrlProvider.notifier).state = widget.post.imgurUrl ?? widget.post.imageUrl ?? "";
       ref.read(youtubeVideoIdProvider.notifier).state = widget.post.youtubeId ?? "";
       ref.read(ipfsCidProvider.notifier).state = widget.post.ipfsCid ?? "";
+      ref.read(videoUrlProvider.notifier).state = widget.post.videoUrl ?? "";
       // ref.read(odyseeUrlProvider.notifier).state = widget.post.videoUrl ?? "";
     }
 
@@ -656,7 +657,7 @@ class _PostCardState extends ConsumerState<PostCard> {
     postCopy.appendUrlsTagsTopicToText();
 
     final result = await ref.read(postRepositoryProvider).publishReplyTopic(postCopy);
-    if (!mounted) return;
+    // if (!mounted) return;
     _showVerificationResponse(result, context, postCopy);
   }
 
@@ -671,7 +672,7 @@ class _PostCardState extends ConsumerState<PostCard> {
     postCopy.appendUrlsTagsTopicToText();
 
     final result = await ref.read(postRepositoryProvider).publishReplyHashtags(postCopy);
-    if (!mounted) return;
+    // if (!mounted) return;
     _showVerificationResponse(result, context, postCopy);
   }
 
@@ -713,10 +714,11 @@ class _PostCardState extends ConsumerState<PostCard> {
       _clearAndConfetti();
       ref.read(snackbarServiceProvider).showTranslatedSnackBar(type: SnackbarType.success, message);
       ref.read(telegramBotPublisherProvider).publishPost(postText: postCopy!.text!);
-    } else if (message.isNotEmpty && mounted) {
+    } else if (message.isNotEmpty) {
       ref.read(snackbarServiceProvider).showTranslatedSnackBar(type: SnackbarType.error, message);
     }
     ref.read(translationServiceProvider).resetTranslationStateAfterPublish();
+    ref.read(addPostControllerProvider.notifier).clearMediaAfterPublish();
   }
 
   void showQrQuickDeposit(BuildContext ctx) {

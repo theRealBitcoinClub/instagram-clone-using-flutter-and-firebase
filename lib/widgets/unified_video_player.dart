@@ -17,7 +17,7 @@ class UnifiedVideoPlayer extends ConsumerStatefulWidget {
   final String? id; // optional: if omitted, a stable random id is generated
   final VideoPlayerType type;
   final String? videoId; // For YouTube
-  final String? videoUrl; // For Odysee/Generic
+  final String? videoUrl; // For Generic
   final double? aspectRatio;
   final bool autoPlay;
   final bool showControls;
@@ -233,7 +233,7 @@ class _UnifiedVideoPlayerState extends ConsumerState<UnifiedVideoPlayer> {
       });
     }
 
-    if (_isAvailable == null) {
+    if (_isAvailable == null && widget.type == VideoPlayerType.youtube) {
       return _buildVideoCheckingUI();
     }
 

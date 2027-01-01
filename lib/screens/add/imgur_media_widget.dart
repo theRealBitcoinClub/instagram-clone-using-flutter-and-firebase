@@ -15,7 +15,7 @@ class ImgurMediaWidget extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final imgUrl = imgurUrl ?? ref.watch(imgurUrlProvider)!;
+    final imgUrl = imgurUrl ?? ref.watch(imgUrlProvider)!;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -35,7 +35,7 @@ class ImgurMediaWidget extends ConsumerWidget {
                 fit: BoxFit.contain,
                 errorBuilder: (context, error, stackTrace) {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
-                    ref.read(imgurUrlProvider.notifier).state = '';
+                    ref.read(imgUrlProvider.notifier).state = '';
                   });
                   return Center(
                     child: Column(
@@ -74,7 +74,7 @@ class ImgurMediaWidget extends ConsumerWidget {
                 children: [
                   ChangeImageButton(
                     onPressed: () {
-                      ref.read(imgurUrlProvider.notifier).state = '';
+                      ref.read(imgUrlProvider.notifier).state = '';
                     },
                   ),
                   const SizedBox(height: 8),

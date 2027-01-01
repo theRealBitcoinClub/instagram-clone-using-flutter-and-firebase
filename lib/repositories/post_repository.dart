@@ -62,6 +62,7 @@ class PostRepository {
     return result;
   }
 
+  //TODO MAKE SURE COMMIT LOCALLY STORES THE SAME TEXT WITH COUNTRYFLAGS AND WITHOUT URLS APPENDED
   /// Commit a successfully published post to the local caches and to the
   /// in-memory feed and profile state.
   ///

@@ -8,11 +8,18 @@ import '../screens/add/clipboard_provider.dart';
 // media_type.dart
 enum MediaType {
   imgur(
-    title: "PASTE IMGUR URL",
+    title: "PASTE IMAGE URL",
     hint: "e.g. https://i.imgur.com/image.jpeg",
     outlinedIcon: Icons.add_photo_alternate_outlined,
     filledIcon: Icons.add_photo_alternate_rounded,
-    label: "IMGUR",
+    label: "IMAGE",
+  ),
+  video(
+    title: "PASTE VIDEO URL",
+    hint: "e.g. https://video.twimg.com/....mp4",
+    outlinedIcon: Icons.video_library_outlined,
+    filledIcon: Icons.video_library_rounded,
+    label: "VIDEO",
   ),
   youtube(
     title: "PASTE YOUTUBE URL",
@@ -28,6 +35,7 @@ enum MediaType {
     filledIcon: Icons.cloud_upload_rounded,
     label: "IPFS",
   );
+
   // odysee(
   //   title: "PASTE ODYSEE URL",
   //   hint: "e.g. https://odysee.com/@BitcoinMap:9/HijackingBitcoin:73",

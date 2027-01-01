@@ -1,11 +1,11 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
 // State providers for each media type
-final imgurUrlProvider = StateProvider<String>((ref) => '');
+final imgUrlProvider = StateProvider<String>((ref) => '');
 final youtubeVideoIdProvider = StateProvider<String>((ref) => '');
 final ipfsCidProvider = StateProvider<String>((ref) => '');
 // final odyseeUrlProvider = StateProvider<String>((ref) => '');
+final videoUrlProvider = StateProvider<String>((ref) => '');
 
 // Provider for YouTube controller
 // final youtubeControllerProvider = StateProvider<YoutubePlayerController?>((ref) => null);

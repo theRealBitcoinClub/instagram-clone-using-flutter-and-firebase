@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:mahakka/app_bar_burn_mahakka_theme.dart';
 import 'package:mahakka/app_utils.dart';
+import 'package:mahakka/screens/add/video_media_widget.dart';
 import 'package:mahakka/screens/icon_action_button.dart';
 import 'package:mahakka/utils/snackbar.dart';
 import 'package:mahakka/widgets/add/tip_information_card.dart';
@@ -14,7 +15,6 @@ import '../../provider/translation_service.dart';
 import '../../provider/user_provider.dart';
 import '../../screens/add/imgur_media_widget.dart';
 import '../../screens/add/ipfs_media_widget.dart';
-import '../../screens/add/odysee_media_widget.dart';
 import '../../screens/add/youtube_media_widget.dart';
 import '../hashtag_display_widget.dart';
 import '../profile/settings_widget.dart';
@@ -230,6 +230,9 @@ class _PublishConfirmationActivityState extends ConsumerState<PublishConfirmatio
       return IpfsMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme, ipfsCid: post.ipfsCid!);
     }
 
+    if (post.videoUrl?.isNotEmpty == true) {
+      return VideoMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme, videoUrl: post.videoUrl!);
+    }
     // if (post.videoUrl?.isNotEmpty == true) {
     //   return OdyseeMediaWidget(theme: theme, colorScheme: colorScheme, textTheme: textTheme, videoUrl: post.videoUrl!);
     // }

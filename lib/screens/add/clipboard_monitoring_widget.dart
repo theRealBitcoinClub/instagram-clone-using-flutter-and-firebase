@@ -83,7 +83,7 @@ class _ClipboardMonitoringWidgetState extends ConsumerState<ClipboardMonitoringW
 
     // Listen to media provider changes for auto-success feedback
     ref.listen(youtubeVideoIdProvider, _handleProviderChange);
-    ref.listen(imgurUrlProvider, _handleProviderChange);
+    ref.listen(imgUrlProvider, _handleProviderChange);
     ref.listen(ipfsCidProvider, _handleProviderChange);
     // ref.listen(odyseeUrlProvider, _handleProviderChange);
 

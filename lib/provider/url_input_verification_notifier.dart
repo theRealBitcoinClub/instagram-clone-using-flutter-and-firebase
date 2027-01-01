@@ -53,6 +53,13 @@ class UrlInputVerificationNotifier extends StateNotifier<UrlInputVerificationSta
       }
     }
 
+    // Check Image
+    final imgUrl = MemoRegExp(input).extractFirstWhitelistedImageUrl();
+    if (imgUrl != null && imgUrl.isNotEmpty) {
+      _handleMedia(ref, 0, imgUrl);
+      return;
+    }
+
     // Check Imgur/Giphy
     final imgurUrl = MemoRegExp(input).extractValidImgurOrGiphyUrl();
     if (imgurUrl.isNotEmpty) {
@@ -61,9 +68,14 @@ class UrlInputVerificationNotifier extends StateNotifier<UrlInputVerificationSta
     }
 
     // Check Odysee
-    final odyseeUrl = MemoRegExp(input).extractOdyseeUrl();
-    if (odyseeUrl.isNotEmpty) {
-      _handleMedia(ref, 3, odyseeUrl);
+    // final odyseeUrl = MemoRegExp(input).extractOdyseeUrl();
+    // if (odyseeUrl.isNotEmpty) {
+    //   _handleMedia(ref, 3, odyseeUrl);
+    //   return;
+    // }
+    final videoUrl = MemoRegExp(input).extractFirstWhitelistedVideoUrl();
+    if (videoUrl != null && videoUrl.isNotEmpty) {
+      _handleMedia(ref, 3, videoUrl);
       return;
     }
 
@@ -81,7 +93,7 @@ class UrlInputVerificationNotifier extends StateNotifier<UrlInputVerificationSta
   void _handleMedia(WidgetRef ref, int type, String content) {
     switch (type) {
       case 0:
-        ref.read(imgurUrlProvider.notifier).state = content;
+        ref.read(imgUrlProvider.notifier).state = content;
         break;
       case 1:
         ref.read(youtubeVideoIdProvider.notifier).state = content;
@@ -89,18 +101,21 @@ class UrlInputVerificationNotifier extends StateNotifier<UrlInputVerificationSta
       case 2:
         ref.read(ipfsCidProvider.notifier).state = content;
         break;
-      // case 3:
-      //   ref.read(odyseeUrlProvider.notifier).state = content;
-      //   break;
+      case 3:
+        ref.read(videoUrlProvider.notifier).state = content;
+        // case 3:
+        //   ref.read(odyseeUrlProvider.notifier).state = content;
+        break;
     }
     _clearOtherMediaProviders(ref, type);
     state = state.copyWith(hasValidInput: true);
   }
 
   void _clearOtherMediaProviders(ref, int index) {
-    if (index != 0) ref.read(imgurUrlProvider.notifier).state = '';
+    if (index != 0) ref.read(imgUrlProvider.notifier).state = '';
     if (index != 1) ref.read(youtubeVideoIdProvider.notifier).state = '';
     if (index != 2) ref.read(ipfsCidProvider.notifier).state = '';
+    if (index != 3) ref.read(videoUrlProvider.notifier).state = '';
     // if (index != 3) ref.read(odyseeUrlProvider.notifier).state = '';
   }
 

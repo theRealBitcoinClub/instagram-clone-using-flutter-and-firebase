@@ -112,16 +112,19 @@ class AddPostController extends StateNotifier<void> {
   }
 
   MemoModelPost createPostFromCurrentState(String textContent, String? topic) {
-    final imgurUrl = ref.read(imgurUrlProvider);
+    final imgUrl = ref.read(imgUrlProvider);
+    final imgurUrl = imgUrl.contains("imgur.com") ? imgUrl : "";
     final youtubeId = ref.read(youtubeVideoIdProvider);
     final ipfsCid = ref.read(ipfsCidProvider);
+    final videoUrl = ref.read(videoUrlProvider);
 
     return MemoModelPost(
       id: null,
       text: textContent,
       imgurUrl: imgurUrl.isNotEmpty ? imgurUrl : null,
       youtubeId: youtubeId.isNotEmpty ? youtubeId : null,
-      imageUrl: null,
+      imageUrl: imgurUrl.isEmpty ? (imgUrl.isNotEmpty ? imgUrl : null) : null,
+      videoUrl: videoUrl.isNotEmpty ? videoUrl : null,
       ipfsCid: ipfsCid.isNotEmpty ? ipfsCid : null,
       tagIds: MemoRegExp.extractHashtags(textContent),
       topicId: topic ?? "",
@@ -143,7 +146,8 @@ class AddPostController extends StateNotifier<void> {
   }
 
   String getMediaUrl() {
-    final imgurUrl = ref.read(imgurUrlProvider);
+    final videoUrl = ref.read(videoUrlProvider);
+    final imgurUrl = ref.read(imgUrlProvider);
     final youtubeId = ref.read(youtubeVideoIdProvider);
     final ipfsCid = ref.read(ipfsCidProvider);
 
@@ -151,6 +155,8 @@ class AddPostController extends StateNotifier<void> {
       return " https://youtu.be/$youtubeId";
     } else if (imgurUrl.isNotEmpty) {
       return " $imgurUrl";
+    } else if (videoUrl.isNotEmpty) {
+      return " $videoUrl";
     } else if (ipfsCid.isNotEmpty) {
       return " ${IpfsConfig.rewriteUrl}$ipfsCid";
     }
@@ -159,18 +165,20 @@ class AddPostController extends StateNotifier<void> {
 
   void clearMediaAfterPublish() {
     _context.afterLayout(refreshUI: true, () {
-      ref.read(imgurUrlProvider.notifier).state = '';
-      ref.read(youtubeVideoIdProvider);
-      ref.read(ipfsCidProvider);
+      ref.read(imgUrlProvider.notifier).state = '';
+      ref.read(youtubeVideoIdProvider.notifier).state = '';
+      ref.read(ipfsCidProvider.notifier).state = '';
+      ref.read(videoUrlProvider.notifier).state = '';
     });
   }
 
   bool hasAddedMediaToPublish() {
-    final imgurUrl = ref.read(imgurUrlProvider);
+    final imgurUrl = ref.read(imgUrlProvider);
     final youtubeId = ref.read(youtubeVideoIdProvider);
     final ipfsCid = ref.read(ipfsCidProvider);
+    final videoUrl = ref.read(videoUrlProvider);
 
-    return imgurUrl.isNotEmpty || youtubeId.isNotEmpty || ipfsCid.isNotEmpty;
+    return imgurUrl.isNotEmpty || youtubeId.isNotEmpty || ipfsCid.isNotEmpty || videoUrl.isNotEmpty;
   }
 
   void showIpfsUploadScreen() {

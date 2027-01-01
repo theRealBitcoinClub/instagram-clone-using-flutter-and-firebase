@@ -35,11 +35,7 @@ void main() {
     });
 
     test('extracts imgur url', () {
-      final post = GraphPost(
-        txHash: 'tx',
-        text: 'look https://i.imgur.com/abc.png',
-        seen: DateTime.utc(2026),
-      );
+      final post = GraphPost(txHash: 'tx', text: 'look https://i.imgur.com/abc.png', seen: DateTime.utc(2026));
       final out = mapper.map(post);
       expect(out.imgurUrl, contains('imgur'));
       expect(out.imageUrl, contains('imgur'));
@@ -50,20 +46,12 @@ void main() {
       const validId = 'dQw4w9WgXcQ'; // exactly 11 chars
 
       test('extracts youtube id from youtu.be with 11-char id', () {
-        final post = GraphPost(
-          txHash: 'tx',
-          text: 'watch https://youtu.be/$validId',
-          seen: DateTime.utc(2026),
-        );
+        final post = GraphPost(txHash: 'tx', text: 'watch https://youtu.be/$validId', seen: DateTime.utc(2026));
         expect(mapper.map(post).youtubeId, validId);
       });
 
       test('extracts youtube id from watch?v= with 11-char id', () {
-        final post = GraphPost(
-          txHash: 'tx',
-          text: 'watch https://www.youtube.com/watch?v=$validId',
-          seen: DateTime.utc(2026),
-        );
+        final post = GraphPost(txHash: 'tx', text: 'watch https://www.youtube.com/watch?v=$validId', seen: DateTime.utc(2026));
         expect(mapper.map(post).youtubeId, validId);
       });
 
@@ -86,48 +74,30 @@ void main() {
       });
 
       test('rejects short synthetic id from youtu.be (abc123)', () {
-        final post = GraphPost(
-          txHash: 'tx',
-          text: 'watch https://youtu.be/abc123',
-          seen: DateTime.utc(2026),
-        );
+        final post = GraphPost(txHash: 'tx', text: 'watch https://youtu.be/abc123', seen: DateTime.utc(2026));
         expect(mapper.map(post).youtubeId, isNull);
       });
 
       test('rejects short synthetic id from watch?v= (xyz)', () {
-        final post = GraphPost(
-          txHash: 'tx',
-          text: 'watch https://www.youtube.com/watch?v=xyz',
-          seen: DateTime.utc(2026),
-        );
+        final post = GraphPost(txHash: 'tx', text: 'watch https://www.youtube.com/watch?v=xyz', seen: DateTime.utc(2026));
         expect(mapper.map(post).youtubeId, isNull);
       });
     });
 
     test('extracts odysee url', () {
-      final post = GraphPost(
-        txHash: 'tx',
-        text: 'video https://odysee.com/@chan:9/foo:1',
-        seen: DateTime.utc(2026),
-      );
-      expect(mapper.map(post).videoUrl, contains('odysee'));
+      final post = GraphPost(txHash: 'tx', text: 'video https://odysee.com/@chan:9/foo:1', seen: DateTime.utc(2026));
+      //MAKE SURE ODYSEE IS NOT TREATED AS VALID VIDEO URL ANYMORE IT WILL JUST BE EXTRACTED LIKE ANY OTHER TO BE LAUNCHED EXTERNALLY
+      expect(mapper.map(post).videoUrl, isNot(contains('odysee')));
+      expect(mapper.map(post).urls.first, contains('odysee'));
     });
 
     test('extracts ipfs cid', () {
-      final post = GraphPost(
-        txHash: 'tx',
-        text: 'cid bafybeigh2vft3jm2x4vyf2z6nxy4vyf2z6nxy4vyf2z6nxy4vyf2z6nxy4',
-        seen: DateTime.utc(2026),
-      );
+      final post = GraphPost(txHash: 'tx', text: 'cid bafybeigh2vft3jm2x4vyf2z6nxy4vyf2z6nxy4vyf2z6nxy4vyf2z6nxy4', seen: DateTime.utc(2026));
       expect(mapper.map(post).ipfsCid, isNotNull);
     });
 
     test('extracts tags and topic', () {
-      final post = GraphPost(
-        txHash: 'tx',
-        text: 'hi @alice #bch #memo',
-        seen: DateTime.utc(2026),
-      );
+      final post = GraphPost(txHash: 'tx', text: 'hi @alice #bch #memo', seen: DateTime.utc(2026));
       final out = mapper.map(post);
       expect(out.tagIds, containsAll(['#bch', '#memo']));
       expect(out.topicId, '@alice');
@@ -144,11 +114,7 @@ void main() {
     });
 
     test('like and reply counters come from list lengths', () {
-      final post = GraphPost(
-        txHash: 'tx',
-        likes: const [GraphLike(), GraphLike(), GraphLike()],
-        replies: const [GraphPost()],
-      );
+      final post = GraphPost(txHash: 'tx', likes: const [GraphLike(), GraphLike(), GraphLike()], replies: const [GraphPost()]);
       final out = mapper.map(post);
       expect(out.likeCounter, 3);
       expect(out.replyCounter, 1);
@@ -159,12 +125,7 @@ void main() {
     const mapper = GraphProfileToMemoModelCreator();
 
     test('creates new creator from profile', () {
-      final p = const GraphProfile(
-        address: 'a',
-        name: 'Alice',
-        profileText: 'hi',
-        pic: 'https://i/x.png',
-      );
+      final p = const GraphProfile(address: 'a', name: 'Alice', profileText: 'hi', pic: 'https://i/x.png');
       final c = mapper.map(p);
       expect(c.id, 'a');
       expect(c.name, 'Alice');
@@ -173,12 +134,7 @@ void main() {
     });
 
     test('preserves existing fields when profile is empty', () {
-      final existing = MemoModelCreator(
-        id: 'a',
-        name: 'Old',
-        profileText: 'old text',
-        profileImgurUrl: 'old.png',
-      );
+      final existing = MemoModelCreator(id: 'a', name: 'Old', profileText: 'old text', profileImgurUrl: 'old.png');
       final c = mapper.map(const GraphProfile(address: 'a'), existing: existing);
       expect(identical(c, existing), isTrue);
       expect(c.name, 'Old');
@@ -201,14 +157,7 @@ void main() {
     });
 
     test('trims whitespace on name/text/pic', () {
-      final c = mapper.map(
-        const GraphProfile(
-          address: 'a',
-          name: '  Alice  ',
-          profileText: '  hi  ',
-          pic: '  http://x  ',
-        ),
-      );
+      final c = mapper.map(const GraphProfile(address: 'a', name: '  Alice  ', profileText: '  hi  ', pic: '  http://x  '));
       expect(c.name, 'Alice');
       expect(c.profileText, 'hi');
       expect(c.profileImgurUrl, 'http://x');

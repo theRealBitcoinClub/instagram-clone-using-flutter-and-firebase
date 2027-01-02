@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart'; // Import Riverpod
 import 'package:mahakka/memo/model/memo_model_creator.dart';
 import 'package:mahakka/memo/model/memo_model_post.dart';
+import 'package:mahakka/provider/user_provider.dart';
 import 'package:mahakka/widgets/popularity_score_widget.dart';
 
 import '../../provider/post_update_provider.dart';
@@ -17,13 +18,7 @@ class PostCardHeader extends ConsumerWidget {
   final VoidCallback onLikePostTipCreator;
   final int? index;
 
-  const PostCardHeader({
-    super.key,
-    required this.post,
-    required this.onLikePostTipCreator,
-    this.index,
-    this.creatorOverride,
-  });
+  const PostCardHeader({super.key, required this.post, required this.onLikePostTipCreator, this.index, this.creatorOverride});
 
   void _navigateToProfile(BuildContext context, WidgetRef ref, String creatorId) {
     ref.read(navigationStateProvider.notifier).navigateToCreatorProfile(creatorId);
@@ -33,13 +28,12 @@ class PostCardHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ThemeData theme = Theme.of(context);
     // FIX: Prefer the explicit override; fall back to post.creator or a stub.
-    final MemoModelCreator creator = creatorOverride ??
-        post.creator ??
-        MemoModelCreator(id: post.creatorId, name: post.creatorId); // Fallback
+    final MemoModelCreator creator = creatorOverride ?? post.creator ?? MemoModelCreator(id: post.creatorId, name: post.creatorId); // Fallback
     final popularityUpdates = ref.watch(postPopularityProvider);
     final feedLimit = ref.watch(feedLimitProvider);
     final updatedScore = popularityUpdates[post.id!];
     final displayScore = updatedScore ?? post.popularityScore;
+    final userId = ref.read(userProvider)?.id;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 6, 3, 3),
@@ -81,13 +75,13 @@ class PostCardHeader extends ConsumerWidget {
             ),
           ),
           // Spacer(),
-          buildPopularityCounterTipPost(displayScore),
+          buildPopularityCounterTipPost(displayScore, userId),
         ],
       ),
     );
   }
 
-  Widget buildPopularityCounterTipPost(int displayScore) {
+  Widget buildPopularityCounterTipPost(int displayScore, userId) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -97,14 +91,16 @@ class PostCardHeader extends ConsumerWidget {
           padding: EdgeInsets.fromLTRB(6, 0, 0, 0),
           child: Row(
             children: [
-              PopularityScoreWidget(initialScore: displayScore, postId: post.id, textStyleBalance: true),
-              IconButton(
-                padding: EdgeInsets.all(18),
-                icon: const Icon(Icons.thumb_up_alt_outlined),
-                onPressed: onLikePostTipCreator, // This is for the "Tip Creator" action
-                iconSize: 25.2,
-                visualDensity: VisualDensity.compact,
-              ),
+              displayScore > 0 ? PopularityScoreWidget(initialScore: displayScore, postId: post.id, textStyleBalance: true) : SizedBox(),
+              post.creatorId != userId
+                  ? IconButton(
+                      padding: EdgeInsets.all(18),
+                      icon: const Icon(Icons.thumb_up_alt_outlined),
+                      onPressed: onLikePostTipCreator, // This is for the "Tip Creator" action
+                      iconSize: 25.2,
+                      visualDensity: VisualDensity.compact,
+                    )
+                  : SizedBox(width: 20),
             ],
           ),
         ),

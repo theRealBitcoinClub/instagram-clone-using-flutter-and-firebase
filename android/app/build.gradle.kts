@@ -29,7 +29,7 @@ val flutterCompileSdkVersion = 37
 val flutterMinSdkVersion = 27
 val flutterTargetSdkVersion = 36
 val flutterNdkVersion = "28.2.13676358"
-val flutterVersionCode = 2027010101
+val flutterVersionCode = 2027010201
 val flutterVersionName = "5.2.0-BCH"
 
 android {

@@ -7,6 +7,7 @@ import 'package:mahakka/memo/base/memo_verifier.dart';
 import 'package:mahakka/memo/model/memo_model_creator.dart';
 import 'package:mahakka/memo/model/memo_model_user.dart';
 import 'package:mahakka/permission_helper.dart';
+import 'package:mahakka/providers/post_creator_provider.dart';
 import 'package:mahakka/screens/icon_action_button.dart';
 import 'package:mahakka/system_information_dialog.dart';
 import 'package:mahakka/utils/snackbar.dart';
@@ -585,6 +586,7 @@ class _SettingsWidgetState extends ConsumerState<SettingsWidget> with SingleTick
         user.temporaryTipReceiver = null;
         user.temporaryTipAmount = null;
 
+        ref.invalidate(postCreatorProvider(user.id));
         ref.invalidate(userProvider);
 
         setState(() {
